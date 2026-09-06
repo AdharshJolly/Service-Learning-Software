@@ -8,9 +8,9 @@
   ],
   "scripts": {
     "dev": "concurrently \"bun --cwd apps/api dev\" \"bun --cwd apps/web dev\"",
-    "build": "bun --cwd apps/web build",
+    "build": "cross-env NODE_OPTIONS=\"--max-old-space-size=8192\" bun --cwd apps/web build",
     "lint": "bun --cwd apps/web lint",
-    "typecheck": "tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p packages/db/tsconfig.json",
+    "typecheck": "cross-env NODE_OPTIONS=\"--max-old-space-size=8192\" tsc --noEmit -p apps/web/tsconfig.json && tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p packages/db/tsconfig.json",
     "db:generate": "bun --cwd packages/db generate",
     "db:migrate": "bun --cwd packages/db migrate",
     "db:seed": "bun --cwd packages/db seed"
@@ -19,6 +19,10 @@
     "jose": "^6.2.12"
   },
   "devDependencies": {
-    "concurrently": "^10.0.5"
+    "concurrently": "^10.0.5",
+    "cross-env": "^10.1.0"
+  },
+  "overrides": {
+    "drizzle-orm": "0.30.10"
   }
 }

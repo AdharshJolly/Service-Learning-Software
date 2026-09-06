@@ -57,3 +57,9 @@ export const facultyReviewSchema = z.object({
   remarks: z.string().min(1, 'Remarks are required'),
   status: z.enum(['REVIEWED', 'NEEDS_REVISION']),
 });
+
+export const createProjectSchema = z.object({
+  teamId: z.string().uuid(),
+  title: z.string().min(1, 'Title is required'),
+  description: z.string().min(1, 'Description is required'),
+});

@@ -1,9 +1,8 @@
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
-import { db, schema } from '@service-learning/db';
-import { eq, and, inArray } from 'drizzle-orm';
-import { decrypt, encrypt, verifyPassword, hashPassword } from './auth';
+import { db, schema, eq, and, inArray } from '@service-learning/db';
+import { decrypt, encrypt, verifyPassword } from './auth';
 import { zValidator } from '@hono/zod-validator';
 import {
   loginSchema,
@@ -11,11 +10,15 @@ import {
   createTeamSchema,
   createReportingPeriodSchema,
   weeklyUpdateSchema,
-  facultyReviewSchema
+  facultyReviewSchema,
+  createProjectSchema
 } from '@service-learning/validation';
-import { z } from 'zod';
 
-const app = new Hono();
+
+type UserRow = typeof schema.users.$inferSelect;
+type Env = { Variables: { user: UserRow } };
+
+const app = new Hono<Env>();
 
 app.use('*', cors({
   origin: ['http://localhost:3000'],
@@ -23,22 +26,22 @@ app.use('*', cors({
 }));
 
 // Authorization Middleware
-const authMiddleware = async (c: any, next: any) => {
+const authMiddleware: MiddlewareHandler<Env> = async (c, next) => {
   const token = getCookie(c, 'session') || c.req.header('Authorization')?.split(' ')[1];
   if (!token) return c.json({ error: 'Unauthorized' }, 401);
   const payload = await decrypt(token);
   if (!payload) return c.json({ error: 'Invalid token' }, 401);
-  
+
   const [user] = await db.select().from(schema.users).where(eq(schema.users.id, payload.userId)).limit(1);
   if (!user || user.status !== 'ACTIVE') {
     return c.json({ error: 'User is inactive or deleted' }, 401);
   }
-  
+
   c.set('user', user);
   await next();
 };
 
-const roleMiddleware = (allowedRoles: string[]) => async (c: any, next: any) => {
+const roleMiddleware = (allowedRoles: string[]): MiddlewareHandler<Env> => async (c, next) => {
   const user = c.get('user');
   if (!user || !allowedRoles.includes(user.role)) {
     return c.json({ error: 'Forbidden' }, 403);
@@ -50,8 +53,7 @@ const routes = app
   .post('/api/auth/login', zValidator('json', loginSchema), async (c) => {
     const { email, password } = c.req.valid('json');
     const [user] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
-    
-    // Constant time dummy check could go here
+
     if (!user || user.status !== 'ACTIVE') {
       return c.json({ error: 'Invalid credentials' }, 401);
     }
@@ -62,7 +64,7 @@ const routes = app
     }
 
     const token = await encrypt({ userId: user.id, role: user.role, email: user.email });
-    setCookie(c, 'session', token, { path: '/', httpOnly: true, sameSite: 'Strict', maxAge: 60 * 60 * 24 * 7 });
+    setCookie(c, 'session', token, { path: '/', httpOnly: true, sameSite: 'Lax', maxAge: 60 * 60 * 24 * 7 });
     return c.json({ user: { id: user.id, email: user.email, role: user.role } });
   })
   .post('/api/auth/logout', (c) => {
@@ -70,12 +72,14 @@ const routes = app
     return c.json({ success: true });
   })
   .get('/api/me', authMiddleware, async (c) => {
-    const user = c.get('user');
+    const user = c.get('user') as UserRow;
     let profile = null;
     if (user.role === 'STUDENT') {
-      [profile] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id));
+      const [p] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id));
+      profile = p ?? null;
     } else if (user.role === 'FACULTY') {
-      [profile] = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id));
+      const [p] = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id));
+      profile = p ?? null;
     }
     return c.json({ user: { id: user.id, email: user.email, role: user.role, profile } });
   })
@@ -96,8 +100,7 @@ const routes = app
     return c.json({ cycle });
   })
   .get('/api/teams', authMiddleware, async (c) => {
-    const user = c.get('user');
-    let query = db.select().from(schema.teams);
+    const user = c.get('user') as UserRow;
     if (user.role === 'FACULTY') {
       const assigned = await db.select({ teamId: schema.facultyAssignments.teamId })
         .from(schema.facultyAssignments)
@@ -105,8 +108,8 @@ const routes = app
         .where(eq(schema.facultyProfiles.userId, user.id));
       const teamIds = assigned.map(a => a.teamId);
       if (teamIds.length === 0) return c.json({ teams: [] });
-      
-      query = query.where(inArray(schema.teams.id, teamIds));
+      const teams = await db.select().from(schema.teams).where(inArray(schema.teams.id, teamIds));
+      return c.json({ teams });
     } else if (user.role === 'STUDENT') {
       const membership = await db.select({ teamId: schema.teamMembers.teamId })
         .from(schema.teamMembers)
@@ -114,10 +117,10 @@ const routes = app
         .where(eq(schema.studentProfiles.userId, user.id));
       const teamIds = membership.map(m => m.teamId);
       if (teamIds.length === 0) return c.json({ teams: [] });
-      
-      query = query.where(inArray(schema.teams.id, teamIds));
+      const teams = await db.select().from(schema.teams).where(inArray(schema.teams.id, teamIds));
+      return c.json({ teams });
     }
-    const teams = await query;
+    const teams = await db.select().from(schema.teams);
     return c.json({ teams });
   })
   .post('/api/teams', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createTeamSchema), async (c) => {
@@ -127,7 +130,7 @@ const routes = app
   })
   .get('/api/teams/:id', authMiddleware, async (c) => {
     const teamId = c.req.param('id');
-    const user = c.get('user');
+    const user = c.get('user') as UserRow;
     if (user.role === 'STUDENT') {
       const mem = await db.select().from(schema.teamMembers)
         .innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
@@ -152,27 +155,30 @@ const routes = app
     const [project] = await db.select().from(schema.projects).where(eq(schema.projects.teamId, teamId)).limit(1);
     let community = null;
     if (project) {
-      [community] = await db.select().from(schema.communities).where(eq(schema.communities.projectId, project.id)).limit(1);
+      const [c2] = await db.select().from(schema.communities).where(eq(schema.communities.projectId, project.id)).limit(1);
+      community = c2 ?? null;
     }
-    return c.json({ team, members: members.map(m => m.student), faculty: faculty.map(f => f.faculty), project, community });
+    return c.json({ team, members: members.map(m => m.student), faculty: faculty.map(f => f.faculty), project: project ?? null, community });
   })
-  .post('/api/projects', authMiddleware, roleMiddleware(['STUDENT']), zValidator('json', z.object({ teamId: z.string().uuid(), title: z.string(), description: z.string() })), async (c) => {
-    const body = c.req.valid('json');
-    const user = c.get('user');
-    // Ensure student is part of the team
-    const [profile] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id)).limit(1);
-    const mem = await db.select().from(schema.teamMembers)
-      .where(and(eq(schema.teamMembers.teamId, body.teamId), eq(schema.teamMembers.studentId, profile.id))).limit(1);
-    if (mem.length === 0) return c.json({ error: 'Forbidden' }, 403);
-    
-    const [project] = await db.insert(schema.projects).values({
-      teamId: body.teamId,
-      title: body.title,
-      description: body.description,
-      status: 'PROPOSED',
-    }).returning();
-    return c.json({ project });
-  })
+  .post('/api/projects', authMiddleware, roleMiddleware(['STUDENT']),
+    zValidator('json', createProjectSchema),
+    async (c) => {
+      const body = c.req.valid('json');
+      const user = c.get('user') as UserRow;
+      const [profile] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id)).limit(1);
+      if (!profile) return c.json({ error: 'Student profile not found' }, 403);
+      const mem = await db.select().from(schema.teamMembers)
+        .where(and(eq(schema.teamMembers.teamId, body.teamId), eq(schema.teamMembers.studentId, profile.id))).limit(1);
+      if (mem.length === 0) return c.json({ error: 'Forbidden' }, 403);
+
+      const [project] = await db.insert(schema.projects).values({
+        teamId: body.teamId,
+        title: body.title,
+        description: body.description,
+        status: 'PROPOSED',
+      }).returning();
+      return c.json({ project });
+    })
   .get('/api/students', authMiddleware, roleMiddleware(['ADMIN', 'FACULTY']), async (c) => {
     const students = await db.select().from(schema.studentProfiles);
     return c.json({ students });
@@ -198,7 +204,7 @@ const routes = app
   })
   .get('/api/teams/:id/weekly-updates', authMiddleware, async (c) => {
     const teamId = c.req.param('id');
-    const user = c.get('user');
+    const user = c.get('user') as UserRow;
     if (user.role === 'STUDENT') {
       const mem = await db.select().from(schema.teamMembers)
         .innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
@@ -212,7 +218,7 @@ const routes = app
     }
     const updates = await db.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.teamId, teamId));
     const updateIds = updates.map(u => u.id);
-    let reviews: any[] = [];
+    let reviews: (typeof schema.facultyReviews.$inferSelect)[] = [];
     if (updateIds.length > 0) {
       reviews = await db.select().from(schema.facultyReviews).where(inArray(schema.facultyReviews.weeklyUpdateId, updateIds));
     }
@@ -220,17 +226,16 @@ const routes = app
   })
   .post('/api/weekly-updates', authMiddleware, roleMiddleware(['STUDENT']), zValidator('json', weeklyUpdateSchema), async (c) => {
     const body = c.req.valid('json');
-    const user = c.get('user');
+    const user = c.get('user') as UserRow;
     const [profile] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id)).limit(1);
+    if (!profile) return c.json({ error: 'Student profile not found' }, 403);
     const mem = await db.select().from(schema.teamMembers)
       .where(and(eq(schema.teamMembers.teamId, body.teamId), eq(schema.teamMembers.studentId, profile.id))).limit(1);
     if (mem.length === 0) return c.json({ error: 'Forbidden' }, 403);
 
-    // Verify team
     const [team] = await db.select().from(schema.teams).where(eq(schema.teams.id, body.teamId)).limit(1);
     if (!team) return c.json({ error: 'Team not found' }, 404);
 
-    // Verify reporting period is valid for the team's cycle and is OPEN
     const [period] = await db.select().from(schema.reportingPeriods).where(eq(schema.reportingPeriods.id, body.reportingPeriodId)).limit(1);
     if (!period || period.cycleId !== team.cycleId || period.status !== 'OPEN') {
       return c.json({ error: 'Invalid or closed reporting period' }, 400);
@@ -239,7 +244,6 @@ const routes = app
     const targetStatus = body.action === 'SUBMIT' ? 'SUBMITTED' : 'DRAFT';
     const submittedAt = body.action === 'SUBMIT' ? new Date() : null;
 
-    // Check if it already exists to enforce state transitions safely
     const [existing] = await db.select().from(schema.weeklyUpdates)
       .where(and(eq(schema.weeklyUpdates.teamId, body.teamId), eq(schema.weeklyUpdates.reportingPeriodId, body.reportingPeriodId)))
       .limit(1);
@@ -255,8 +259,8 @@ const routes = app
         workCompleted: body.workCompleted,
         challenges: body.challenges,
         nextSteps: body.nextSteps,
-        status: targetStatus as any,
-        submittedAt: submittedAt,
+        status: targetStatus as 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION',
+        submittedAt,
         submittedById: profile.id,
         updatedAt: new Date(),
       }).where(eq(schema.weeklyUpdates.id, existing.id)).returning();
@@ -269,8 +273,8 @@ const routes = app
         workCompleted: body.workCompleted,
         challenges: body.challenges,
         nextSteps: body.nextSteps,
-        status: targetStatus as any,
-        submittedAt: submittedAt,
+        status: targetStatus as 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION',
+        submittedAt,
       }).returning();
     }
     return c.json({ update });
@@ -278,13 +282,14 @@ const routes = app
   .post('/api/weekly-updates/:id/review', authMiddleware, roleMiddleware(['FACULTY']), zValidator('json', facultyReviewSchema), async (c) => {
     const updateId = c.req.param('id');
     const body = c.req.valid('json');
-    const user = c.get('user');
-    
+    const user = c.get('user') as UserRow;
+
     const [update] = await db.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.id, updateId)).limit(1);
     if (!update) return c.json({ error: 'Not found' }, 404);
     if (update.status !== 'SUBMITTED') return c.json({ error: 'Only SUBMITTED updates can be reviewed' }, 400);
 
     const [profile] = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id)).limit(1);
+    if (!profile) return c.json({ error: 'Faculty profile not found' }, 403);
     const mem = await db.select().from(schema.facultyAssignments)
       .where(and(eq(schema.facultyAssignments.teamId, update.teamId), eq(schema.facultyAssignments.facultyId, profile.id))).limit(1);
     if (mem.length === 0) return c.json({ error: 'Forbidden' }, 403);
@@ -296,7 +301,7 @@ const routes = app
     }).returning();
 
     await db.update(schema.weeklyUpdates)
-      .set({ status: body.status as any, updatedAt: new Date() })
+      .set({ status: body.status as 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION', updatedAt: new Date() })
       .where(eq(schema.weeklyUpdates.id, updateId));
 
     return c.json({ review });
