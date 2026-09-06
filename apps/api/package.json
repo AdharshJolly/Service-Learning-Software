@@ -10,12 +10,13 @@
   },
   "dependencies": {
     "@hono/zod-validator": "^0.9.1",
-    "@service-learning/auth": "workspace:*",
     "@service-learning/db": "workspace:*",
     "@service-learning/validation": "workspace:*",
+    "argon2": "^0.45.1",
     "cors": "^2.8.5",
     "drizzle-orm": "^0.45.2",
-    "hono": "^4.0.0"
+    "hono": "^4.0.0",
+    "jose": "^6.2.12"
   },
   "devDependencies": {
     "@types/bun": "latest",

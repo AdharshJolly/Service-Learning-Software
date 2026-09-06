@@ -15,12 +15,13 @@
       "version": "1.0.0",
       "dependencies": {
         "@hono/zod-validator": "^0.9.1",
-        "@service-learning/auth": "workspace:*",
         "@service-learning/db": "workspace:*",
         "@service-learning/validation": "workspace:*",
+        "argon2": "^0.45.1",
         "cors": "^2.8.5",
         "drizzle-orm": "^0.45.2",
         "hono": "^4.0.0",
+        "jose": "^6.2.12",
       },
       "devDependencies": {
         "@types/bun": "latest",
@@ -35,7 +36,6 @@
       "dependencies": {
         "@hono/zod-validator": "^0.9.1",
         "@service-learning/api": "workspace:*",
-        "@service-learning/auth": "workspace:*",
         "@service-learning/validation": "workspace:*",
         "hono": "^4.13.7",
         "next": "^14.2.0",
@@ -53,51 +53,16 @@
         "typescript": "^5",
       },
     },
-    "packages/auth": {
-      "name": "@service-learning/auth",
-      "version": "1.0.0",
-      "dependencies": {
-        "argon2": "^0.45.1",
-        "jose": "^5.0.0",
-      },
-    },
-    "packages/config": {
-      "name": "@service-learning/config",
-      "devDependencies": {
-        "@types/bun": "latest",
-      },
-      "peerDependencies": {
-        "typescript": "^5",
-      },
-    },
     "packages/db": {
       "name": "@service-learning/db",
       "version": "1.0.0",
       "dependencies": {
-        "@service-learning/auth": "workspace:*",
+        "argon2": "^0.45.1",
         "drizzle-orm": "^0.30.0",
         "postgres": "^3.4.0",
       },
       "devDependencies": {
         "drizzle-kit": "^0.20.0",
-      },
-    },
-    "packages/storage": {
-      "name": "@service-learning/storage",
-      "devDependencies": {
-        "@types/bun": "latest",
-      },
-      "peerDependencies": {
-        "typescript": "^5",
-      },
-    },
-    "packages/types": {
-      "name": "@service-learning/types",
-      "devDependencies": {
-        "@types/bun": "latest",
-      },
-      "peerDependencies": {
-        "typescript": "^5",
       },
     },
     "packages/validation": {
@@ -279,15 +244,7 @@
 
     "@service-learning/api": ["@service-learning/api@workspace:apps/api"],
 
-    "@service-learning/auth": ["@service-learning/auth@workspace:packages/auth"],
-
-    "@service-learning/config": ["@service-learning/config@workspace:packages/config"],
-
     "@service-learning/db": ["@service-learning/db@workspace:packages/db"],
-
-    "@service-learning/storage": ["@service-learning/storage@workspace:packages/storage"],
-
-    "@service-learning/types": ["@service-learning/types@workspace:packages/types"],
 
     "@service-learning/validation": ["@service-learning/validation@workspace:packages/validation"],
 
@@ -1234,8 +1191,6 @@
     "@isaacs/cliui/wrap-ansi": ["wrap-ansi@8.1.0", "", { "dependencies": { "ansi-styles": "^6.1.0", "string-width": "^5.0.1", "strip-ansi": "^7.0.1" } }, "sha512-si7QWI6zUMq56bESFvagtmzMdGOtoxfR+Sez11Mobfc7tm+VkUckk9bW2UeffTGVUbOksxmSw0AA2gs8g71NCQ=="],
 
     "@next/eslint-plugin-next/glob": ["glob@10.3.10", "", { "dependencies": { "foreground-child": "^3.1.0", "jackspeak": "^2.3.5", "minimatch": "^9.0.1", "minipass": "^5.0.0 || ^6.0.2 || ^7.0.0", "path-scurry": "^1.10.1" }, "bin": { "glob": "dist/esm/bin.mjs" } }, "sha512-fa46+tv1Ak0UPK1TOy/pZrIybNNt4HCv7SDzwyfiOZkvZLEbjsZkJBPtDHVshZjbecAoAGSC20MjLDG/qr679g=="],
-
-    "@service-learning/auth/jose": ["jose@5.10.0", "", {}, "sha512-s+3Al/p9g32Iq+oqXxkW//7jk2Vig6FF1CFqzVXoTUXt2qz89YWbL+OwS17NFYEvxC35n0FKeGO2LGYSxeM2Gg=="],
 
     "@service-learning/db/drizzle-orm": ["drizzle-orm@0.30.10", "", { "peerDependencies": { "@aws-sdk/client-rds-data": ">=3", "@cloudflare/workers-types": ">=3", "@electric-sql/pglite": ">=0.1.1", "@libsql/client": "*", "@neondatabase/serverless": ">=0.1", "@op-engineering/op-sqlite": ">=2", "@opentelemetry/api": "^1.4.1", "@planetscale/database": ">=1", "@types/better-sqlite3": "*", "@types/pg": "*", "@types/react": ">=18", "@types/sql.js": "*", "@vercel/postgres": ">=0.8.0", "@xata.io/client": "*", "better-sqlite3": ">=7", "bun-types": "*", "expo-sqlite": ">=13.2.0", "knex": "*", "kysely": "*", "mysql2": ">=2", "pg": ">=8", "postgres": ">=3", "react": ">=18", "sql.js": ">=1", "sqlite3": ">=5" }, "optionalPeers": ["@aws-sdk/client-rds-data", "@cloudflare/workers-types", "@electric-sql/pglite", "@libsql/client", "@neondatabase/serverless", "@op-engineering/op-sqlite", "@opentelemetry/api", "@planetscale/database", "@types/better-sqlite3", "@types/pg", "@types/react", "@types/sql.js", "@vercel/postgres", "@xata.io/client", "better-sqlite3", "bun-types", "expo-sqlite", "knex", "kysely", "mysql2", "pg", "postgres", "react", "sql.js", "sqlite3"] }, "sha512-IRy/QmMWw9lAQHpwbUh1b8fcn27S/a9zMIzqea1WNOxK9/4EB8gIo+FZWLiPXzl2n9ixGSv8BhsLZiOppWEwBw=="],
 

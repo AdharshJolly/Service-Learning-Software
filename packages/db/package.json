@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@service-learning/auth": "workspace:*",
+    "argon2": "^0.45.1",
     "drizzle-orm": "^0.30.0",
     "postgres": "^3.4.0"
   },

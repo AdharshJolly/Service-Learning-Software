@@ -16,8 +16,7 @@ Institutional platform for tracking Service Learning activities at CHRIST (Deeme
 - `/apps/web` - Next.js frontend application
 - `/apps/api` - Hono backend API
 - `/packages/db` - Database schema and migrations
-- `/packages/auth` - Authentication utilities
-- `/packages/validation` - Zod schemas for shared validation
+- `/packages/validation` - Zod schemas for shared validation contracts
 - `/.agents/` - AI Agent orchestration configs and specialized project skills
 - `/docs/` - Architecture and product requirements
 
