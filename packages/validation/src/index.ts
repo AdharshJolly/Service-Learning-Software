@@ -35,3 +35,25 @@ export const createFacultySchema = z.object({
   employeeId: z.string().min(1),
   department: z.string().min(1),
 });
+
+export const createReportingPeriodSchema = z.object({
+  cycleId: z.string().uuid(),
+  weekNumber: z.string().min(1),
+  startDate: z.string().transform((str) => new Date(str)),
+  endDate: z.string().transform((str) => new Date(str)),
+});
+
+export const weeklyUpdateSchema = z.object({
+  teamId: z.string().uuid(),
+  reportingPeriodId: z.string().uuid(),
+  summary: z.string().min(1, 'Summary is required'),
+  workCompleted: z.string().min(1, 'Work completed is required'),
+  challenges: z.string().optional(),
+  nextSteps: z.string().min(1, 'Next steps are required'),
+  action: z.enum(['DRAFT', 'SUBMIT']), // Tells the backend what to do
+});
+
+export const facultyReviewSchema = z.object({
+  remarks: z.string().min(1, 'Remarks are required'),
+  status: z.enum(['REVIEWED', 'NEEDS_REVISION']),
+});

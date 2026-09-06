@@ -23,8 +23,12 @@ export default function StudentDashboard() {
         }
 
         setData({ teams: teamsData, teamDetails });
-      } catch (e) {
-        router.push('/login');
+      } catch (e: any) {
+        if (e.message === 'Unauthorized') {
+          router.push('/login');
+        } else {
+          console.error(e);
+        }
       } finally {
         setLoading(false);
       }
@@ -53,6 +57,12 @@ export default function StudentDashboard() {
                 <p><strong>Faculty:</strong> {data.teamDetails.faculty.map((f: any) => f.name).join(', ')}</p>
               </div>
             )}
+            <button 
+              onClick={() => router.push('/student/progress')} 
+              className="mt-4 bg-primary text-white py-1 px-3 rounded text-sm"
+            >
+              View Progress
+            </button>
           </div>
 
           <div className="border rounded p-4">

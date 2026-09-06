@@ -17,7 +17,7 @@ export const users = pgTable('users', {
 
 export const studentProfiles = pgTable('student_profiles', {
   id: uuid('id').primaryKey().defaultRandom(),
-  userId: uuid('user_id').references(() => users.id).notNull().unique(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull().unique(),
   rollNumber: varchar('roll_number', { length: 50 }).notNull().unique(),
   name: varchar('name', { length: 255 }).notNull(),
   programme: varchar('programme', { length: 255 }).notNull(),
@@ -27,7 +27,7 @@ export const studentProfiles = pgTable('student_profiles', {
 
 export const facultyProfiles = pgTable('faculty_profiles', {
   id: uuid('id').primaryKey().defaultRandom(),
-  userId: uuid('user_id').references(() => users.id).notNull().unique(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull().unique(),
   employeeId: varchar('employee_id', { length: 50 }).notNull().unique(),
   name: varchar('name', { length: 255 }).notNull(),
   department: varchar('department', { length: 255 }).notNull(),
@@ -84,4 +84,45 @@ export const communities = pgTable('communities', {
   contactInfo: text('contact_info'),
   location: text('location'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+});
+
+export const reportingPeriodStatusEnum = pgEnum('reporting_period_status', ['DRAFT', 'OPEN', 'CLOSED']);
+export const weeklyUpdateStatusEnum = pgEnum('weekly_update_status', ['DRAFT', 'SUBMITTED', 'REVIEWED', 'NEEDS_REVISION']);
+
+export const reportingPeriods = pgTable('reporting_periods', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  cycleId: uuid('cycle_id').references(() => serviceLearningCycles.id).notNull(),
+  weekNumber: varchar('week_number', { length: 50 }).notNull(),
+  startDate: timestamp('start_date').notNull(),
+  endDate: timestamp('end_date').notNull(),
+  status: reportingPeriodStatusEnum('status').default('DRAFT').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+});
+
+export const weeklyUpdates = pgTable('weekly_updates', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  teamId: uuid('team_id').references(() => teams.id).notNull(),
+  reportingPeriodId: uuid('reporting_period_id').references(() => reportingPeriods.id).notNull(),
+  submittedById: uuid('submitted_by_id').references(() => studentProfiles.id), // Nullable until submitted
+  summary: text('summary').notNull(),
+  workCompleted: text('work_completed').notNull(),
+  challenges: text('challenges'),
+  nextSteps: text('next_steps').notNull(),
+  status: weeklyUpdateStatusEnum('status').default('DRAFT').notNull(),
+  submittedAt: timestamp('submitted_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (t) => ({
+  unq: uniqueIndex('weekly_updates_team_period_idx').on(t.teamId, t.reportingPeriodId),
+}));
+
+export const facultyReviews = pgTable('faculty_reviews', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  weeklyUpdateId: uuid('weekly_update_id').references(() => weeklyUpdates.id).notNull(),
+  facultyId: uuid('faculty_id').references(() => facultyProfiles.id).notNull(),
+  remarks: text('remarks').notNull(),
+  reviewedAt: timestamp('reviewed_at').defaultNow().notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
