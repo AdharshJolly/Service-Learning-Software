@@ -30,6 +30,21 @@ The core data flow relies on this hierarchy:
 - `name`: String
 - `department`: String
 
+## New Schemas (Phase 3: Weekly Progress)
+
+The following schemas were added to support Weekly Progress Tracking:
+
+- `reporting_periods`: Defines the weeks or phases for which teams must submit updates. Belongs to a `cycleId`.
+- `weekly_updates`: Submitted by students (teams) for a specific `reportingPeriodId`. Includes summary, challenges, next steps. Uses a composite unique constraint on `(team_id, reporting_period_id)` to ensure one submission per team per week.
+- `faculty_reviews`: Submitted by faculty to provide remarks on a `weekly_update`. Includes the faculty's `remarks` and status outcome (`REVIEWED` or `NEEDS_REVISION`).
+
+Cascading deletes (`onDelete: 'cascade'`) are restricted to profile entities (`student_profiles`, `faculty_profiles`). Core domain entities (`projects`, `teams`, `communities`, `weekly_updates`) do not cascade on delete to preserve audit history.
+
+## Development & Migrations
+- `bun run generate` to create migrations (`drizzle-kit generate:pg`)
+- `bun run migrate` to apply migrations
+- `bun run seed` to insert realistic test data, including cycles, teams, projects, communities, and a reporting period.
+
 ### ServiceLearningCycles
 - `id`: UUID (Primary Key)
 - `name`: String

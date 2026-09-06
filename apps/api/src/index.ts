@@ -3,14 +3,18 @@ import { cors } from 'hono/cors';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { db } from '@service-learning/db';
 import * as schema from '@service-learning/db/src/schema'; // We'll fix the db export next
-import { eq, and } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import { decrypt, encrypt, verifyPassword, hashPassword } from '@service-learning/auth';
 import { zValidator } from '@hono/zod-validator';
 import {
   loginSchema,
   createCycleSchema,
   createTeamSchema,
+  createReportingPeriodSchema,
+  weeklyUpdateSchema,
+  facultyReviewSchema
 } from '@service-learning/validation';
+import { z } from 'zod';
 
 const app = new Hono();
 
@@ -102,7 +106,8 @@ const routes = app
         .where(eq(schema.facultyProfiles.userId, user.id));
       const teamIds = assigned.map(a => a.teamId);
       if (teamIds.length === 0) return c.json({ teams: [] });
-      query = query.where(eq(schema.teams.id, teamIds[0]));
+      
+      query = query.where(inArray(schema.teams.id, teamIds));
     } else if (user.role === 'STUDENT') {
       const membership = await db.select({ teamId: schema.teamMembers.teamId })
         .from(schema.teamMembers)
@@ -110,7 +115,8 @@ const routes = app
         .where(eq(schema.studentProfiles.userId, user.id));
       const teamIds = membership.map(m => m.teamId);
       if (teamIds.length === 0) return c.json({ teams: [] });
-      query = query.where(eq(schema.teams.id, teamIds[0]));
+      
+      query = query.where(inArray(schema.teams.id, teamIds));
     }
     const teams = await query;
     return c.json({ teams });
@@ -151,6 +157,23 @@ const routes = app
     }
     return c.json({ team, members: members.map(m => m.student), faculty: faculty.map(f => f.faculty), project, community });
   })
+  .post('/api/projects', authMiddleware, roleMiddleware(['STUDENT']), zValidator('json', z.object({ teamId: z.string().uuid(), title: z.string(), description: z.string() })), async (c) => {
+    const body = c.req.valid('json');
+    const user = c.get('user');
+    // Ensure student is part of the team
+    const [profile] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id)).limit(1);
+    const mem = await db.select().from(schema.teamMembers)
+      .where(and(eq(schema.teamMembers.teamId, body.teamId), eq(schema.teamMembers.studentId, profile.id))).limit(1);
+    if (mem.length === 0) return c.json({ error: 'Forbidden' }, 403);
+    
+    const [project] = await db.insert(schema.projects).values({
+      teamId: body.teamId,
+      title: body.title,
+      description: body.description,
+      status: 'PROPOSED',
+    }).returning();
+    return c.json({ project });
+  })
   .get('/api/students', authMiddleware, roleMiddleware(['ADMIN', 'FACULTY']), async (c) => {
     const students = await db.select().from(schema.studentProfiles);
     return c.json({ students });
@@ -158,6 +181,115 @@ const routes = app
   .get('/api/faculty', authMiddleware, roleMiddleware(['ADMIN']), async (c) => {
     const faculty = await db.select().from(schema.facultyProfiles);
     return c.json({ faculty });
+  })
+  .get('/api/reporting-periods', authMiddleware, async (c) => {
+    const periods = await db.select().from(schema.reportingPeriods);
+    return c.json({ periods });
+  })
+  .post('/api/reporting-periods', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createReportingPeriodSchema), async (c) => {
+    const body = c.req.valid('json');
+    const [period] = await db.insert(schema.reportingPeriods).values({
+      cycleId: body.cycleId,
+      weekNumber: body.weekNumber,
+      startDate: body.startDate,
+      endDate: body.endDate,
+      status: 'OPEN',
+    }).returning();
+    return c.json({ period });
+  })
+  .get('/api/teams/:id/weekly-updates', authMiddleware, async (c) => {
+    const teamId = c.req.param('id');
+    const user = c.get('user');
+    if (user.role === 'STUDENT') {
+      const mem = await db.select().from(schema.teamMembers)
+        .innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
+        .where(and(eq(schema.teamMembers.teamId, teamId), eq(schema.studentProfiles.userId, user.id))).limit(1);
+      if (mem.length === 0) return c.json({ error: 'Forbidden' }, 403);
+    } else if (user.role === 'FACULTY') {
+      const mem = await db.select().from(schema.facultyAssignments)
+        .innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
+        .where(and(eq(schema.facultyAssignments.teamId, teamId), eq(schema.facultyProfiles.userId, user.id))).limit(1);
+      if (mem.length === 0) return c.json({ error: 'Forbidden' }, 403);
+    }
+    const updates = await db.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.teamId, teamId));
+    const updateIds = updates.map(u => u.id);
+    let reviews: any[] = [];
+    if (updateIds.length > 0) {
+      reviews = await db.select().from(schema.facultyReviews).where(inArray(schema.facultyReviews.weeklyUpdateId, updateIds));
+    }
+    return c.json({ updates, reviews });
+  })
+  .post('/api/weekly-updates', authMiddleware, roleMiddleware(['STUDENT']), zValidator('json', weeklyUpdateSchema), async (c) => {
+    const body = c.req.valid('json');
+    const user = c.get('user');
+    const [profile] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id)).limit(1);
+    const mem = await db.select().from(schema.teamMembers)
+      .where(and(eq(schema.teamMembers.teamId, body.teamId), eq(schema.teamMembers.studentId, profile.id))).limit(1);
+    if (mem.length === 0) return c.json({ error: 'Forbidden' }, 403);
+
+    const targetStatus = body.action === 'SUBMIT' ? 'SUBMITTED' : 'DRAFT';
+    const submittedAt = body.action === 'SUBMIT' ? new Date() : null;
+
+    // Check if it already exists to enforce state transitions safely
+    const [existing] = await db.select().from(schema.weeklyUpdates)
+      .where(and(eq(schema.weeklyUpdates.teamId, body.teamId), eq(schema.weeklyUpdates.reportingPeriodId, body.reportingPeriodId)))
+      .limit(1);
+
+    if (existing && !['DRAFT', 'NEEDS_REVISION'].includes(existing.status)) {
+      return c.json({ error: 'Cannot edit a submitted or reviewed update' }, 400);
+    }
+
+    let update;
+    if (existing) {
+      [update] = await db.update(schema.weeklyUpdates).set({
+        summary: body.summary,
+        workCompleted: body.workCompleted,
+        challenges: body.challenges,
+        nextSteps: body.nextSteps,
+        status: targetStatus as any,
+        submittedAt: submittedAt,
+        submittedById: profile.id,
+        updatedAt: new Date(),
+      }).where(eq(schema.weeklyUpdates.id, existing.id)).returning();
+    } else {
+      [update] = await db.insert(schema.weeklyUpdates).values({
+        teamId: body.teamId,
+        reportingPeriodId: body.reportingPeriodId,
+        submittedById: profile.id,
+        summary: body.summary,
+        workCompleted: body.workCompleted,
+        challenges: body.challenges,
+        nextSteps: body.nextSteps,
+        status: targetStatus as any,
+        submittedAt: submittedAt,
+      }).returning();
+    }
+    return c.json({ update });
+  })
+  .post('/api/weekly-updates/:id/review', authMiddleware, roleMiddleware(['FACULTY']), zValidator('json', facultyReviewSchema), async (c) => {
+    const updateId = c.req.param('id');
+    const body = c.req.valid('json');
+    const user = c.get('user');
+    
+    const [update] = await db.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.id, updateId)).limit(1);
+    if (!update) return c.json({ error: 'Not found' }, 404);
+
+    const [profile] = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id)).limit(1);
+    const mem = await db.select().from(schema.facultyAssignments)
+      .where(and(eq(schema.facultyAssignments.teamId, update.teamId), eq(schema.facultyAssignments.facultyId, profile.id))).limit(1);
+    if (mem.length === 0) return c.json({ error: 'Forbidden' }, 403);
+
+    const [review] = await db.insert(schema.facultyReviews).values({
+      weeklyUpdateId: updateId,
+      facultyId: profile.id,
+      remarks: body.remarks,
+    }).returning();
+
+    await db.update(schema.weeklyUpdates)
+      .set({ status: body.status as any, updatedAt: new Date() })
+      .where(eq(schema.weeklyUpdates.id, updateId));
+
+    return c.json({ review });
   })
   .get('/health', (c) => c.json({ status: 'ok' }));
 

@@ -18,8 +18,12 @@ export default function FacultyDashboard() {
         setData({
           teams: (await teamsRes.json() as any).teams || [],
         });
-      } catch (e) {
-        router.push('/login');
+      } catch (e: any) {
+        if (e.message === 'Unauthorized') {
+          router.push('/login');
+        } else {
+          console.error(e);
+        }
       } finally {
         setLoading(false);
       }
@@ -40,15 +44,22 @@ export default function FacultyDashboard() {
         {data.teams.length === 0 ? (
           <p className="text-gray-500">You have no assigned teams.</p>
         ) : (
-          <ul className="list-disc pl-5">
+          <div className="grid gap-4 mt-4">
             {data.teams.map(t => (
-              <li key={t.id} className="mb-2">
-                <strong>{t.name}</strong> 
-                <span className="ml-2 inline-block bg-blue-100 text-blue-800 text-xs px-2 rounded">Active</span>
-                {/* Additional details could be fetched individually, omitted for basic view */}
-              </li>
+              <div key={t.id} className="border p-4 rounded bg-gray-50 flex justify-between items-center">
+                <div>
+                  <div className="font-bold text-lg mb-1">{t.name}</div>
+                  <span className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">Active</span>
+                </div>
+                <button 
+                  onClick={() => router.push(`/faculty/teams/${t.id}`)}
+                  className="bg-primary text-white px-4 py-2 rounded text-sm hover:bg-primary/90"
+                >
+                  View Progress
+                </button>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </div>
     </div>

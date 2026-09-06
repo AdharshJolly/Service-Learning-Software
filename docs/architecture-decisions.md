@@ -27,3 +27,11 @@
 ## 7. AI Strategy
 - **Decision**: Complete isolation of AI from the MVP core functionality.
 - **Reasoning**: The platform must function fully without AI. AI will be added later as an optional layer consuming authorized structured data.
+
+## 8. Data Retention & Deletion Semantics
+- **Decision**: No cascading deletes for core domain/activity records (Projects, Teams, Communities, Weekly Updates). Cascading deletes are strictly limited to tightly coupled identity records (Student/Faculty Profiles -> Users).
+- **Reasoning**: Institutional platforms require audit trails. Deleting a cycle or project must not silently wipe historical progress records.
+
+## 9. Weekly Progress Tracking Model
+- **Decision**: Weekly updates belong to the `Team`, constrained by a `reporting_period`.
+- **Reasoning**: Instead of tracking progress at the individual student level, work is submitted on behalf of the team to reflect collective contribution, while still capturing `submitted_by_id` for accountability. State machine transitions (DRAFT -> SUBMITTED -> REVIEWED/NEEDS_REVISION) enforce structured workflow between Students and Faculty.

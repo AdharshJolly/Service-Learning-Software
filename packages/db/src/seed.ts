@@ -12,40 +12,41 @@ async function main() {
   const defaultPassword = await hashPassword('password123');
 
   // Create an admin
-  const [admin] = await db.insert(schema.users).values({
+  await db.insert(schema.users).values({
     email: 'admin@christuniversity.in',
-    passwordHash: defaultPassword, // Secure hash
+    passwordHash: defaultPassword,
     role: 'ADMIN',
-  }).returning();
+  });
 
-  // Create faculty
-  const [facultyUser] = await db.insert(schema.users).values({
-    email: 'faculty@christuniversity.in',
-    passwordHash: defaultPassword,
-    role: 'FACULTY',
-  }).returning();
+  // Create 2 faculty
+  const facultyUsers = await db.insert(schema.users).values([
+    { email: 'faculty1@christuniversity.in', passwordHash: defaultPassword, role: 'FACULTY' },
+    { email: 'faculty2@christuniversity.in', passwordHash: defaultPassword, role: 'FACULTY' },
+  ]).returning();
 
-  const [faculty] = await db.insert(schema.facultyProfiles).values({
-    userId: facultyUser.id,
-    employeeId: 'FAC001',
-    name: 'Dr. John Doe',
-    department: 'Computer Science',
-  }).returning();
+  const facultyProfiles = await db.insert(schema.facultyProfiles).values([
+    { userId: facultyUsers[0].id, employeeId: 'FAC001', name: 'Dr. John Doe', department: 'Computer Science' },
+    { userId: facultyUsers[1].id, employeeId: 'FAC002', name: 'Prof. Jane Smith', department: 'Computer Science' },
+  ]).returning();
 
-  // Create student
-  const [studentUser] = await db.insert(schema.users).values({
-    email: 'student@christuniversity.in',
-    passwordHash: defaultPassword,
-    role: 'STUDENT',
-  }).returning();
+  // Create 8 students
+  const studentUsers = await db.insert(schema.users).values(
+    Array.from({ length: 8 }).map((_, i) => ({
+      email: `student${i + 1}@christuniversity.in`,
+      passwordHash: defaultPassword,
+      role: 'STUDENT' as const,
+    }))
+  ).returning();
 
-  const [student] = await db.insert(schema.studentProfiles).values({
-    userId: studentUser.id,
-    rollNumber: '24BCS001',
-    name: 'Alice Student',
-    programme: 'BCA',
-    department: 'Computer Science',
-  }).returning();
+  const studentProfiles = await db.insert(schema.studentProfiles).values(
+    studentUsers.map((u, i) => ({
+      userId: u.id,
+      rollNumber: `24BCS00${i + 1}`,
+      name: `Student ${i + 1}`,
+      programme: 'BCA',
+      department: 'Computer Science',
+    }))
+  ).returning();
 
   // Create cycle
   const [cycle] = await db.insert(schema.serviceLearningCycles).values({
@@ -57,29 +58,45 @@ async function main() {
     status: 'ACTIVE',
   }).returning();
 
-  // Create team
-  const [team] = await db.insert(schema.teams).values({
+  // Create 2 teams
+  const teams = await db.insert(schema.teams).values([
+    { cycleId: cycle.id, name: 'Team Alpha' },
+    { cycleId: cycle.id, name: 'Team Beta' },
+  ]).returning();
+
+  // Assign students to teams (4 per team)
+  await db.insert(schema.teamMembers).values([
+    ...studentProfiles.slice(0, 4).map(s => ({ teamId: teams[0].id, studentId: s.id })),
+    ...studentProfiles.slice(4, 8).map(s => ({ teamId: teams[1].id, studentId: s.id })),
+  ]);
+
+  // Assign faculty to teams
+  await db.insert(schema.facultyAssignments).values([
+    { teamId: teams[0].id, facultyId: facultyProfiles[0].id },
+    { teamId: teams[1].id, facultyId: facultyProfiles[1].id },
+    { teamId: teams[0].id, facultyId: facultyProfiles[1].id }, // multi-faculty team
+  ]);
+
+  // Create 2 Projects
+  const projects = await db.insert(schema.projects).values([
+    { teamId: teams[0].id, title: 'Digital Literacy for Rural Schools', description: 'Teaching basic computer skills to children.', status: 'APPROVED' },
+    { teamId: teams[1].id, title: 'E-Waste Management Awareness', description: 'Campaigning for proper e-waste disposal in local neighborhoods.', status: 'APPROVED' },
+  ]).returning();
+
+  // Create 2 Communities
+  await db.insert(schema.communities).values([
+    { projectId: projects[0].id, name: 'Rural Education NGO', location: 'Village XYZ' },
+    { projectId: projects[1].id, name: 'City Green Initiative', location: 'City Center' },
+  ]);
+
+  // Create a reporting period for the current week
+  await db.insert(schema.reportingPeriods).values({
     cycleId: cycle.id,
-    name: 'Team Alpha',
-  }).returning();
-
-  await db.insert(schema.teamMembers).values({
-    teamId: team.id,
-    studentId: student.id,
+    weekNumber: 'Week 1',
+    startDate: new Date(),
+    endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+    status: 'OPEN',
   });
-
-  await db.insert(schema.facultyAssignments).values({
-    teamId: team.id,
-    facultyId: faculty.id,
-  });
-
-  // Create Project
-  const [project] = await db.insert(schema.projects).values({
-    teamId: team.id,
-    title: 'Digital Literacy for Rural Schools',
-    description: 'Teaching basic computer skills to children.',
-    status: 'APPROVED',
-  }).returning();
 
   console.log('Seeding complete.');
   process.exit(0);

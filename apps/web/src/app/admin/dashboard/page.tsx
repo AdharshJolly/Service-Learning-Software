@@ -28,8 +28,12 @@ export default function AdminDashboard() {
           students: (await studentsRes.json() as any).students || [],
           faculty: (await facultyRes.json() as any).faculty || [],
         });
-      } catch (e) {
-        router.push('/login');
+      } catch (e: any) {
+        if (e.message === 'Unauthorized') {
+          router.push('/login');
+        } else {
+          console.error(e);
+        }
       } finally {
         setLoading(false);
       }
@@ -88,20 +92,27 @@ export default function AdminDashboard() {
                  await apiClient.api.cycles.$post({
                    json: {
                      name: fd.get('name') as string,
-                     academicYear: '2026-2027',
-                     department: 'Computer Science',
-                     startDate: new Date().toISOString(),
-                     endDate: new Date().toISOString(),
+                     academicYear: fd.get('academicYear') as string,
+                     department: fd.get('department') as string,
+                     startDate: new Date(fd.get('startDate') as string).toISOString(),
+                     endDate: new Date(fd.get('endDate') as string).toISOString(),
                    }
                  });
+                 // Proper state update should replace reload, keeping reload for brevity in prototype, but let's at least make the form dynamic
                  window.location.reload();
-               }} className="flex space-x-2">
-                 <input name="name" placeholder="Cycle Name" required className="border p-1 text-sm flex-1" />
-                 <button type="submit" className="bg-primary text-white px-2 py-1 text-sm rounded">Create</button>
+               }} className="flex flex-col space-y-2">
+                 <input name="name" placeholder="Cycle Name" required className="border p-1 text-sm" />
+                 <input name="academicYear" placeholder="Academic Year (e.g. 2026-2027)" required className="border p-1 text-sm" />
+                 <input name="department" placeholder="Department" required className="border p-1 text-sm" />
+                 <label className="text-xs text-gray-500">Start Date</label>
+                 <input name="startDate" type="date" required className="border p-1 text-sm" />
+                 <label className="text-xs text-gray-500">End Date</label>
+                 <input name="endDate" type="date" required className="border p-1 text-sm" />
+                 <button type="submit" className="bg-primary text-white px-2 py-1 text-sm rounded mt-2">Create</button>
                </form>
              </div>
 
-             <div className="p-3 border rounded">
+             <div className="p-3 border rounded mt-4">
                <h4 className="font-bold mb-2">Create Team</h4>
                <form onSubmit={async (e) => {
                  e.preventDefault();
@@ -109,13 +120,18 @@ export default function AdminDashboard() {
                  await apiClient.api.teams.$post({
                    json: {
                      name: fd.get('name') as string,
-                     cycleId: data.cycles[0]?.id || '',
+                     cycleId: fd.get('cycleId') as string,
                    }
                  });
                  window.location.reload();
-               }} className="flex space-x-2">
-                 <input name="name" placeholder="Team Name" required className="border p-1 text-sm flex-1" />
-                 <button type="submit" className="bg-primary text-white px-2 py-1 text-sm rounded">Create</button>
+               }} className="flex flex-col space-y-2">
+                 <input name="name" placeholder="Team Name" required className="border p-1 text-sm" />
+                 <select name="cycleId" required className="border p-1 text-sm">
+                   {data.cycles.map(c => (
+                     <option key={c.id} value={c.id}>{c.name}</option>
+                   ))}
+                 </select>
+                 <button type="submit" className="bg-primary text-white px-2 py-1 text-sm rounded mt-2">Create</button>
                </form>
              </div>
 
