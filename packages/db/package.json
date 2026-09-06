@@ -1,0 +1,19 @@
+{
+  "name": "@service-learning/db",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "generate": "drizzle-kit generate:pg",
+    "migrate": "bun run src/migrate.ts",
+    "seed": "bun run src/seed.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@service-learning/auth": "workspace:*",
+    "drizzle-orm": "^0.30.0",
+    "postgres": "^3.4.0"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.20.0"
+  }
+}

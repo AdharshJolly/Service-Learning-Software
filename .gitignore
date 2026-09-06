@@ -1,0 +1,12 @@
+node_modules
+.next
+out
+dist
+build
+.env
+.DS_Store
+coverage
+*.log
+playwright-report/
+test-results/
+drizzle/

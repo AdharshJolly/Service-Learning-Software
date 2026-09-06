@@ -1,0 +1,10 @@
+{
+  "name": "@service-learning/auth",
+  "version": "1.0.0",
+  "private": true,
+  "main": "src/index.ts",
+  "dependencies": {
+    "argon2": "^0.45.1",
+    "jose": "^5.0.0"
+  }
+}
