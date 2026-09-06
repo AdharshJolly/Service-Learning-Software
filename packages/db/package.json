@@ -2,6 +2,7 @@
   "name": "@service-learning/db",
   "version": "1.0.0",
   "private": true,
+  "main": "src/index.ts",
   "scripts": {
     "generate": "drizzle-kit generate:pg",
     "migrate": "bun run src/migrate.ts",
