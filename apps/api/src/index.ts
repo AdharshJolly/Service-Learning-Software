@@ -1,10 +1,9 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
-import { db } from '@service-learning/db';
-import * as schema from '@service-learning/db/src/schema'; // We'll fix the db export next
+import { db, schema } from '@service-learning/db';
 import { eq, and, inArray } from 'drizzle-orm';
-import { decrypt, encrypt, verifyPassword, hashPassword } from '@service-learning/auth';
+import { decrypt, encrypt, verifyPassword, hashPassword } from './auth';
 import { zValidator } from '@hono/zod-validator';
 import {
   loginSchema,

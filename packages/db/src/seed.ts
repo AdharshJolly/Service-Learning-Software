@@ -1,7 +1,11 @@
 import { db } from './index';
 import * as schema from './schema';
-import { hashPassword } from '@service-learning/auth';
+import argon2 from 'argon2';
 import { sql } from 'drizzle-orm';
+
+const hashPassword = async (password: string) => {
+  return argon2.hash(password, { type: argon2.argon2id });
+};
 
 async function main() {
   console.log('Clearing existing data...');
