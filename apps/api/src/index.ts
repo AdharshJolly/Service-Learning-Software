@@ -227,6 +227,16 @@ const routes = app
       .where(and(eq(schema.teamMembers.teamId, body.teamId), eq(schema.teamMembers.studentId, profile.id))).limit(1);
     if (mem.length === 0) return c.json({ error: 'Forbidden' }, 403);
 
+    // Verify team
+    const [team] = await db.select().from(schema.teams).where(eq(schema.teams.id, body.teamId)).limit(1);
+    if (!team) return c.json({ error: 'Team not found' }, 404);
+
+    // Verify reporting period is valid for the team's cycle and is OPEN
+    const [period] = await db.select().from(schema.reportingPeriods).where(eq(schema.reportingPeriods.id, body.reportingPeriodId)).limit(1);
+    if (!period || period.cycleId !== team.cycleId || period.status !== 'OPEN') {
+      return c.json({ error: 'Invalid or closed reporting period' }, 400);
+    }
+
     const targetStatus = body.action === 'SUBMIT' ? 'SUBMITTED' : 'DRAFT';
     const submittedAt = body.action === 'SUBMIT' ? new Date() : null;
 
@@ -273,6 +283,7 @@ const routes = app
     
     const [update] = await db.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.id, updateId)).limit(1);
     if (!update) return c.json({ error: 'Not found' }, 404);
+    if (update.status !== 'SUBMITTED') return c.json({ error: 'Only SUBMITTED updates can be reviewed' }, 400);
 
     const [profile] = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id)).limit(1);
     const mem = await db.select().from(schema.facultyAssignments)
@@ -294,6 +305,8 @@ const routes = app
   .get('/health', (c) => c.json({ status: 'ok' }));
 
 export type AppType = typeof routes;
+
+export { app };
 
 export default {
   port: process.env.PORT || 3001,

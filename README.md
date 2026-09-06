@@ -62,9 +62,20 @@ Institutional platform for tracking Service Learning activities at CHRIST (Deeme
 
 The seed script (`packages/db/src/seed.ts`) provisions the following test accounts:
 
-- **Admin**: `admin@christuniversity.in` (Pass: `hashed_password`)
-- **Faculty**: `faculty@christuniversity.in` (Pass: `hashed_password`)
-- **Student**: `student@christuniversity.in` (Pass: `hashed_password`)
+- **Admin**: `admin@christuniversity.in` (Pass: `password123`)
+- **Faculty**: `faculty1@christuniversity.in` (Pass: `password123`)
+- **Student**: `student1@christuniversity.in` (Pass: `password123`)
+
+## Testing
+
+This repository uses [Vitest](https://vitest.dev/) for automated API, unit, and integration testing.
+
+To run tests:
+```bash
+bun --cwd apps/api run test
+```
+
+Automated tests focus on verifying security-critical API behaviors (e.g., authorization, data validation, and state transitions). UI/visual testing is verified manually in the browser. Playwright and automated browser tests have been deliberately excluded to keep the setup lightweight.
 
 ## Notes on Implementation
 - Authentication strictly enforced via Hono middleware (`authMiddleware`, `roleMiddleware`).
