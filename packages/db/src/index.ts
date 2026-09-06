@@ -7,3 +7,6 @@ const connectionString = process.env.DATABASE_URL || 'postgresql://postgres:post
 const client = postgres(connectionString);
 export const db = drizzle(client, { schema });
 export { schema };
+
+// Re-export drizzle-orm helpers so all workspace consumers use the same module
+export { eq, and, inArray, sql } from 'drizzle-orm';

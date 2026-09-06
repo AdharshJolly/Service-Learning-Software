@@ -3,6 +3,12 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Button } from '@/components/ui/button';
+import { LogIn, AlertCircle } from 'lucide-react';
+import { ThemeToggle } from '@/components/theme-toggle';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -24,7 +30,7 @@ export default function LoginPage() {
       const data = await res.json();
       
       if (!res.ok) {
-        setError((data as any).error || 'Login failed');
+        setError((data as any).error || 'Invalid email or password.');
         return;
       }
 
@@ -34,53 +40,94 @@ export default function LoginPage() {
         else router.push('/student/dashboard');
       }
     } catch (err) {
-      setError('An error occurred during login');
+      setError('An unexpected error occurred. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[70vh]">
-      <div className="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
-        <h2 className="text-2xl font-bold mb-6 text-center text-primary">Login</h2>
-        
-        {error && (
-          <div className="bg-red-100 text-red-700 p-3 rounded mb-4 text-sm">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleLogin} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              required
-              className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
-            <input
-              type="password"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              required
-              className="w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-primary text-white font-medium py-2 px-4 rounded hover:bg-blue-700 disabled:opacity-50"
-          >
-            {loading ? 'Logging in...' : 'Sign In'}
-          </button>
-        </form>
+    <div className="flex flex-col items-center justify-center min-h-screen px-4 bg-background relative">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle />
       </div>
+      
+      <div className="w-full max-w-md mb-8 text-center space-y-2">
+        <div className="w-16 h-16 bg-primary rounded-md flex items-center justify-center text-primary-foreground font-bold text-4xl mx-auto mb-4 shadow-sm">
+          C
+        </div>
+        <h1 className="text-3xl font-bold tracking-tight text-foreground">CHRIST University</h1>
+        <p className="text-muted-foreground font-medium">Service Learning Management Platform</p>
+      </div>
+
+      <Card className="w-full max-w-md shadow-lg border-border">
+        <CardHeader className="space-y-1 text-center">
+          <CardTitle className="text-2xl font-semibold tracking-tight">Sign In</CardTitle>
+          <CardDescription>Enter your university email to access your account</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleLogin} className="space-y-4">
+            {error && (
+              <div className="bg-destructive/10 border border-destructive/20 text-destructive p-3 rounded-md text-sm flex items-start space-x-2">
+                <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
+                <span className="font-medium">{error}</span>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="email">University Email</Label>
+              <Input
+                id="email"
+                type="email"
+                placeholder="name@christuniversity.in"
+                value={email}
+                onChange={e => setEmail(e.target.value)}
+                required
+                disabled={loading}
+                autoComplete="email"
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password">Password</Label>
+              </div>
+              <Input
+                id="password"
+                type="password"
+                value={password}
+                onChange={e => setPassword(e.target.value)}
+                required
+                disabled={loading}
+                autoComplete="current-password"
+              />
+            </div>
+
+            <Button
+              type="submit"
+              disabled={loading}
+              className="w-full mt-2"
+              size="lg"
+            >
+              {loading ? (
+                <div className="flex items-center space-x-2">
+                  <div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
+                  <span>Authenticating...</span>
+                </div>
+              ) : (
+                <div className="flex items-center space-x-2">
+                  <LogIn className="w-4 h-4" />
+                  <span>Sign In</span>
+                </div>
+              )}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+      
+      <p className="mt-8 text-sm text-muted-foreground max-w-xs text-center">
+        By signing in, you agree to the University&apos;s Acceptable Use Policy for digital platforms.
+      </p>
     </div>
   );
 }
