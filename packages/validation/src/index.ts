@@ -16,6 +16,15 @@ export const createCycleSchema = z.object({
 export const createTeamSchema = z.object({
   name: z.string().min(1, 'Name is required'),
   cycleId: z.string().uuid(),
+  facultyId: z.string().uuid().optional(),
+  studentRollNumbers: z.array(z.string()).optional(),
+});
+
+export const updateTeamSchema = z.object({
+  name: z.string().min(1, 'Name is required'),
+  cycleId: z.string().uuid(),
+  facultyId: z.string().uuid().optional().nullable(),
+  studentRollNumbers: z.array(z.string()).optional(),
 });
 
 export const createStudentSchema = z.object({
@@ -62,4 +71,14 @@ export const createProjectSchema = z.object({
   teamId: z.string().uuid(),
   title: z.string().min(1, 'Title is required'),
   description: z.string().min(1, 'Description is required'),
+});
+
+export const updateProjectStatusSchema = z.object({
+  status: z.enum(['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED']),
+  feedback: z.string().optional(),
+});
+
+export const updateProjectSchema = z.object({
+  title: z.string().min(1, 'Title is required').optional(),
+  description: z.string().min(1, 'Description is required').optional(),
 });

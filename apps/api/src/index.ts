@@ -1,19 +1,21 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
-import { db, schema, eq, and, inArray } from '@service-learning/db';
+import { db, schema, eq, and, inArray, ne } from '@service-learning/db';
 import { decrypt, encrypt, verifyPassword } from './auth';
 import { zValidator } from '@hono/zod-validator';
 import {
   loginSchema,
   createCycleSchema,
   createTeamSchema,
+  updateTeamSchema,
   createReportingPeriodSchema,
   weeklyUpdateSchema,
   facultyReviewSchema,
-  createProjectSchema
+  createProjectSchema,
+  updateProjectStatusSchema,
+  updateProjectSchema
 } from '@service-learning/validation';
-
 
 type UserRow = typeof schema.users.$inferSelect;
 type Env = { Variables: { user: UserRow } };
@@ -124,9 +126,103 @@ const routes = app
     return c.json({ teams });
   })
   .post('/api/teams', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createTeamSchema), async (c) => {
-    const { name, cycleId } = c.req.valid('json');
-    const [team] = await db.insert(schema.teams).values({ name, cycleId }).returning();
-    return c.json({ team });
+    const { name, cycleId, facultyId, studentRollNumbers } = c.req.valid('json');
+    
+    try {
+      const team = await db.transaction(async (tx) => {
+        const [newTeam] = await tx.insert(schema.teams).values({ name, cycleId }).returning();
+        
+        if (facultyId) {
+          await tx.insert(schema.facultyAssignments).values({
+            teamId: newTeam.id,
+            facultyId,
+          });
+        }
+
+        if (studentRollNumbers && studentRollNumbers.length > 0) {
+          const students = await tx.select().from(schema.studentProfiles).where(inArray(schema.studentProfiles.rollNumber, studentRollNumbers));
+          
+          if (students.length > 0) {
+            const studentIds = students.map(s => s.id);
+            
+            // Check if any of these students are already assigned to ANY team
+            const existingMembers = await tx.select().from(schema.teamMembers).where(inArray(schema.teamMembers.studentId, studentIds));
+            if (existingMembers.length > 0) {
+              const duplicateIds = existingMembers.map(em => em.studentId);
+              const duplicates = students.filter(s => duplicateIds.includes(s.id));
+              const duplicateRolls = duplicates.map(d => d.rollNumber).join(', ');
+              // Rolling back the transaction by throwing
+              throw new Error(`Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`);
+            }
+
+            const membersData = students.map(s => ({
+              teamId: newTeam.id,
+              studentId: s.id,
+            }));
+            await tx.insert(schema.teamMembers).values(membersData);
+          }
+        }
+        return newTeam;
+      });
+      return c.json({ team });
+    } catch (e: any) {
+      return c.json({ error: e.message }, 400);
+    }
+  })
+  .patch('/api/teams/:id', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', updateTeamSchema), async (c) => {
+    const teamId = c.req.param('id');
+    const { name, cycleId, facultyId, studentRollNumbers } = c.req.valid('json');
+
+    try {
+      const team = await db.transaction(async (tx) => {
+        // Update basic team info
+        const [updatedTeam] = await tx.update(schema.teams)
+          .set({ name, cycleId })
+          .where(eq(schema.teams.id, teamId))
+          .returning();
+        
+        if (!updatedTeam) throw new Error("Team not found");
+
+        // Overwrite faculty assignments
+        await tx.delete(schema.facultyAssignments).where(eq(schema.facultyAssignments.teamId, teamId));
+        if (facultyId) {
+          await tx.insert(schema.facultyAssignments).values({ teamId, facultyId });
+        }
+
+        // Overwrite student assignments
+        if (studentRollNumbers) {
+          await tx.delete(schema.teamMembers).where(eq(schema.teamMembers.teamId, teamId));
+          
+          if (studentRollNumbers.length > 0) {
+            const students = await tx.select().from(schema.studentProfiles)
+              .where(inArray(schema.studentProfiles.rollNumber, studentRollNumbers));
+            
+            if (students.length > 0) {
+              const studentIds = students.map(s => s.id);
+              
+              // Check duplicates (excluding this team)
+              const existingMembers = await tx.select().from(schema.teamMembers)
+                .where(and(inArray(schema.teamMembers.studentId, studentIds), ne(schema.teamMembers.teamId, teamId)));
+              
+              if (existingMembers.length > 0) {
+                const duplicateIds = existingMembers.map(em => em.studentId);
+                const duplicates = students.filter(s => duplicateIds.includes(s.id));
+                const duplicateRolls = duplicates.map(d => d.rollNumber).join(', ');
+                throw new Error(`Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`);
+              }
+
+              const membersData = students.map(s => ({ teamId, studentId: s.id }));
+              await tx.insert(schema.teamMembers).values(membersData);
+            }
+          }
+        }
+        
+        return updatedTeam;
+      });
+      return c.json({ team });
+    } catch (e: any) {
+      return c.json({ error: e.message }, 400);
+    }
   })
   .get('/api/teams/:id', authMiddleware, async (c) => {
     const teamId = c.req.param('id');
@@ -179,6 +275,60 @@ const routes = app
       }).returning();
       return c.json({ project });
     })
+  .patch('/api/projects/:id/status', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), zValidator('json', updateProjectStatusSchema), async (c) => {
+    const projectId = c.req.param('id');
+    const { status, feedback } = c.req.valid('json');
+    const user = c.get('user') as UserRow;
+
+    // Verify project exists
+    const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+    if (!project) return c.json({ error: 'Project not found' }, 404);
+
+    // If faculty, verify they are assigned to this team
+    if (user.role === 'FACULTY') {
+      const [profile] = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id)).limit(1);
+      if (!profile) return c.json({ error: 'Profile not found' }, 403);
+      
+      const mem = await db.select().from(schema.facultyAssignments)
+        .where(and(eq(schema.facultyAssignments.teamId, project.teamId), eq(schema.facultyAssignments.facultyId, profile.id))).limit(1);
+      if (mem.length === 0) return c.json({ error: 'Forbidden: You do not oversee this team' }, 403);
+    }
+
+    const [updatedProject] = await db.update(schema.projects)
+      .set({ status, feedback })
+      .where(eq(schema.projects.id, projectId))
+      .returning();
+      
+    return c.json({ project: updatedProject });
+  })
+  .patch('/api/projects/:id', authMiddleware, roleMiddleware(['STUDENT']), zValidator('json', updateProjectSchema), async (c) => {
+    const projectId = c.req.param('id');
+    const { title, description } = c.req.valid('json');
+    const user = c.get('user') as UserRow;
+
+    // verify project exists
+    const [project] = await db.select().from(schema.projects).where(eq(schema.projects.id, projectId)).limit(1);
+    if (!project) return c.json({ error: 'Project not found' }, 404);
+
+    // verify student is in this team
+    const [profile] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id)).limit(1);
+    if (!profile) return c.json({ error: 'Student profile not found' }, 403);
+    const mem = await db.select().from(schema.teamMembers)
+      .where(and(eq(schema.teamMembers.teamId, project.teamId), eq(schema.teamMembers.studentId, profile.id))).limit(1);
+    if (mem.length === 0) return c.json({ error: 'Forbidden' }, 403);
+
+    // Update the project and set status back to PROPOSED
+    const [updatedProject] = await db.update(schema.projects)
+      .set({ 
+        title: title ?? project.title, 
+        description: description ?? project.description,
+        status: 'PROPOSED' 
+      })
+      .where(eq(schema.projects.id, projectId))
+      .returning();
+
+    return c.json({ project: updatedProject });
+  })
   .get('/api/students', authMiddleware, roleMiddleware(['ADMIN', 'FACULTY']), async (c) => {
     const students = await db.select().from(schema.studentProfiles);
     return c.json({ students });

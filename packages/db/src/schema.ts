@@ -3,7 +3,7 @@ import { pgTable, uuid, varchar, timestamp, text, pgEnum, uniqueIndex, primaryKe
 export const roleEnum = pgEnum('role', ['STUDENT', 'FACULTY', 'ADMIN']);
 export const statusEnum = pgEnum('status', ['ACTIVE', 'INACTIVE']);
 export const cycleStatusEnum = pgEnum('cycle_status', ['DRAFT', 'ACTIVE', 'COMPLETED']);
-export const projectStatusEnum = pgEnum('project_status', ['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED']);
+export const projectStatusEnum = pgEnum('project_status', ['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED']);
 
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -74,6 +74,7 @@ export const projects = pgTable('projects', {
   title: varchar('title', { length: 255 }).notNull(),
   description: text('description').notNull(),
   status: projectStatusEnum('status').default('PROPOSED').notNull(),
+  feedback: text('feedback'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
