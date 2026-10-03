@@ -9,11 +9,16 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { AlertCircle, Clock, CheckCircle, ChevronRight, Activity, CalendarDays, Users, LayoutDashboard } from 'lucide-react';
+import { ChevronRight, CalendarDays, Users, FolderKanban, FileEdit, Clock } from 'lucide-react';
+import { PageHeader, SectionHeader } from '@/components/layout/page-header';
+import { StatCard } from '@/components/ui/stat-card';
+import { LoadingState, ErrorState } from '@/components/ui/states';
+import { EmptyState } from '@/components/ui/empty-state';
+import { StatusBadge, StatusType } from '@/components/ui/status-badge';
 
 export default function StudentDashboard() {
   const router = useRouter();
-  const [data, setData] = useState<{ team: any, project: any, updates: any[], periods: any[] } | null>(null);
+  const [data, setData] = useState<{ team: any, project: any, updates: any[], periods: any[], studentProfile?: any } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
@@ -22,9 +27,13 @@ export default function StudentDashboard() {
     setLoading(true);
     setError(null);
     try {
+      const meRes = await apiClient.api.me.$get();
+      const meData = await meRes.json() as any;
+      const studentProfile = meData?.user?.profile;
+
       const teamsRes = await apiClient.api.teams.$get();
       const teamsData = await teamsRes.json() as any;
-      const team = teamsData.teams[0]; // Assuming student is mapped to one team for now
+      const team = teamsData.teams[0];
 
       if (team) {
         const detailRes = await apiClient.api.teams[':id'].$get({ param: { id: team.id } });
@@ -40,10 +49,11 @@ export default function StudentDashboard() {
           team: teamDetail.team,
           project: teamDetail.project,
           updates: updatesData.updates,
-          periods: periodsData.periods
+          periods: periodsData.periods,
+          studentProfile
         });
       } else {
-        setData({ team: null, project: null, updates: [], periods: [] });
+        setData({ team: null, project: null, updates: [], periods: [], studentProfile });
       }
     } catch (err: any) {
       if (err.message === 'Unauthorized') router.push('/login');
@@ -63,14 +73,31 @@ export default function StudentDashboard() {
     setProposing(true);
     try {
       const fd = new FormData(e.currentTarget);
-      const res = await apiClient.api.projects.$post({
-        json: {
-          teamId: data?.team.id,
-          title: fd.get('title') as string,
-          description: fd.get('description') as string,
-        }
-      });
-      if (!res.ok) throw new Error('Failed to propose project');
+      const payload = {
+        title: fd.get('title') as string,
+        description: fd.get('description') as string,
+      };
+
+      let res;
+      if (data?.project && data.project.status === 'REJECTED') {
+        res = await apiClient.api.projects[':id'].$patch({
+          param: { id: data.project.id },
+          json: payload
+        });
+      } else {
+        res = await apiClient.api.projects.$post({
+          json: {
+            teamId: data?.team.id,
+            ...payload
+          }
+        });
+      }
+
+      if (!res.ok) {
+        const errData = await res.json() as any;
+        throw new Error(errData.error || 'Failed to submit project');
+      }
+      
       await load();
     } catch (err: any) {
       alert(err.message);
@@ -79,182 +106,193 @@ export default function StudentDashboard() {
     }
   }
 
-  if (loading) return (
-    <div className="flex items-center justify-center min-h-[50vh]">
-      <div className="animate-pulse flex flex-col items-center space-y-4">
-        <div className="h-8 w-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-muted-foreground font-medium">Loading Dashboard...</p>
-      </div>
-    </div>
-  );
-  
-  if (error) return (
-    <Card className="max-w-2xl mx-auto mt-8 border-destructive/20 bg-destructive/5">
-      <CardContent className="pt-6 text-center text-destructive">
-        <AlertCircle className="w-8 h-8 mx-auto mb-2 text-destructive" />
-        <p className="font-semibold text-lg">Error</p>
-        <p className="mt-2">{error}</p>
-        <Button variant="outline" className="mt-4" onClick={load}>Retry</Button>
-      </CardContent>
-    </Card>
-  );
+  if (loading) return <LoadingState message="Loading your workspace..." />;
+  if (error) return <ErrorState message={error} onRetry={load} />;
 
   if (!data?.team) {
     return (
-      <div className="max-w-3xl mx-auto space-y-8">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight">Student Dashboard</h2>
-        </div>
-        <div className="bg-warning-muted border border-warning/20 p-8 rounded-xl shadow-sm text-center">
-          <Clock className="w-12 h-12 text-warning mx-auto mb-4" />
-          <h3 className="text-xl font-bold text-foreground">Waiting for Team Assignment</h3>
-          <p className="mt-2 text-muted-foreground">
-            You have not been assigned to a Service Learning team yet. 
-            Once the faculty coordinator assigns you to a team, your project workspace will appear here.
-          </p>
-        </div>
+      <div className="space-y-6">
+        <PageHeader 
+          title="Student Dashboard" 
+          description="Welcome to your Service Learning workspace."
+        />
+        <EmptyState
+          icon={Users}
+          title="Waiting for Team Assignment"
+          description="You have not been assigned to a Service Learning team yet. Once the faculty coordinator assigns you to a team, your project workspace will appear here."
+        />
       </div>
     );
   }
 
   const activePeriod = data.periods.find((p: any) => p.status === 'OPEN');
   const existingUpdate = activePeriod ? data.updates.find((u: any) => u.reportingPeriodId === activePeriod.id) : null;
+  const teamMembersCount = 4; // Mock or calculate from data if available, for stats
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8">
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight">Student Dashboard</h2>
-        <p className="text-muted-foreground mt-2">Manage your Service Learning project and track weekly progress.</p>
+    <div className="space-y-8 animate-in fade-in duration-500">
+      <PageHeader 
+        title="Student Dashboard" 
+        description={data.studentProfile ? `Welcome back, ${data.studentProfile.name.split(' ')[0]}` : "Manage your Service Learning project"}
+      />
+
+      {/* Overview Stats */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <StatCard 
+          title="My Team" 
+          value={data.team.name} 
+          icon={Users} 
+        />
+        <StatCard 
+          title="Project Status" 
+          value={data.project ? data.project.status : 'No Project'} 
+          icon={FolderKanban}
+          description={data.project ? data.project.title : 'Action required'}
+        />
+        <StatCard 
+          title="Current Week" 
+          value={activePeriod ? `Week ${activePeriod.weekNumber}` : 'N/A'} 
+          icon={CalendarDays}
+          description={existingUpdate ? `Update ${existingUpdate.status}` : (activePeriod ? 'Update pending' : 'No active reporting period')}
+        />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Column: Context */}
-        <div className="space-y-6 lg:col-span-1">
-          <Card>
-            <CardHeader className="pb-4 border-b border-border">
-              <CardTitle className="text-lg">My Team</CardTitle>
-            </CardHeader>
-            <CardContent className="pt-4">
-              <div className="space-y-4">
-                <div>
-                  <Label className="text-muted-foreground text-xs uppercase tracking-wider">Team Name</Label>
-                  <p className="font-semibold text-base mt-1">{data.team.name}</p>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-primary/5 border-primary/20">
-            <CardHeader className="pb-4">
-              <CardTitle className="text-lg flex items-center">
-                <Activity className="w-5 h-5 mr-2 text-primary" />
-                This Week&apos;s Action
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {!activePeriod ? (
-                <div className="text-center py-4">
-                  <p className="text-sm font-medium">No active reporting period.</p>
-                </div>
-              ) : (
-                <div className="space-y-4 text-center">
-                  <div>
-                    <Badge variant="outline" className="mb-2">Week {activePeriod.weekNumber}</Badge>
-                    <p className="text-sm font-medium">
-                      {existingUpdate ? `Status: ${existingUpdate.status}` : 'Update Required'}
-                    </p>
-                  </div>
-                  <Button 
-                    className="w-full" 
-                    onClick={() => router.push('/student/progress')}
-                  >
-                    Go to Progress Form
-                    <ChevronRight className="w-4 h-4 ml-1" />
-                  </Button>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Right Column: Project & Details */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card>
-            <CardHeader className="border-b border-border bg-secondary/10 pb-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-xl">Project Workspace</CardTitle>
-                  <CardDescription className="mt-1">
-                    {data.project ? 'Your approved Service Learning project.' : 'You need to propose a project for faculty approval.'}
+        
+        {/* Main Content Area - Project Workspace */}
+        <div className="lg:col-span-2 space-y-8">
+          
+          <div>
+            <SectionHeader title="Project Workspace" description="Your team's central service learning project." />
+            
+            {!data.project || data.project.status === 'REJECTED' ? (
+              <Card className="border-border shadow-sm">
+                <CardHeader className="bg-secondary/20 pb-4 border-b border-border/50">
+                  <CardTitle className="text-lg">
+                    {data.project?.status === 'REJECTED' ? 'Revise Your Project Proposal' : 'Propose a Project'}
+                  </CardTitle>
+                  <CardDescription>
+                    {data.project?.status === 'REJECTED' 
+                      ? 'Your previous proposal was rejected. Please update the details and resubmit for faculty approval.' 
+                      : 'Submit your team\'s project idea for faculty approval.'}
                   </CardDescription>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-6">
-              {!data.project ? (
-                <div className="bg-secondary/30 p-6 rounded-lg border border-border">
-                  <h3 className="font-semibold text-lg mb-4">Propose Project Idea</h3>
-                  <form onSubmit={handleCreateProject} className="space-y-4">
+                </CardHeader>
+                <CardContent className="pt-6">
+                  {data.project?.status === 'REJECTED' && data.project?.feedback && (
+                    <div className="bg-destructive/10 border border-destructive/20 p-4 mb-6 rounded-lg text-sm text-destructive-foreground">
+                      <strong className="block mb-1">Faculty Feedback:</strong>
+                      {data.project.feedback}
+                    </div>
+                  )}
+                  <form onSubmit={handleCreateProject} className="space-y-5">
                     <div className="space-y-2">
-                      <Label htmlFor="title">Project Title</Label>
+                      <Label htmlFor="title" className="text-foreground/80 font-semibold">Project Title</Label>
                       <Input 
                         id="title"
                         name="title" 
                         required 
+                        defaultValue={data.project?.title || ''}
                         placeholder="e.g. Digital Literacy for Senior Citizens"
                         disabled={proposing}
+                        className="bg-background"
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="description">Project Description</Label>
+                      <Label htmlFor="description" className="text-foreground/80 font-semibold">Project Description</Label>
                       <Textarea 
                         id="description"
                         name="description" 
                         required 
-                        rows={4}
-                        placeholder="Describe the objective, methodology, and expected impact..."
+                        defaultValue={data.project?.description || ''}
+                        rows={5}
+                        placeholder="Describe the objective, methodology, and expected community impact..."
                         disabled={proposing}
+                        className="bg-background resize-none"
                       />
                     </div>
-                    <Button type="submit" disabled={proposing}>
-                      {proposing ? 'Submitting Proposal...' : 'Submit Proposal for Approval'}
+                    <Button type="submit" disabled={proposing} className="w-full sm:w-auto">
+                      {proposing ? 'Submitting...' : (data.project ? 'Resubmit Proposal' : 'Submit Proposal')}
                     </Button>
                   </form>
+                </CardContent>
+              </Card>
+            ) : (
+              <Card className="border-border shadow-sm overflow-hidden">
+                <div className="bg-primary/5 p-6 border-b border-border/50 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                  <div className="space-y-1">
+                    <h3 className="text-2xl font-bold text-foreground tracking-tight">{data.project.title}</h3>
+                    <p className="text-muted-foreground text-sm font-medium">Team {data.team.name}</p>
+                  </div>
+                  <StatusBadge status={data.project.status as StatusType} className="text-sm px-3 py-1" />
                 </div>
-              ) : (
-                <div className="space-y-6">
-                  {data.project.status === 'PENDING' && (
-                    <div className="bg-info-muted border-l-4 border-info p-4 mb-6 rounded-r-md">
-                      <div className="flex items-start">
-                        <Clock className="w-5 h-5 text-info mt-0.5 mr-3 flex-shrink-0" />
-                        <div>
-                          <p className="font-semibold text-info-foreground">Proposal Under Review</p>
-                          <p className="text-sm mt-1 text-info-foreground">Your project proposal has been submitted and is awaiting faculty approval.</p>
-                        </div>
+                
+                <CardContent className="p-6">
+                  {data.project.status === 'PROPOSED' && (
+                    <div className="bg-info/10 border border-info/20 p-4 mb-6 rounded-lg flex items-start space-x-3">
+                      <Clock className="w-5 h-5 text-info mt-0.5 flex-shrink-0" />
+                      <div>
+                        <p className="font-semibold text-info-foreground">Proposal Under Review</p>
+                        <p className="text-sm mt-1 text-info-foreground/80 leading-relaxed">
+                          Your project proposal has been submitted. You can begin submitting weekly updates once approved.
+                        </p>
                       </div>
                     </div>
                   )}
 
-                  <div className="space-y-4">
-                    <div>
-                      <Label className="text-muted-foreground">Title</Label>
-                      <h3 className="text-xl font-bold mt-1 text-foreground">{data.project.title}</h3>
-                    </div>
-                    <div>
-                      <Label className="text-muted-foreground">Description</Label>
-                      <p className="mt-1 text-foreground/80 leading-relaxed">{data.project.description}</p>
-                    </div>
-                    <div className="pt-4 border-t border-border">
-                      <Badge variant={data.project.status === 'APPROVED' ? 'success' : 'secondary'}>
-                        {data.project.status}
-                      </Badge>
-                    </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Description & Objectives</Label>
+                    <p className="text-foreground/90 leading-relaxed whitespace-pre-wrap">{data.project.description}</p>
                   </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                </CardContent>
+              </Card>
+            )}
+          </div>
         </div>
+        
+        {/* Side Panel - Actions & Current Week */}
+        <div className="lg:col-span-1 space-y-8">
+          <div>
+            <SectionHeader title="Weekly Action" />
+            
+            <Card className="border-border shadow-sm">
+              <CardContent className="p-6">
+                {!activePeriod ? (
+                  <div className="text-center py-6 flex flex-col items-center">
+                    <CalendarDays className="w-10 h-10 text-muted-foreground/50 mb-3" />
+                    <p className="text-muted-foreground font-medium">No active reporting period</p>
+                  </div>
+                ) : (
+                  <div className="space-y-5">
+                    <div className="bg-secondary/40 p-4 rounded-lg text-center border border-border/50">
+                      <p className="text-sm text-muted-foreground font-semibold uppercase tracking-wider mb-1">Current Period</p>
+                      <p className="text-xl font-bold text-foreground">Week {activePeriod.weekNumber}</p>
+                    </div>
+                    
+                    <div className="flex items-center justify-between border-b border-border/50 pb-4">
+                      <span className="text-sm font-medium text-foreground/80">Status</span>
+                      {existingUpdate ? (
+                        <StatusBadge status={existingUpdate.status as StatusType} />
+                      ) : (
+                        <Badge variant="outline" className="text-muted-foreground">Pending Update</Badge>
+                      )}
+                    </div>
+                    
+                    <Button 
+                      className="w-full group"
+                      variant={existingUpdate ? "outline" : "default"}
+                      onClick={() => router.push('/student/progress')}
+                    >
+                      <FileEdit className="w-4 h-4 mr-2" />
+                      {existingUpdate ? 'View Progress Form' : 'Fill Weekly Update'}
+                      <ChevronRight className="w-4 h-4 ml-auto group-hover:translate-x-1 transition-transform" />
+                    </Button>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+        
       </div>
     </div>
   );

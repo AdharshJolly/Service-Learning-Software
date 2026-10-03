@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -47,35 +46,47 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen px-4 bg-background relative">
-      <div className="absolute top-4 right-4">
-        <ThemeToggle />
-      </div>
-      
-      <div className="w-full max-w-md mb-8 text-center space-y-2">
-        <div className="w-16 h-16 bg-primary rounded-md flex items-center justify-center text-primary-foreground font-bold text-4xl mx-auto mb-4 shadow-sm">
-          C
+    <div className="fixed inset-0 z-50 flex bg-background">
+      {/* Left side - Branding (Hidden on mobile) */}
+      <div className="hidden lg:flex flex-col justify-between w-1/2 bg-primary text-primary-foreground p-12">
+        <div>
+          <div className="w-12 h-12 bg-primary-foreground rounded flex items-center justify-center text-primary font-bold text-2xl shadow-sm mb-6">
+            C
+          </div>
+          <h1 className="text-4xl font-bold tracking-tight mb-2">CHRIST</h1>
+          <h2 className="text-xl font-medium text-primary-foreground/80">(Deemed to be University)</h2>
         </div>
-        <h1 className="text-3xl font-bold tracking-tight text-foreground">CHRIST University</h1>
-        <p className="text-muted-foreground font-medium">Service Learning Management Platform</p>
+        
+        <div>
+          <h3 className="text-3xl font-light tracking-tight mb-4">Service Learning<br/>Management Platform</h3>
+          <p className="text-primary-foreground/70 text-lg max-w-md font-medium">
+            Bridging academic rigor with meaningful community service to foster holistic student development.
+          </p>
+        </div>
       </div>
 
-      <Card className="w-full max-w-md shadow-lg border-border">
-        <CardHeader className="space-y-1 text-center">
-          <CardTitle className="text-2xl font-semibold tracking-tight">Sign In</CardTitle>
-          <CardDescription>Enter your university email to access your account</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleLogin} className="space-y-4">
+      {/* Right side - Authentication */}
+      <div className="w-full lg:w-1/2 flex flex-col items-center justify-center relative p-8">
+        <div className="absolute top-6 right-6">
+          <ThemeToggle />
+        </div>
+
+        <div className="w-full max-w-md space-y-8">
+          <div className="text-center lg:text-left">
+            <h2 className="text-3xl font-semibold tracking-tight text-foreground">Welcome back</h2>
+            <p className="text-muted-foreground mt-2 font-medium">Sign in to your university account</p>
+          </div>
+
+          <form onSubmit={handleLogin} className="space-y-6 mt-8">
             {error && (
-              <div className="bg-destructive/10 border border-destructive/20 text-destructive p-3 rounded-md text-sm flex items-start space-x-2">
-                <AlertCircle className="w-4 h-4 mt-0.5 flex-shrink-0" />
-                <span className="font-medium">{error}</span>
+              <div className="bg-destructive/10 border border-destructive/20 text-destructive p-4 rounded-lg text-sm flex items-start space-x-3">
+                <AlertCircle className="w-5 h-5 mt-0.5 flex-shrink-0" />
+                <span className="font-medium leading-relaxed">{error}</span>
               </div>
             )}
 
             <div className="space-y-2">
-              <Label htmlFor="email">University Email</Label>
+              <Label htmlFor="email" className="text-foreground/80">University Email</Label>
               <Input
                 id="email"
                 type="email"
@@ -85,12 +96,13 @@ export default function LoginPage() {
                 required
                 disabled={loading}
                 autoComplete="email"
+                className="h-12 bg-background"
               />
             </div>
             
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
+                <Label htmlFor="password" className="text-foreground/80">Password</Label>
               </div>
               <Input
                 id="password"
@@ -100,14 +112,14 @@ export default function LoginPage() {
                 required
                 disabled={loading}
                 autoComplete="current-password"
+                className="h-12 bg-background"
               />
             </div>
 
             <Button
               type="submit"
               disabled={loading}
-              className="w-full mt-2"
-              size="lg"
+              className="w-full h-12 text-base font-medium shadow-sm"
             >
               {loading ? (
                 <div className="flex items-center space-x-2">
@@ -116,18 +128,21 @@ export default function LoginPage() {
                 </div>
               ) : (
                 <div className="flex items-center space-x-2">
-                  <LogIn className="w-4 h-4" />
+                  <LogIn className="w-5 h-5" />
                   <span>Sign In</span>
                 </div>
               )}
             </Button>
           </form>
-        </CardContent>
-      </Card>
-      
-      <p className="mt-8 text-sm text-muted-foreground max-w-xs text-center">
-        By signing in, you agree to the University&apos;s Acceptable Use Policy for digital platforms.
-      </p>
+          
+          <div className="text-center lg:text-left mt-8">
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              By signing in, you agree to the University&apos;s Acceptable Use Policy for digital platforms.
+              Unauthorized access is prohibited.
+            </p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

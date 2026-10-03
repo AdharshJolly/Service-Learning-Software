@@ -3,10 +3,14 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { apiClient } from '@/lib/api-client';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Users, ChevronRight, Activity, CalendarDays, AlertCircle } from 'lucide-react';
+import { Users, ChevronRight, Activity, CalendarDays } from 'lucide-react';
+import { PageHeader, SectionHeader } from '@/components/layout/page-header';
+import { LoadingState, ErrorState } from '@/components/ui/states';
+import { EmptyState } from '@/components/ui/empty-state';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { StatCard } from '@/components/ui/stat-card';
 
 export default function FacultyDashboard() {
   const router = useRouter();
@@ -40,87 +44,69 @@ export default function FacultyDashboard() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[50vh]">
-        <div className="animate-pulse flex flex-col items-center space-y-4">
-          <div className="h-8 w-8 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-muted-foreground font-medium">Loading teams...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <Card className="max-w-2xl mx-auto mt-8 border-destructive/20 bg-destructive/5">
-        <CardContent className="pt-6 text-center text-destructive">
-          <AlertCircle className="w-8 h-8 mx-auto mb-2 text-destructive" />
-          <p className="font-semibold text-lg">Error</p>
-          <p className="mt-2">{error}</p>
-          <Button variant="outline" className="mt-4" onClick={load}>Retry</Button>
-        </CardContent>
-      </Card>
-    );
-  }
+  if (loading) return <LoadingState message="Loading your assigned teams..." />;
+  if (error) return <ErrorState message={error} onRetry={load} />;
 
   return (
-    <div className="max-w-7xl mx-auto space-y-8">
-      <div>
-        <h2 className="text-3xl font-bold tracking-tight">Faculty Dashboard</h2>
-        <p className="text-muted-foreground mt-2">Monitor and evaluate your assigned Service Learning teams.</p>
-      </div>
+    <div className="space-y-8 animate-in fade-in duration-500">
+      <PageHeader 
+        title="Faculty Dashboard" 
+        description="Monitor and evaluate your assigned Service Learning teams."
+      />
       
-      <div className="grid gap-6">
-        <Card>
-          <CardHeader className="bg-secondary/20 border-b border-border">
-            <div className="flex items-center justify-between">
-              <div>
-                <CardTitle className="flex items-center space-x-2">
-                  <Users className="w-5 h-5 text-primary" />
-                  <span>Assigned Teams</span>
-                </CardTitle>
-                <CardDescription className="mt-1">
-                  You are currently supervising {data?.teams.length} active {data?.teams.length === 1 ? 'team' : 'teams'}
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <StatCard 
+          title="Assigned Teams" 
+          value={data?.teams.length.toString() || '0'} 
+          icon={Users} 
+          description="Active service learning groups"
+        />
+        <StatCard 
+          title="Pending Reviews" 
+          value="-" 
+          icon={Activity} 
+          description="Awaiting your feedback"
+        />
+      </div>
+
+      <div className="space-y-6">
+        <SectionHeader title="Your Teams" description="Select a team to review their project proposals and weekly progress." />
+        
+        <Card className="border-border shadow-sm">
           <CardContent className="p-0">
             {data?.teams.length === 0 ? (
-              <div className="p-12 text-center text-muted-foreground">
-                <Users className="w-12 h-12 mx-auto opacity-20 mb-3" />
-                <p className="text-lg font-medium text-foreground">No teams assigned</p>
-                <p>You have not been assigned any Service Learning teams for the current cycle.</p>
-              </div>
+              <EmptyState 
+                icon={Users}
+                title="No Teams Assigned"
+                description="You have not been assigned any Service Learning teams for the current cycle. Check back later or contact the coordinator."
+                className="border-none min-h-[300px]"
+              />
             ) : (
-              <ul className="divide-y divide-border">
+              <div className="divide-y divide-border/60">
                 {data?.teams.map(t => (
-                  <li key={t.id} className="p-6 hover:bg-secondary/20 transition-colors">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                      <div className="space-y-1">
-                        <div className="flex items-center space-x-3">
-                          <h3 className="text-lg font-semibold">{t.name}</h3>
-                          <Badge variant="default" className="border-none">Active</Badge>
-                        </div>
-                        <div className="flex items-center text-sm text-muted-foreground space-x-4">
-                          <span className="flex items-center"><Activity className="w-4 h-4 mr-1 opacity-60" /> Weekly Progress</span>
-                          <span className="flex items-center"><CalendarDays className="w-4 h-4 mr-1 opacity-60" /> Current Cycle</span>
-                        </div>
+                  <div key={t.id} className="p-6 hover:bg-muted/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center space-x-3">
+                        <h3 className="text-lg font-bold tracking-tight text-foreground">{t.name}</h3>
+                        <StatusBadge status="ACTIVE" showIcon={false} className="h-6" />
                       </div>
-                      <div className="flex-shrink-0">
-                        <Button 
-                          onClick={() => router.push(`/faculty/teams/${t.id}`)}
-                          className="w-full sm:w-auto"
-                        >
-                          Review Progress
-                          <ChevronRight className="w-4 h-4 ml-1" />
-                        </Button>
+                      <div className="flex flex-wrap items-center text-sm font-medium text-muted-foreground gap-4">
+                        <span className="flex items-center"><Activity className="w-4 h-4 mr-1.5 opacity-70" /> Needs Review: -</span>
+                        <span className="flex items-center"><CalendarDays className="w-4 h-4 mr-1.5 opacity-70" /> Current Cycle</span>
                       </div>
                     </div>
-                  </li>
+                    <div className="flex-shrink-0">
+                      <Button 
+                        onClick={() => router.push(`/faculty/teams/${t.id}`)}
+                        className="w-full sm:w-auto shadow-sm"
+                      >
+                        Review Progress
+                        <ChevronRight className="w-4 h-4 ml-1.5" />
+                      </Button>
+                    </div>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </CardContent>
         </Card>
