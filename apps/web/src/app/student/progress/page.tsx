@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiClient } from '@/lib/api-client';
+import { api } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -25,9 +25,8 @@ export default function StudentProgressPage() {
     setLoading(true);
     setError(null);
     try {
-      const teamsRes = await apiClient.api.teams.$get();
-      const teamsData = await teamsRes.json();
-      const team = (teamsData as any).teams[0];
+      const teamsData = await api.getTeams();
+      const team = teamsData.teams[0];
 
       if (!team) {
         setError('No assigned team found. You must be in a team to submit progress.');
@@ -35,15 +34,10 @@ export default function StudentProgressPage() {
         return;
       }
 
-      const periodsRes = await apiClient.api['reporting-periods'].$get();
-      const periodsData = await periodsRes.json();
-      
-      const updatesRes = await apiClient.api.teams[':id']['weekly-updates'].$get({
-        param: { id: team.id }
-      });
-      const updatesData = await updatesRes.json();
+      const periodsData = await api.getReportingPeriods();
+      const updatesData = await api.getWeeklyUpdates(team.id);
 
-      setData({ team, periods: (periodsData as any).periods, updates: (updatesData as any).updates, reviews: (updatesData as any).reviews });
+      setData({ team, periods: periodsData.periods, updates: updatesData.updates, reviews: updatesData.reviews });
     } catch (err: any) {
       setError(err.message || 'Failed to load progress data');
     } finally {
@@ -62,27 +56,18 @@ export default function StudentProgressPage() {
     setError(null);
     try {
       const fd = new FormData(e.currentTarget);
-      const res = await apiClient.api['weekly-updates'].$post({
-        json: {
-          teamId: data.team.id,
-          reportingPeriodId: fd.get('reportingPeriodId') as string,
-          summary: fd.get('summary') as string,
-          workCompleted: fd.get('workCompleted') as string,
-          challenges: fd.get('challenges') as string,
-          nextSteps: fd.get('nextSteps') as string,
-          action,
-        }
+      await api.saveWeeklyUpdate({
+        teamId: data.team.id,
+        reportingPeriodId: fd.get('reportingPeriodId') as string,
+        summary: fd.get('summary') as string,
+        workCompleted: fd.get('workCompleted') as string,
+        challenges: fd.get('challenges') as string,
+        nextSteps: fd.get('nextSteps') as string,
+        action,
       });
-      if (!res.ok) {
-        const err = await res.json() as any;
-        throw new Error(err.error || 'Failed to submit');
-      }
-      
-      const updatesRes = await apiClient.api.teams[':id']['weekly-updates'].$get({
-        param: { id: data.team.id }
-      });
-      const updatesData = await updatesRes.json();
-      setData({ ...data, updates: (updatesData as any).updates, reviews: (updatesData as any).reviews });
+
+      const updatesData = await api.getWeeklyUpdates(data.team.id);
+      setData({ ...data, updates: updatesData.updates, reviews: updatesData.reviews });
       
     } catch (err: any) {
       alert(err.message);

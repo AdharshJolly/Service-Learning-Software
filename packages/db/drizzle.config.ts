@@ -1,10 +1,10 @@
 import { defineConfig } from 'drizzle-kit';
 
+// `drizzle-kit generate` only needs the schema. DATABASE_URL is required for commands
+// that connect (push/studio) and must be provided explicitly — there is no default.
 export default defineConfig({
   schema: './src/schema.ts',
   out: './drizzle',
-  dialect: 'postgresql',
-  dbCredentials: {
-    url: process.env.DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/service_learning',
-  },
+  driver: 'pg',
+  ...(process.env.DATABASE_URL ? { dbCredentials: { connectionString: process.env.DATABASE_URL } } : {}),
 });

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiClient } from '@/lib/api-client';
+import { api, ApiError } from '@/lib/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,23 +27,16 @@ export default function StudentDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const meRes = await apiClient.api.me.$get();
-      const meData = await meRes.json() as any;
-      const studentProfile = meData?.user?.profile;
+      const meData = await api.getMe();
+      const studentProfile = meData.user.profile;
 
-      const teamsRes = await apiClient.api.teams.$get();
-      const teamsData = await teamsRes.json() as any;
+      const teamsData = await api.getTeams();
       const team = teamsData.teams[0];
 
       if (team) {
-        const detailRes = await apiClient.api.teams[':id'].$get({ param: { id: team.id } });
-        const teamDetail = await detailRes.json() as any;
-        
-        const updatesRes = await apiClient.api.teams[':id']['weekly-updates'].$get({ param: { id: team.id } });
-        const updatesData = await updatesRes.json() as any;
-        
-        const periodsRes = await apiClient.api['reporting-periods'].$get();
-        const periodsData = await periodsRes.json() as any;
+        const teamDetail = await api.getTeam(team.id);
+        const updatesData = await api.getWeeklyUpdates(team.id);
+        const periodsData = await api.getReportingPeriods();
 
         setData({
           team: teamDetail.team,
@@ -55,8 +48,8 @@ export default function StudentDashboard() {
       } else {
         setData({ team: null, project: null, updates: [], periods: [], studentProfile });
       }
-    } catch (err: any) {
-      if (err.message === 'Unauthorized') router.push('/login');
+    } catch (err: unknown) {
+      if (err instanceof ApiError && err.status === 401) router.push('/login');
       else setError('Failed to load dashboard data.');
     } finally {
       setLoading(false);
@@ -78,26 +71,17 @@ export default function StudentDashboard() {
         description: fd.get('description') as string,
       };
 
-      let res;
       if (data?.project && data.project.status === 'REJECTED') {
-        res = await apiClient.api.projects[':id'].$patch({
-          param: { id: data.project.id },
-          json: payload
-        });
+        // Edit the (rejected) project, then resubmit it through the workflow transition.
+        await api.updateProject(data.project.id, payload);
+        await api.updateProjectStatus(data.project.id, { status: 'PROPOSED' });
       } else {
-        res = await apiClient.api.projects.$post({
-          json: {
-            teamId: data?.team.id,
-            ...payload
-          }
+        await api.createProject({
+          teamId: data?.team.id,
+          ...payload
         });
       }
 
-      if (!res.ok) {
-        const errData = await res.json() as any;
-        throw new Error(errData.error || 'Failed to submit project');
-      }
-      
       await load();
     } catch (err: any) {
       alert(err.message);

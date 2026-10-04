@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiClient } from '@/lib/api-client';
+import { api, ApiError } from '@/lib/api';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import { LogIn, AlertCircle } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { dashboardFor } from '@/lib/routes';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,30 +17,25 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  // UX only: if the API reports an existing session, skip the login form.
+  useEffect(() => {
+    api.getMe().then(({ user }) => router.replace(dashboardFor(user.role))).catch(() => undefined);
+  }, [router]);
+
+  const handleLogin = async(e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
     try {
-      const res = await apiClient.api.auth.login.$post({
-        json: { email, password }
-      });
-      
-      const data = await res.json();
-      
-      if (!res.ok) {
-        setError((data as any).error || 'Invalid email or password.');
-        return;
-      }
-
-      if ('user' in data) {
-        if (data.user.role === 'ADMIN') router.push('/admin/dashboard');
-        else if (data.user.role === 'FACULTY') router.push('/faculty/dashboard');
-        else router.push('/student/dashboard');
-      }
+      const { user } = await api.login({ email, password });
+      router.push(dashboardFor(user.role));
     } catch (err) {
-      setError('An unexpected error occurred. Please try again.');
+      if (err instanceof ApiError && err.status === 401) {
+        setError('Invalid email or password.');
+      } else {
+        setError('An unexpected error occurred. Please try again.');
+      }
     } finally {
       setLoading(false);
     }

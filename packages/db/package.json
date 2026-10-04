@@ -5,8 +5,8 @@
   "main": "src/index.ts",
   "scripts": {
     "generate": "drizzle-kit generate:pg",
-    "migrate": "bun run src/migrate.ts",
-    "seed": "bun run src/seed.ts",
+    "migrate": "bun --env-file=../../.env run src/migrate.ts",
+    "seed": "bun --env-file=../../.env run src/seed.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

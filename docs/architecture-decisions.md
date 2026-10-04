@@ -17,7 +17,7 @@
 - **Reasoning**: Relational data model is strictly required for this institutional platform. Drizzle provides excellent type safety and migration management.
 
 ## 5. Authentication & Authorization
-- **Decision**: Backend-enforced RBAC (Role-Based Access Control). Token or Session-based authentication.
+- **Decision**: Backend-enforced RBAC (Role-Based Access Control). Server-side sessions (opaque random token in an HttpOnly, host-only cookie; SHA-256 hash stored in PostgreSQL) with CSRF-token and Origin-allowlist protection. The web app and API are separate origins and deploy independently. See `docs/architecture-security.md`.
 - **Reasoning**: Security requirement. The backend API must verify roles before serving any data or accepting mutations. Frontend route hiding is not sufficient.
 
 ## 6. File Storage
@@ -38,3 +38,8 @@
 ## 10. Monorepo Package Boundaries
 - **Decision**: Strict containment of architectural boundaries. Empty/unused packages (`config`, `storage`, `types`) and purely backend-specific packages (`auth`) are consolidated or removed. `packages/db` and `packages/validation` remain as explicit shared infrastructure.
 - **Reasoning**: Premature abstraction creates maintenance overhead. A package should only exist if it provides a genuine dependency boundary or is heavily reused across multiple applications.
+
+## 11. Project Lifecycle Is a Domain Rule, Not a Mutable Field
+- **Decision**: Project lifecycle transitions are enforced as domain rules (`apps/api/src/domain/project-workflow.ts`) rather than as an arbitrary mutable `status` field. Status changes only through `PATCH /api/projects/:id/status`, which validates actor, team relationship, current state and business conditions, then applies a compare-and-set update and a history row in one transaction. The metadata PATCH cannot touch status. ADMIN follows the same state machine (no override).
+- **Reasons**: prevents workflow bypass (a student resetting an approved project); centralizes the rules in one deterministic function that knows nothing about HTTP; makes transitions auditable (`project_status_history`); protects state integrity under concurrent requests; keeps the frontend a convenience layer instead of the security authority.
+- See [project-workflow.md](project-workflow.md) for the matrix, authorization model, 403/404 policy and error codes.

@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, timestamp, text, pgEnum, uniqueIndex, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, timestamp, text, pgEnum, uniqueIndex, index, primaryKey } from 'drizzle-orm/pg-core';
 
 export const roleEnum = pgEnum('role', ['STUDENT', 'FACULTY', 'ADMIN']);
 export const statusEnum = pgEnum('status', ['ACTIVE', 'INACTIVE']);
@@ -14,6 +14,22 @@ export const users = pgTable('users', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
+
+// Server-side sessions. The raw session token only ever exists in the browser's HttpOnly
+// cookie; only its SHA-256 hash is stored here.
+export const sessions = pgTable('sessions', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  expiresAt: timestamp('expires_at').notNull(),
+  lastSeenAt: timestamp('last_seen_at').defaultNow().notNull(),
+  revokedAt: timestamp('revoked_at'),
+}, (t) => ({
+  tokenHashIdx: uniqueIndex('sessions_token_hash_idx').on(t.tokenHash),
+  userIdIdx: index('sessions_user_id_idx').on(t.userId),
+  expiresAtIdx: index('sessions_expires_at_idx').on(t.expiresAt),
+}));
 
 export const studentProfiles = pgTable('student_profiles', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -58,6 +74,7 @@ export const teamMembers = pgTable('team_members', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (t) => ({
   pk: primaryKey({ columns: [t.teamId, t.studentId] }),
+  studentIdx: index('team_members_student_id_idx').on(t.studentId),
 }));
 
 export const facultyAssignments = pgTable('faculty_assignments', {
@@ -66,6 +83,7 @@ export const facultyAssignments = pgTable('faculty_assignments', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (t) => ({
   pk: primaryKey({ columns: [t.teamId, t.facultyId] }),
+  facultyIdx: index('faculty_assignments_faculty_id_idx').on(t.facultyId),
 }));
 
 export const projects = pgTable('projects', {
@@ -76,7 +94,22 @@ export const projects = pgTable('projects', {
   status: projectStatusEnum('status').default('PROPOSED').notNull(),
   feedback: text('feedback'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
+
+// Append-only trace of every project lifecycle change (who, from, to, when, comment).
+// fromStatus is NULL for the creation row. No cascade: history outlives accounts being deactivated.
+export const projectStatusHistory = pgTable('project_status_history', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').references(() => projects.id).notNull(),
+  fromStatus: projectStatusEnum('from_status'),
+  toStatus: projectStatusEnum('to_status').notNull(),
+  actorUserId: uuid('actor_user_id').references(() => users.id).notNull(),
+  comment: text('comment'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+  projectIdx: index('project_status_history_project_idx').on(t.projectId, t.createdAt),
+}));
 
 export const communities = pgTable('communities', {
   id: uuid('id').primaryKey().defaultRandom(),

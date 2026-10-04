@@ -1,30 +1,38 @@
 import { z } from 'zod';
 
+const dateString = z
+  .string()
+  .refine((s) => !Number.isNaN(Date.parse(s)), 'Invalid date')
+  .transform((s) => new Date(s));
+const endNotBeforeStart = (v: { startDate: Date; endDate: Date }) => v.endDate >= v.startDate;
+const endNotBeforeStartIssue = { message: 'End date must not be before start date', path: ['endDate'] };
+
 export const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
 export const createCycleSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
-  academicYear: z.string().min(1, 'Academic Year is required'),
-  department: z.string().min(1, 'Department is required'),
-  startDate: z.string().transform((str) => new Date(str)),
-  endDate: z.string().transform((str) => new Date(str)),
-});
+  name: z.string().min(1, 'Name is required').max(255),
+  academicYear: z.string().min(1, 'Academic Year is required').max(50),
+  department: z.string().min(1, 'Department is required').max(255),
+  startDate: dateString,
+  endDate: dateString,
+}).refine(endNotBeforeStart, endNotBeforeStartIssue);
 
 export const createTeamSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
+  name: z.string().min(1, 'Name is required').max(255),
   cycleId: z.string().uuid(),
   facultyId: z.string().uuid().optional(),
-  studentRollNumbers: z.array(z.string()).optional(),
+  studentRollNumbers: z.array(z.string().min(1).max(50)).max(50).optional(),
 });
 
+// facultyId: omitted = leave the assignment unchanged, null = clear it, uuid = replace it.
 export const updateTeamSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
+  name: z.string().min(1, 'Name is required').max(255),
   cycleId: z.string().uuid(),
   facultyId: z.string().uuid().optional().nullable(),
-  studentRollNumbers: z.array(z.string()).optional(),
+  studentRollNumbers: z.array(z.string().min(1).max(50)).max(50).optional(),
 });
 
 export const createStudentSchema = z.object({
@@ -47,38 +55,51 @@ export const createFacultySchema = z.object({
 
 export const createReportingPeriodSchema = z.object({
   cycleId: z.string().uuid(),
-  weekNumber: z.string().min(1),
-  startDate: z.string().transform((str) => new Date(str)),
-  endDate: z.string().transform((str) => new Date(str)),
-});
+  weekNumber: z.string().min(1).max(50),
+  startDate: dateString,
+  endDate: dateString,
+}).refine(endNotBeforeStart, endNotBeforeStartIssue);
 
 export const weeklyUpdateSchema = z.object({
   teamId: z.string().uuid(),
   reportingPeriodId: z.string().uuid(),
-  summary: z.string().min(1, 'Summary is required'),
-  workCompleted: z.string().min(1, 'Work completed is required'),
-  challenges: z.string().optional(),
-  nextSteps: z.string().min(1, 'Next steps are required'),
+  summary: z.string().min(1, 'Summary is required').max(5000),
+  workCompleted: z.string().min(1, 'Work completed is required').max(5000),
+  challenges: z.string().max(5000).optional(),
+  nextSteps: z.string().min(1, 'Next steps are required').max(5000),
   action: z.enum(['DRAFT', 'SUBMIT']), // Tells the backend what to do
 });
 
 export const facultyReviewSchema = z.object({
-  remarks: z.string().min(1, 'Remarks are required'),
+  remarks: z.string().min(1, 'Remarks are required').max(5000),
   status: z.enum(['REVIEWED', 'NEEDS_REVISION']),
 });
 
 export const createProjectSchema = z.object({
   teamId: z.string().uuid(),
-  title: z.string().min(1, 'Title is required'),
-  description: z.string().min(1, 'Description is required'),
-});
+  title: z.string().trim().min(1, 'Title is required').max(255),
+  description: z.string().trim().min(1, 'Description is required').max(5000),
+}).strict();
 
+// Workflow field: applied only through the server-side transition rules (apps/api/src/domain).
 export const updateProjectStatusSchema = z.object({
   status: z.enum(['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED']),
-  feedback: z.string().optional(),
-});
+  feedback: z.string().trim().max(5000).optional(),
+}).strict();
 
+// Editable metadata only. `status` is deliberately absent and unknown keys are rejected.
 export const updateProjectSchema = z.object({
-  title: z.string().min(1, 'Title is required').optional(),
-  description: z.string().min(1, 'Description is required').optional(),
-});
+  title: z.string().trim().min(1, 'Title is required').max(255).optional(),
+  description: z.string().trim().min(1, 'Description is required').max(5000).optional(),
+}).strict();
+
+// Browser-safe request contract types (input side of each schema, i.e. what a client sends).
+export type LoginInput = z.input<typeof loginSchema>;
+export type CreateCycleInput = z.input<typeof createCycleSchema>;
+export type CreateTeamInput = z.input<typeof createTeamSchema>;
+export type UpdateTeamInput = z.input<typeof updateTeamSchema>;
+export type WeeklyUpdateInput = z.input<typeof weeklyUpdateSchema>;
+export type FacultyReviewInput = z.input<typeof facultyReviewSchema>;
+export type CreateProjectInput = z.input<typeof createProjectSchema>;
+export type UpdateProjectStatusInput = z.input<typeof updateProjectStatusSchema>;
+export type UpdateProjectInput = z.input<typeof updateProjectSchema>;

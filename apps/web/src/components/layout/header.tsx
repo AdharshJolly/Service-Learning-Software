@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { apiClient } from '@/lib/api-client';
+import { api } from '@/lib/api';
 import { LogOut, User as UserIcon, Activity, Users, Settings, Home, Menu } from 'lucide-react';
 import Link from 'next/link';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -16,15 +16,10 @@ export function Header() {
     if (pathname !== '/login') {
       const fetchUser = async () => {
         try {
-          const res = await apiClient.api.me.$get();
-          if (res.ok) {
-            const data = await res.json() as any;
-            if (data && 'user' in data) {
-              setUser(data.user);
-            }
-          }
-        } catch (e) {
-          // silent fail
+          const { user } = await api.getMe();
+          setUser(user);
+        } catch {
+          setUser(null);
         }
       };
       fetchUser();
@@ -32,8 +27,12 @@ export function Header() {
   }, [pathname]);
 
   const handleLogout = async () => {
-    await apiClient.api.auth.logout.$post();
-    router.push('/login');
+    try {
+      await api.logout();
+    } finally {
+      setUser(null);
+      router.push('/login');
+    }
   };
 
   if (pathname === '/login') return null;

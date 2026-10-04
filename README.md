@@ -8,7 +8,7 @@ Institutional platform for tracking Service Learning activities at CHRIST (Deeme
 - **Backend API**: Hono (TypeScript, REST)
 - **Database**: PostgreSQL
 - **ORM**: Drizzle ORM
-- **Authentication**: JWT/Session-based with Backend RBAC
+- **Authentication**: server-side sessions (HttpOnly cookie), CSRF + Origin protection, backend RBAC — see [docs/architecture-security.md](docs/architecture-security.md)
 - **Monorepo**: Bun Workspaces
 
 ## Directory Structure
@@ -20,42 +20,49 @@ Institutional platform for tracking Service Learning activities at CHRIST (Deeme
 - `/.agents/` - AI Agent orchestration configs and specialized project skills
 - `/docs/` - Architecture and product requirements
 
+## Architecture at a glance
+
+```
+Browser ── HTTPS ──> Next.js (app.example.com)      UI only, no secrets, no DB
+   │
+   └─ HTTPS + HttpOnly session cookie ──> Hono API (api.example.com) ──> PostgreSQL
+                                           sessions · RBAC · CSRF · Origin · business logic
+```
+
+`apps/web` and `apps/api` are independently buildable and deployable (they share only `packages/validation`).
+The API is the single security authority. Details: [docs/architecture-security.md](docs/architecture-security.md).
+
 ## Prerequisites
 
-- [Bun](https://bun.sh/) (for dependency management and running the API)
-- Docker (for local PostgreSQL)
+- [Bun](https://bun.sh/) (dependency management, API runtime)
+- Docker (local PostgreSQL, optional Caddy for local HTTPS)
 
 ## Setup and Running Locally
 
-1. **Install Dependencies**
+1. **Install**: `bun install`
+2. **Environment files** (all git-ignored; copy the examples and adjust):
    ```bash
-   bun install
+   cp .env.example .env                       # DATABASE_URL for db tooling / docker
+   cp apps/api/.env.example apps/api/.env     # set SESSION_SECRET (>= 32 random chars)
+   cp apps/web/.env.example apps/web/.env.local
    ```
+   The API refuses to start with missing/invalid configuration. See the variable reference in
+   [docs/architecture-security.md](docs/architecture-security.md#environment-variables).
+3. **Database**: `docker compose up -d db`, then `bun run db:migrate` and (development data only) `bun run db:seed`.
+4. **Local HTTPS (two origins)**: one-time hosts-file + CA-trust setup in [docs/local-https.md](docs/local-https.md), then
+   `docker compose --profile https up -d caddy`.
+5. **Run**: `bun run dev` → https://app.service-learning.test (web) and https://api.service-learning.test (API).
 
-2. **Environment Variables**
-   ```bash
-   cp .env.example .env
-   ```
+## Common commands
 
-3. **Start Database (Docker)**
-   ```bash
-   docker compose up -d
-   ```
-
-4. **Database Setup**
-   Ensure the database is running, then generate/migrate schemas and seed the initial data:
-   ```bash
-   # In a bash/powershell terminal:
-   bun run db:generate
-   bun run db:migrate
-   bun run db:seed
-   ```
-
-5. **Start Development Servers**
-   ```bash
-   bun run dev
-   ```
-   This will start both the Next.js app (`http://localhost:3000`) and the Hono API (`http://localhost:3001`).
+| Command | What it does |
+| --- | --- |
+| `bun run typecheck` | TypeScript check of every workspace (a failure in one never hides another) |
+| `bun run lint` | Lint every workspace that defines `lint` |
+| `bun run test` | API unit + integration tests (real PostgreSQL, isolated `*_test` database) |
+| `bun run test:e2e` | Playwright browser tests over the real two-origin HTTPS stack ([docs/testing.md](docs/testing.md)) |
+| `bun run build` | Build web and API |
+| `bun run db:generate` / `db:migrate` | Create / apply tracked Drizzle migrations (`packages/db/drizzle`) |
 
 ## Development Credentials (Seed Data)
 
@@ -67,16 +74,9 @@ The seed script (`packages/db/src/seed.ts`) provisions the following test accoun
 
 ## Testing
 
-This repository uses [Vitest](https://vitest.dev/) for automated API, unit, and integration testing.
-
-To run tests:
-```bash
-bun --cwd apps/api run test
-```
-
-Automated tests focus on verifying security-critical API behaviors (e.g., authorization, data validation, and state transitions). UI/visual testing is verified manually in the browser. Playwright and automated browser tests have been deliberately excluded to keep the setup lightweight.
+See [docs/testing.md](docs/testing.md): unit tests, API integration tests against a real isolated PostgreSQL database, and Playwright E2E/security tests that exercise browser → Next.js → API → PostgreSQL over HTTPS with real cookies.
 
 ## Notes on Implementation
-- Authentication strictly enforced via Hono middleware (`authMiddleware`, `roleMiddleware`).
+- Authentication, authorization (RBAC + resource ownership), CSRF and Origin checks are enforced only by the API. Frontend route guards are UX, not security.
 - Never bypass backend verification in the UI.
 - AI is explicitly excluded from core logic per MVP constraints.
