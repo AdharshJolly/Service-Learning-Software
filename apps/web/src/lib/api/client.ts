@@ -1,12 +1,15 @@
 import type {
   CreateCycleInput, CreateTeamInput, UpdateTeamInput, WeeklyUpdateInput,
-  FacultyReviewInput, CreateProjectInput, UpdateProjectInput, UpdateProjectStatusInput, LoginInput,
+  FacultyReviewInput, CreateProjectInput, UpdateProjectInput, UpdateProjectStatusInput, UpdateUserStatusInput, LoginInput,
 } from '@service-learning/validation';
 import { API_URL } from './config';
 import type {
-  Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
+  AdminUser, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
   StudentProfile, Team, TeamDetail, WeeklyUpdate,
 } from './types';
+
+/** Fired when the API answers 401 to an authenticated request. */
+export const SESSION_ENDED_EVENT = 'sl:session-ended';
 
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string, public readonly code?: string) {
@@ -40,6 +43,12 @@ async function send<T>(method: Method, path: string, body?: unknown): Promise<T>
     payload = await res.json();
   } catch {
     // non-JSON or empty body
+  }
+  if (res.status === 401 && path !== '/api/auth/login' && typeof window !== 'undefined') {
+    // The session is gone (expired, signed out elsewhere, or the account was deactivated).
+    // RoleGuard listens and moves the user to /login (soft navigation).
+    csrfToken = null;
+    window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
   }
   if (!res.ok) {
     const p = (payload ?? {}) as { error?: unknown; code?: unknown };
@@ -96,6 +105,10 @@ export const api = {
   createTeam: (body: CreateTeamInput) => request<{ team: Team }>('POST', '/api/teams', body),
   updateTeam: (id: string, body: UpdateTeamInput) =>
     request<{ team: Team }>('PATCH', `/api/teams/${encodeURIComponent(id)}`, body),
+
+  getUsers: () => request<{ users: AdminUser[] }>('GET', '/api/users'),
+  setUserStatus: (id: string, body: UpdateUserStatusInput) =>
+    request<{ user: { id: string; status: 'ACTIVE' | 'INACTIVE' }; revokedSessions: number }>('PATCH', `/api/users/${encodeURIComponent(id)}/status`, body),
 
   getStudents: () => request<{ students: StudentProfile[] }>('GET', '/api/students'),
   getFaculty: () => request<{ faculty: FacultyProfile[] }>('GET', '/api/faculty'),

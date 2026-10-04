@@ -70,6 +70,7 @@ Migrations are SQL files in `packages/db/drizzle/` and **are tracked in Git** (n
 - `team_id`: UUID (Foreign Key to Teams)
 - `student_id`: UUID (Foreign Key to StudentProfiles)
 - Primary Key: (team_id, student_id)
+- Unique index `team_members_student_id_unique` on `student_id` (migration `0006`): **a student belongs to at most one team**, enforced by the database. Violations surface as 409 `STUDENT_ALREADY_ASSIGNED`. The migration fails (rather than deleting data) if existing rows already violate it.
 
 ### FacultyAssignments
 - `team_id`: UUID (Foreign Key to Teams)
@@ -100,8 +101,10 @@ Migrations are SQL files in `packages/db/drizzle/` and **are tracked in Git** (n
 (To be detailed during their specific slice implementation)
 
 ## Constraints & Indexes
-- Authorization lookups are indexed: `team_members(student_id)`, `faculty_assignments(faculty_id)` (the composite primary keys already cover lookups by team).
-- Foreign Keys enforce relational integrity.
+- Authorization lookups are indexed: `team_members(student_id)` (unique, see above), `faculty_assignments(faculty_id)` (the composite primary keys already cover lookups by team).
+- Foreign Keys enforce relational integrity. Cross-table relationships a foreign key cannot express (`weekly_updates.reporting_period.cycle_id = weekly_updates.team.cycle_id`; a team with a project/updates may not change cycle) are verified in the API inside the writing transaction, with row locks (see [project-workflow.md](project-workflow.md)); they are **not** database constraints.
+- `weekly_updates (team_id, reporting_period_id)` is unique: one update per team per period; first-save races resolve through `ON CONFLICT DO NOTHING`.
+- `users.status` (`ACTIVE`/`INACTIVE`) is the account state; users are never deleted. Deactivation also stamps `sessions.revoked_at` for the user's live sessions.
 - Unique constraints on `roll_number`, `employee_id`, and `email`.
 - Indexes on `role`, `team_id`, `project_id` for quick lookups.
 - Cascading deletes restricted where audit trails must be preserved (e.g., softly detach users instead of hard delete).

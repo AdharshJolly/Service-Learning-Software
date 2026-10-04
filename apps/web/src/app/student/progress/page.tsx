@@ -19,6 +19,7 @@ export default function StudentProgressPage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const router = useRouter();
 
   const load = async () => {
@@ -54,6 +55,7 @@ export default function StudentProgressPage() {
     e.preventDefault();
     setSubmitting(true);
     setError(null);
+    setNotice(null);
     try {
       const fd = new FormData(e.currentTarget);
       await api.saveWeeklyUpdate({
@@ -70,7 +72,12 @@ export default function StudentProgressPage() {
       setData({ ...data, updates: updatesData.updates, reviews: updatesData.reviews });
       
     } catch (err: any) {
-      alert(err.message);
+      setNotice(err.message);
+      if (err.status === 409) {
+        // The update changed under us (e.g. a teammate submitted it): show the current server state.
+        const updatesData = await api.getWeeklyUpdates(data.team.id).catch(() => null);
+        if (updatesData) setData({ ...data, updates: updatesData.updates, reviews: updatesData.reviews });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -124,8 +131,9 @@ export default function StudentProgressPage() {
                     description="There are no open reporting periods at this time. You will be able to submit an update when the coordinator opens the next week."
                   />
                 ) : (
-                  <form id="progressForm" className="space-y-6" onSubmit={(e) => handleSubmit(e, 'SUBMIT')}>
+                  <form id="progressForm" key={`${existingUpdate?.id ?? 'new'}-${existingUpdate?.updatedAt ?? ''}`} className="space-y-6" onSubmit={(e) => handleSubmit(e, 'SUBMIT')}>
                     <input type="hidden" name="reportingPeriodId" value={activePeriod.id} />
+                    {notice && <p role="alert" className="text-sm text-destructive">{notice}</p>}
                     
                     {isLocked && (
                       <div className="bg-success/10 border border-success/30 text-success-foreground p-4 rounded-lg flex items-start space-x-3 mb-6">

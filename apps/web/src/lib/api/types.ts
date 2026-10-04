@@ -20,6 +20,14 @@ export interface FacultyProfile {
   department: string;
 }
 
+export interface AdminUser {
+  id: string;
+  email: string;
+  role: Role;
+  status: 'ACTIVE' | 'INACTIVE';
+  name: string | null;
+}
+
 export interface SessionUser {
   id: string;
   email: string;

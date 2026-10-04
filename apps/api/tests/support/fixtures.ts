@@ -99,7 +99,7 @@ export async function resetAndSeed(databaseUrl: string): Promise<void> {
 }
 
 /** Targeted state helpers for workflow tests (test database only; keeps sessions intact). */
-async function withDb<T>(fn: (db: ReturnType<typeof createDb>['db']) => Promise<T>): Promise<T> {
+export async function withDb<T>(fn: (db: ReturnType<typeof createDb>['db']) => Promise<T>): Promise<T> {
   const url = process.env.TEST_DATABASE_URL!;
   assertTestDatabase(url);
   const { db, close } = createDb(url, { max: 1 });

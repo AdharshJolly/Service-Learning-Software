@@ -89,6 +89,7 @@ export default function AdminDashboard() {
           <ShieldCheck className="w-4 h-4 mr-2" />
           Admin Access
         </div>
+        <Button variant="outline" onClick={() => router.push('/admin/users')}>Manage Accounts</Button>
       </PageHeader>
       
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">

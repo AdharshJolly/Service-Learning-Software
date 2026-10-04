@@ -74,7 +74,8 @@ export const teamMembers = pgTable('team_members', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 }, (t) => ({
   pk: primaryKey({ columns: [t.teamId, t.studentId] }),
-  studentIdx: index('team_members_student_id_idx').on(t.studentId),
+  // One team per student (institution-wide, as enforced since Milestone C). See docs/architecture-decisions.md ADR 12.
+  studentUnique: uniqueIndex('team_members_student_id_unique').on(t.studentId),
 }));
 
 export const facultyAssignments = pgTable('faculty_assignments', {

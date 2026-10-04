@@ -2,7 +2,7 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { cors } from 'hono/cors';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { zValidator } from '@hono/zod-validator';
-import { schema, eq, and, inArray, ne } from '@service-learning/db';
+import { schema, eq, and, inArray, ne, isNull } from '@service-learning/db';
 import {
   loginSchema,
   createCycleSchema,
@@ -13,7 +13,9 @@ import {
   facultyReviewSchema,
   createProjectSchema,
   updateProjectStatusSchema,
-  updateProjectSchema
+  updateProjectSchema,
+  updateUserStatusSchema,
+  uuidParamSchema
 } from '@service-learning/validation';
 import { getConfig } from './config';
 import { db } from './db';
@@ -23,7 +25,7 @@ import { deriveCsrfToken, verifyCsrfToken } from './security/tokens';
 import { checkOrigin, MUTATING_METHODS } from './security/origin';
 import { securityHeaders } from './security/headers';
 import { HttpError } from './errors';
-import { requireTeamAccess, isRelatedToTeam, isTeamMember, loadProjectForActor } from './access';
+import { requireTeamAccess, isRelatedToTeam, isTeamMember, loadProjectForActor, visibleCycleIds } from './access';
 import { canTransition, availableTransitions, canEditProjectMetadata, type ProjectStatus } from './domain/project-workflow';
 
 /**
@@ -125,7 +127,13 @@ app.onError((err, c) => {
   }
   // Postgres constraint violations from postgres-js: map to stable, non-leaky client errors.
   const pgCode = (err as { code?: string }).code;
-  if (pgCode === '23505') return c.json({ error: 'Resource already exists', code: 'CONFLICT' }, 409);
+  if (pgCode === '23505') {
+    // Deterministic codes for the invariants the database itself enforces (they win races the app-level checks cannot).
+    const constraint = (err as { constraint_name?: string }).constraint_name;
+    if (constraint === 'team_members_student_id_unique') return c.json({ error: 'A student is already assigned to a team', code: 'STUDENT_ALREADY_ASSIGNED' }, 409);
+    if (constraint === 'weekly_updates_team_period_idx') return c.json({ error: 'Weekly update changed; reload and try again', code: 'WEEKLY_UPDATE_CONFLICT' }, 409);
+    return c.json({ error: 'Resource already exists', code: 'CONFLICT' }, 409);
+  }
   if (pgCode === '23503') return c.json({ error: 'Referenced resource does not exist', code: 'REFERENCE_NOT_FOUND' }, 400);
   if (pgCode === '22P02') return c.json({ error: 'Invalid identifier', code: 'VALIDATION_FAILED' }, 400);
   console.error(`[error] ${c.req.method} ${c.req.path}`, err instanceof Error ? err.message : 'unknown error');
@@ -185,7 +193,11 @@ app
     });
   })
   .get('/api/cycles', authMiddleware, async (c) => {
-    const cycles = await db.select().from(schema.serviceLearningCycles);
+    const visible = await visibleCycleIds(c.get('user') as UserRow);
+    if (visible && visible.length === 0) return c.json({ cycles: [] });
+    const cycles = visible
+      ? await db.select().from(schema.serviceLearningCycles).where(inArray(schema.serviceLearningCycles.id, visible))
+      : await db.select().from(schema.serviceLearningCycles);
     return c.json({ cycles });
   })
   .post('/api/cycles', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createCycleSchema, validationHook), async (c) => {
@@ -252,7 +264,7 @@ app
             const duplicates = students.filter(s => duplicateIds.includes(s.id));
             const duplicateRolls = duplicates.map(d => d.rollNumber).join(', ');
             // Rolling back the transaction by throwing
-            throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`);
+            throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`, 'STUDENT_ALREADY_ASSIGNED');
           }
 
           const membersData = students.map(s => ({
@@ -271,7 +283,19 @@ app
     const { name, cycleId, facultyId, studentRollNumbers } = c.req.valid('json');
 
     const team = await db.transaction(async (tx) => {
-      // Update basic team info
+      // Row lock: serializes against weekly-update/project writes (which share-lock the team), so the
+      // dependent-record check below cannot go stale before the cycle changes.
+      const [current] = await tx.select().from(schema.teams).where(eq(schema.teams.id, teamId)).for('update');
+      if (!current) throw new HttpError(404, 'Team not found');
+      if (cycleId !== current.cycleId) {
+        // Projects and weekly updates (and the reviews hanging off them) belong to the team's cycle; moving the
+        // team would silently re-parent academic history. Members/faculty assignments are not cycle-bound.
+        const [project] = await tx.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.teamId, teamId)).limit(1);
+        const [weekly] = await tx.select({ id: schema.weeklyUpdates.id }).from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.teamId, teamId)).limit(1);
+        if (project || weekly) {
+          throw new HttpError(409, 'This team already has a project or weekly updates and cannot be moved to another cycle', 'TEAM_CYCLE_LOCKED');
+        }
+      }
       const [updatedTeam] = await tx.update(schema.teams)
         .set({ name, cycleId })
         .where(eq(schema.teams.id, teamId))
@@ -307,7 +331,7 @@ app
               const duplicateIds = existingMembers.map(em => em.studentId);
               const duplicates = students.filter(s => duplicateIds.includes(s.id));
               const duplicateRolls = duplicates.map(d => d.rollNumber).join(', ');
-              throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`);
+              throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`, 'STUDENT_ALREADY_ASSIGNED');
             }
 
             const membersData = students.map(s => ({ teamId, studentId: s.id }));
@@ -353,6 +377,8 @@ app
       if (!(await isTeamMember(user.id, body.teamId))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 
       const project = await db.transaction(async (tx) => {
+        // Share-lock the team so a concurrent cycle change cannot interleave with this write.
+        await tx.select({ id: schema.teams.id }).from(schema.teams).where(eq(schema.teams.id, body.teamId)).for('share');
         const [created] = await tx.insert(schema.projects).values({
           teamId: body.teamId,
           title: body.title,
@@ -435,11 +461,18 @@ app
     return c.json({ faculty });
   })
   .get('/api/reporting-periods', authMiddleware, async (c) => {
-    const periods = await db.select().from(schema.reportingPeriods);
+    const visible = await visibleCycleIds(c.get('user') as UserRow);
+    if (visible && visible.length === 0) return c.json({ periods: [] });
+    const periods = visible
+      ? await db.select().from(schema.reportingPeriods).where(inArray(schema.reportingPeriods.cycleId, visible))
+      : await db.select().from(schema.reportingPeriods);
     return c.json({ periods });
   })
   .post('/api/reporting-periods', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createReportingPeriodSchema, validationHook), async (c) => {
     const body = c.req.valid('json');
+    const [cycle] = await db.select().from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, body.cycleId)).limit(1);
+    if (!cycle) throw new HttpError(404, 'Cycle not found', 'CYCLE_NOT_FOUND');
+    if (cycle.status === 'COMPLETED') throw new HttpError(409, 'Cannot add reporting periods to a completed cycle', 'CYCLE_COMPLETED');
     const [period] = await db.insert(schema.reportingPeriods).values({
       cycleId: body.cycleId,
       weekNumber: body.weekNumber,
@@ -465,53 +498,61 @@ app
     const body = c.req.valid('json');
     const user = c.get('user') as UserRow;
     const [profile] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id)).limit(1);
-    if (!profile) return c.json({ error: 'Forbidden', code: 'FORBIDDEN' }, 403);
-    if (!(await isTeamMember(user.id, body.teamId))) return c.json({ error: 'Forbidden', code: 'FORBIDDEN' }, 403);
-
-    const [team] = await db.select().from(schema.teams).where(eq(schema.teams.id, body.teamId)).limit(1);
-    if (!team) return c.json({ error: 'Team not found' }, 404);
-
-    const [period] = await db.select().from(schema.reportingPeriods).where(eq(schema.reportingPeriods.id, body.reportingPeriodId)).limit(1);
-    if (!period || period.cycleId !== team.cycleId || period.status !== 'OPEN') {
-      return c.json({ error: 'Invalid or closed reporting period' }, 400);
-    }
+    if (!profile) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
+    if (!(await isTeamMember(user.id, body.teamId))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 
     const targetStatus = body.action === 'SUBMIT' ? 'SUBMITTED' : 'DRAFT';
     const submittedAt = body.action === 'SUBMIT' ? new Date() : null;
 
-    const [existing] = await db.select().from(schema.weeklyUpdates)
-      .where(and(eq(schema.weeklyUpdates.teamId, body.teamId), eq(schema.weeklyUpdates.reportingPeriodId, body.reportingPeriodId)))
-      .limit(1);
+    // One transaction. Locks: team (share) pins its cycle against a concurrent cycle change, the period
+    // (share) pins it OPEN, and the existing update row (update) serializes writers so a stale request
+    // re-reads the committed state instead of overwriting it.
+    const update = await db.transaction(async (tx) => {
+      const [team] = await tx.select().from(schema.teams).where(eq(schema.teams.id, body.teamId)).for('share');
+      if (!team) throw new HttpError(404, 'Team not found', 'NOT_FOUND');
 
-    if (existing && !['DRAFT', 'NEEDS_REVISION'].includes(existing.status)) {
-      return c.json({ error: 'Cannot edit a submitted or reviewed update' }, 400);
-    }
+      // The server derives the relationship: the period must belong to the team's own cycle.
+      const [period] = await tx.select().from(schema.reportingPeriods).where(eq(schema.reportingPeriods.id, body.reportingPeriodId)).for('share');
+      if (!period || period.cycleId !== team.cycleId) throw new HttpError(400, 'Invalid reporting period', 'INVALID_REPORTING_PERIOD');
+      if (period.status !== 'OPEN') throw new HttpError(409, 'Reporting period is not open', 'REPORTING_PERIOD_NOT_OPEN');
 
-    let update;
-    if (existing) {
-      [update] = await db.update(schema.weeklyUpdates).set({
+      const [existing] = await tx.select().from(schema.weeklyUpdates)
+        .where(and(eq(schema.weeklyUpdates.teamId, body.teamId), eq(schema.weeklyUpdates.reportingPeriodId, body.reportingPeriodId)))
+        .limit(1)
+        .for('update');
+
+      const values = {
         summary: body.summary,
         workCompleted: body.workCompleted,
         challenges: body.challenges,
         nextSteps: body.nextSteps,
-        status: targetStatus as 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION',
+        status: targetStatus as 'DRAFT' | 'SUBMITTED',
         submittedAt,
         submittedById: profile.id,
-        updatedAt: new Date(),
-      }).where(eq(schema.weeklyUpdates.id, existing.id)).returning();
-    } else {
-      [update] = await db.insert(schema.weeklyUpdates).values({
-        teamId: body.teamId,
-        reportingPeriodId: body.reportingPeriodId,
-        submittedById: profile.id,
-        summary: body.summary,
-        workCompleted: body.workCompleted,
-        challenges: body.challenges,
-        nextSteps: body.nextSteps,
-        status: targetStatus as 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION',
-        submittedAt,
-      }).returning();
-    }
+      };
+
+      if (existing) {
+        if (existing.status !== 'DRAFT' && existing.status !== 'NEEDS_REVISION') {
+          throw new HttpError(409, 'This update was already submitted or reviewed; reload to see its current state', 'WEEKLY_UPDATE_NOT_EDITABLE');
+        }
+        // Compare-and-set on the status we validated, on top of the row lock.
+        const [row] = await tx.update(schema.weeklyUpdates)
+          .set({ ...values, updatedAt: new Date() })
+          .where(and(eq(schema.weeklyUpdates.id, existing.id), eq(schema.weeklyUpdates.status, existing.status)))
+          .returning();
+        if (!row) throw new HttpError(409, 'Weekly update changed; reload and try again', 'WEEKLY_UPDATE_CONFLICT');
+        return row;
+      }
+
+      // First save for this team/period: if a concurrent request created it first, this one is stale.
+      const [row] = await tx.insert(schema.weeklyUpdates)
+        .values({ teamId: body.teamId, reportingPeriodId: body.reportingPeriodId, ...values })
+        .onConflictDoNothing({ target: [schema.weeklyUpdates.teamId, schema.weeklyUpdates.reportingPeriodId] })
+        .returning();
+      if (!row) throw new HttpError(409, 'Weekly update changed; reload and try again', 'WEEKLY_UPDATE_CONFLICT');
+      return row;
+    });
+    console.info(`[audit] weekly-update.${body.action === 'SUBMIT' ? 'submit' : 'save'} user=${user.id} team=${body.teamId} update=${update.id}`);
     return c.json({ update });
   })
   .post('/api/weekly-updates/:id/review', authMiddleware, roleMiddleware(['FACULTY']), zValidator('json', facultyReviewSchema, validationHook), async (c) => {
@@ -541,6 +582,54 @@ app
     console.info(`[audit] weekly-update.review user=${user.id} update=${updateId} status=${body.status}`);
     return c.json({ review });
   })
+  .get('/api/users', authMiddleware, roleMiddleware(['ADMIN']), async (c) => {
+    const rows = await db.select({
+      id: schema.users.id, email: schema.users.email, role: schema.users.role, status: schema.users.status,
+      studentName: schema.studentProfiles.name, facultyName: schema.facultyProfiles.name,
+    }).from(schema.users)
+      .leftJoin(schema.studentProfiles, eq(schema.studentProfiles.userId, schema.users.id))
+      .leftJoin(schema.facultyProfiles, eq(schema.facultyProfiles.userId, schema.users.id));
+    return c.json({ users: rows.map(({ studentName, facultyName, ...u }) => ({ ...u, name: studentName ?? facultyName ?? null })) });
+  })
+  // Account lifecycle: ACTIVE <-> INACTIVE only; users are never deleted so history stays attributable.
+  .patch('/api/users/:id/status', authMiddleware, roleMiddleware(['ADMIN']),
+    zValidator('param', uuidParamSchema, validationHook), zValidator('json', updateUserStatusSchema, validationHook),
+    async (c) => {
+      const { id: targetId } = c.req.valid('param');
+      const { status } = c.req.valid('json');
+      const actor = c.get('user') as UserRow;
+
+      const result = await db.transaction(async (tx) => {
+        // Lock every active admin (stable order): concurrent account changes serialize, and an admin who
+        // was deactivated while this request was in flight is no longer in the set, so two admins can
+        // never deactivate each other and leave the platform without a usable administrator.
+        const admins = await tx.select({ id: schema.users.id }).from(schema.users)
+          .where(and(eq(schema.users.role, 'ADMIN'), eq(schema.users.status, 'ACTIVE')))
+          .orderBy(schema.users.id)
+          .for('update');
+        if (!admins.some((a) => a.id === actor.id)) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
+        if (targetId === actor.id && status === 'INACTIVE') {
+          throw new HttpError(409, 'You cannot deactivate your own account', 'CANNOT_DEACTIVATE_SELF');
+        }
+
+        const [target] = await tx.select().from(schema.users).where(eq(schema.users.id, targetId)).for('update');
+        if (!target) throw new HttpError(404, 'User not found', 'NOT_FOUND');
+        if (target.status === status) throw new HttpError(409, `User is already ${status}`, 'USER_STATE_UNCHANGED');
+
+        const [user] = await tx.update(schema.users).set({ status, updatedAt: new Date() }).where(eq(schema.users.id, targetId))
+          .returning({ id: schema.users.id, email: schema.users.email, role: schema.users.role, status: schema.users.status });
+        // Explicit revocation: deactivation takes effect immediately and a later reactivation does not
+        // resurrect old sessions (the user must log in again).
+        const revoked = status === 'INACTIVE'
+          ? await tx.update(schema.sessions).set({ revokedAt: new Date() })
+              .where(and(eq(schema.sessions.userId, targetId), isNull(schema.sessions.revokedAt)))
+              .returning({ id: schema.sessions.id })
+          : [];
+        return { user, revokedSessions: revoked.length };
+      });
+      console.info(`[audit] user.status actor=${actor.id} target=${targetId} status=${status} revokedSessions=${result.revokedSessions}`);
+      return c.json(result);
+    })
   .get('/health', (c) => c.json({ status: 'ok' }));
 
 export { app };

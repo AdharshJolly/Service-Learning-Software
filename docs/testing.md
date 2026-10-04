@@ -3,7 +3,7 @@
 | Layer | Command | What it covers |
 | --- | --- | --- |
 | Unit (no DB) | `bun --cwd apps/api run test:unit` | session token generation/hashing, session expiry/revocation state, CSRF token derivation/verification, Origin policy, environment validation |
-| API integration (real PostgreSQL) | `bun --cwd apps/api run test:integration` | login, session creation/storage (hash only), cookie attributes, `/api/me`, logout & revocation, expiry, inactive/deleted/role-changed users, bearer rejected, CSRF, Origin, CORS, RBAC, ownership/IDOR, error leakage, **project workflow (full state × target × actor matrix, history rows, concurrency), per-route role matrix, validation bounds, team integrity** |
+| API integration (real PostgreSQL) | `bun --cwd apps/api run test:integration` | login, session creation/storage (hash only), cookie attributes, `/api/me`, logout & revocation, expiry, inactive/deleted/role-changed users, bearer rejected, CSRF, Origin, CORS, RBAC, ownership/IDOR, error leakage, **project workflow (full state × target × actor matrix, history rows, concurrency), per-route role matrix, validation bounds, team integrity, cycle/period visibility, team membership uniqueness + concurrent assignment, team cycle-change rules, reporting-period relationships, weekly-update lifecycle + concurrent submit/save/review, account deactivation (session revocation, concurrent admins, history preserved), cross-domain IDOR** |
 | Domain rules (no DB) | `bun --cwd apps/api run test:unit` | included above: `canTransition`/`availableTransitions` for the project state machine |
 | Everything in the API | `bun run test` | unit + integration |
 | Browser E2E / security | `bun run test:e2e` | Playwright: Chromium → Next.js → API → PostgreSQL over HTTPS with real cookies |
@@ -30,3 +30,7 @@ The suite starts the API (with `NODE_ENV=test`, a random per-run `SESSION_SECRET
 Milestone D adds `e2e/project-workflow.spec.ts` (32–40): student view/resubmit/forbidden actions, faculty approve→start→complete in the UI, reject-with-reason, invalid transitions, unrelated-team rejection, admin under the same state machine, lower roles blocked from admin capabilities. Project state is arranged with SQL against the test database only.
 
 Frontend unit/visual tests do not exist yet (P2).
+
+Milestone E adds `e2e/operational-domain.spec.ts` (41–45): student sees only own cycle/period and drafts → submits, a save made after the update changed underneath them shows the 409 message and overwrites nothing, faculty reviews an assigned team's update and cannot touch an unrelated one, admin deactivates a signed-in user in the UI (session rejected, login refused, history retained, reactivation works), self-deactivation and unsafe team cycle change are refused. API integration tests added: `cycle-visibility`, `team-membership` (incl. database-level rejection and racing creates/updates), `team-cycle`, `reporting-periods`, `weekly-updates` (incl. racing submits/first saves/reviews), `user-accounts`, `cross-domain-authorization`. Concurrency tests fire parallel requests at the app against real PostgreSQL and assert exactly one winner.
+
+Migration `0006` was verified two ways: fresh database from all migrations, and upgrade from a database at `0005` containing team members (rows survive, unique index present). See `docs/database.md`.
