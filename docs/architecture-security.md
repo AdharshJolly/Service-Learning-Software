@@ -73,6 +73,7 @@ API (`apps/api/.env`; validated at startup by `src/config.ts`, process exits wit
 | `NODE_ENV` | no | `development` (default) / `test` / `production`. Production requires `https` origins and forbids localhost |
 | `PORT` | no | default 3001 |
 | `EVIDENCE_STORAGE_DIR` | prod: yes | Directory for the local-disk evidence adapter; default `.storage/evidence` (git-ignored). Must be persistent in production |
+| `REPORT_STORAGE_DIR` | prod: yes | Directory for the local-disk adapter holding generated report artifacts (PDF/PPTX); default `.storage/reports` (git-ignored). Must be persistent in production; see [reporting.md](reporting.md) |
 
 Web (`apps/web/.env.local`): `NEXT_PUBLIC_API_URL` (required, no fallback — the app throws if missing), `NEXT_PUBLIC_APP_URL`. Only public values may use `NEXT_PUBLIC_*`.
 Tooling (`.env`): `DATABASE_URL` for `db:migrate`/`db:seed`; `TEST_DATABASE_URL` for tests (name must end in `_test`).

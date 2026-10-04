@@ -1,4 +1,5 @@
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 import { cors } from 'hono/cors';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { zValidator } from '@hono/zod-validator';
@@ -31,6 +32,7 @@ import { canWriteCommunity, canRecordFieldWork } from './domain/field-work';
 import { registerFieldWorkRoutes } from './field-work';
 import { registerMonitoringRoutes } from './monitoring';
 import { registerFacultyOverviewRoutes } from './faculty-overview';
+import { registerReportRoutes } from './reports';
 
 /**
  * `__Host-` prefix: browsers only accept the cookie if it is Secure, has Path=/ and has no
@@ -129,6 +131,8 @@ app.onError((err, c) => {
   if (err instanceof HttpError) {
     return c.json({ error: err.message, ...(err.code ? { code: err.code } : {}) }, err.status);
   }
+  // A body the JSON parser rejects is the client's mistake, not a server fault.
+  if (err instanceof HTTPException && err.status === 400) return c.json({ error: 'Malformed request body', code: 'VALIDATION_FAILED' }, 400);
   // Postgres constraint violations from postgres-js: map to stable, non-leaky client errors.
   const pgCode = (err as { code?: string }).code;
   if (pgCode === '23505') {
@@ -646,5 +650,6 @@ app
 registerFieldWorkRoutes(app, { authMiddleware, roleMiddleware, validationHook });
 registerMonitoringRoutes(app, { authMiddleware, roleMiddleware, validationHook });
 registerFacultyOverviewRoutes(app, { authMiddleware, roleMiddleware });
+registerReportRoutes(app, { authMiddleware, roleMiddleware, validationHook });
 
 export { app };

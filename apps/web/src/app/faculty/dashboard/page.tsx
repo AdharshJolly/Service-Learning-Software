@@ -7,6 +7,7 @@ import type { FacultyOverview } from '@/lib/api/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Users, ChevronRight, Activity, AlertTriangle, CheckCircle2, FolderKanban, ShieldAlert } from 'lucide-react';
+import { ReportPanel } from '@/components/reports/report-panel';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -50,6 +51,8 @@ export default function FacultyDashboard() {
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
       <PageHeader title="Faculty Dashboard" description="Monitor and evaluate your assigned Service Learning teams." />
+
+      <ReportPanel testId="faculty-report-panel" title="Faculty report" description="Generate a PDF and presentation summarising every team in your scope." scope={{ reportType: 'FACULTY' }} />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" data-testid="overview-summary">
         <StatCard data-testid="stat-total-teams" title="Total Teams" value={summary.totalTeams.toString()} icon={Users} description="Assigned to you" />

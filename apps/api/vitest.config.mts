@@ -31,6 +31,7 @@ export default defineConfig({
             SESSION_SECRET: 'integration-test-session-secret-0123456789abcdef',
             SESSION_TTL_HOURS: '12',
             EVIDENCE_STORAGE_DIR: join(tmpdir(), 'sl-evidence-integration'),
+            REPORT_STORAGE_DIR: join(tmpdir(), 'sl-reports-integration'),
           },
         },
       },

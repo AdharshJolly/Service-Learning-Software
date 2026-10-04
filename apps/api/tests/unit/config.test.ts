@@ -6,6 +6,7 @@ const base = {
   FRONTEND_URL: 'https://app.example.com',
   SESSION_SECRET: 'x'.repeat(48),
   EVIDENCE_STORAGE_DIR: '/var/lib/service-learning/evidence',
+  REPORT_STORAGE_DIR: '/var/lib/service-learning/reports',
 };
 
 describe('loadConfig', () => {
@@ -48,6 +49,13 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...noDir, NODE_ENV: 'production' })).toThrow(/EVIDENCE_STORAGE_DIR/);
     expect(loadConfig({ ...noDir, NODE_ENV: 'development' }).evidenceStorageDir).toBe('.storage/evidence');
     expect(loadConfig({ ...base, NODE_ENV: 'production' }).evidenceStorageDir).toBe('/var/lib/service-learning/evidence');
+  });
+
+  it('production requires an explicit report storage directory; development defaults to a local one', () => {
+    const { REPORT_STORAGE_DIR: _omit, ...noDir } = base;
+    expect(() => loadConfig({ ...noDir, NODE_ENV: 'production' })).toThrow(/REPORT_STORAGE_DIR/);
+    expect(loadConfig({ ...noDir, NODE_ENV: 'development' }).reportStorageDir).toBe('.storage/reports');
+    expect(loadConfig({ ...base, NODE_ENV: 'production' }).reportStorageDir).toBe('/var/lib/service-learning/reports');
   });
 
   it('production forbids localhost, http origins and placeholder secrets', () => {

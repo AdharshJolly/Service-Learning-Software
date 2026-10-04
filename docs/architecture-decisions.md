@@ -76,3 +76,16 @@
 - **Decision**: `GET /api/faculty/overview` (FACULTY/ADMIN) returns a faculty-scoped summary, a flat attention list and one row per team in a fixed number of queries. It contains no rules of its own: each team's attention comes from `deriveAttention` and the expected-period logic from `weeklyRows` in `domain/monitoring.ts`, which the team monitoring endpoint now also uses. A pending review is one SUBMITTED weekly update. `domain/notifications.ts` maps three attention conditions to pure `NotificationEvent`s with stable dedupe keys; nothing stores, sends or calls them.
 - **Reasons**: two implementations of the same rules would drift and show different numbers on the dashboard and the drill-down; a notification table or queue would be built before any delivery channel, read-state or retention policy exists to justify its shape.
 - **Deferred on purpose**: persisted notifications, delivery (email/push), an inbox and preferences. See [faculty-overview.md](faculty-overview.md).
+
+## 19. Reports Are Immutable Snapshots
+- **Decision**: a report is a row in `reports` holding the complete, schema-versioned payload (jsonb), read in one `REPEATABLE READ, READ ONLY` transaction, plus who/when/scope/version columns. Rows and artifact rows are never updated or deleted (database triggers; no PATCH/DELETE route). A newer state means a new report. Reporting adds no copies of domain tables.
+- **Reasons**: a report that changes when the data changes cannot be audited or trusted; one transaction gives one consistent view; a stored payload (not just a PDF) lets any artifact be re-rendered and verified later. The schema version keeps old snapshots interpretable when the structure evolves.
+- **Honest limits**: `dataCutoff` is the database clock read by the snapshot-establishing statement; see [reporting.md](reporting.md).
+
+## 20. PDF and PPTX Share One Snapshot, One Document Model and One Layout Engine
+- **Decision**: snapshot -> neutral `ReportDocument` -> shared layout (pagination, wrapping, bounds) -> thin PDF (`pdf-lib`) and PPTX (`pptxgenjs`) painters. Neither renderer queries the database or contains wording.
+- **Reasons**: two independent renderers would drift (different facts, different hidden-draft handling); one layout makes "nothing overflows the page" a single, testable property. Trade-off: slide text is hard-wrapped and does not reflow when edited; PDF base fonts render non-Latin characters as `?`.
+
+## 21. Generated Artifacts Use the Storage Abstraction, Written Blob-First
+- **Decision**: `EvidenceStorage` became the domain-neutral `ArtifactStorage` (adds `exists`); reports use their own `reports/` key namespace and root (`REPORT_STORAGE_DIR`). Keys are server-generated and strictly validated. Blobs are written before the rows; failures remove them; downloads verify size and sha-256. Idempotency is a per-user key backed by a partial unique index, not a lock or queue.
+- **Reasons**: the database never references a missing object; concurrent duplicates cannot corrupt state; no distributed machinery is justified for small synchronous artifacts. Asynchronous generation, retention and cloud storage are documented boundaries, not built.
