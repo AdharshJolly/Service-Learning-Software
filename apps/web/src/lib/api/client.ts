@@ -6,7 +6,7 @@ import type {
 import { API_URL } from './config';
 import type {
   AdminUser, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
-  StudentProfile, Team, TeamDetail, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta,
+  StudentProfile, Team, TeamDetail, TeamMonitoring, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta,
 } from './types';
 
 /** Fired when the API answers 401 to an authenticated request. */
@@ -104,6 +104,7 @@ export const api = {
   createCycle: (body: CreateCycleInput) => request<{ cycle: Cycle }>('POST', '/api/cycles', body),
 
   getTeams: () => request<{ teams: Team[] }>('GET', '/api/teams'),
+  getTeamMonitoring: (id: string) => request<TeamMonitoring>('GET', `/api/teams/${encodeURIComponent(id)}/monitoring`),
   getTeam: (id: string) => request<TeamDetail>('GET', `/api/teams/${encodeURIComponent(id)}`),
   createTeam: (body: CreateTeamInput) => request<{ team: Team }>('POST', '/api/teams', body),
   updateTeam: (id: string, body: UpdateTeamInput) =>

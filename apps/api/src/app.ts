@@ -29,6 +29,7 @@ import { requireTeamAccess, isRelatedToTeam, isTeamMember, loadProjectForActor, 
 import { canTransition, availableTransitions, canEditProjectMetadata, type ProjectStatus } from './domain/project-workflow';
 import { canWriteCommunity, canRecordFieldWork } from './domain/field-work';
 import { registerFieldWorkRoutes } from './field-work';
+import { registerMonitoringRoutes } from './monitoring';
 
 /**
  * `__Host-` prefix: browsers only accept the cookie if it is Secure, has Path=/ and has no
@@ -642,5 +643,6 @@ app
   .get('/health', (c) => c.json({ status: 'ok' }));
 
 registerFieldWorkRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+registerMonitoringRoutes(app, { authMiddleware, roleMiddleware, validationHook });
 
 export { app };
