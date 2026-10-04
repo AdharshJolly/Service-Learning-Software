@@ -2,7 +2,7 @@
 
 import { useState, useEffect, ClipboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiClient } from '@/lib/api-client';
+import { api } from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -29,15 +29,12 @@ export default function BulkCreateTeamsPage() {
 
   useEffect(() => {
     async function load() {
-      const [cyclesRes, facultyRes] = await Promise.all([
-        apiClient.api.cycles.$get(),
-        apiClient.api.faculty.$get(),
-      ]);
-      if (cyclesRes.ok && facultyRes.ok) {
-        const cData = await cyclesRes.json() as any;
-        const fData = await facultyRes.json() as any;
-        setCycles(cData.cycles || []);
-        setFaculty(fData.faculty || []);
+      try {
+        const [cData, fData] = await Promise.all([api.getCycles(), api.getFaculty()]);
+        setCycles(cData.cycles);
+        setFaculty(fData.faculty);
+      } catch {
+        // leave the selectors empty; submission is blocked until a cycle/faculty is chosen
       }
     }
     load();
@@ -104,13 +101,11 @@ export default function BulkCreateTeamsPage() {
           }
         }
 
-        await apiClient.api.teams.$post({
-          json: {
-            name: teamName,
-            cycleId: selectedCycleId,
-            facultyId: selectedFacultyId,
-            studentRollNumbers: studentRollNumbers.length > 0 ? studentRollNumbers : undefined,
-          }
+        await api.createTeam({
+          name: teamName,
+          cycleId: selectedCycleId,
+          facultyId: selectedFacultyId,
+          studentRollNumbers: studentRollNumbers.length > 0 ? studentRollNumbers : undefined,
         });
       }
       router.push('/admin/dashboard');

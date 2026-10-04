@@ -1,0 +1,546 @@
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { cors } from 'hono/cors';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { zValidator } from '@hono/zod-validator';
+import { schema, eq, and, inArray, ne } from '@service-learning/db';
+import {
+  loginSchema,
+  createCycleSchema,
+  createTeamSchema,
+  updateTeamSchema,
+  createReportingPeriodSchema,
+  weeklyUpdateSchema,
+  facultyReviewSchema,
+  createProjectSchema,
+  updateProjectStatusSchema,
+  updateProjectSchema
+} from '@service-learning/validation';
+import { getConfig } from './config';
+import { db } from './db';
+import { verifyPassword, verifyAgainstDummy } from './auth';
+import { createSession, resolveSession, revokeSession, type SessionRow, type UserRow } from './sessions';
+import { deriveCsrfToken, verifyCsrfToken } from './security/tokens';
+import { checkOrigin, MUTATING_METHODS } from './security/origin';
+import { securityHeaders } from './security/headers';
+import { HttpError } from './errors';
+import { requireTeamAccess, isRelatedToTeam, isTeamMember, loadProjectForActor } from './access';
+import { canTransition, availableTransitions, canEditProjectMetadata, type ProjectStatus } from './domain/project-workflow';
+
+/**
+ * `__Host-` prefix: browsers only accept the cookie if it is Secure, has Path=/ and has no
+ * Domain attribute — i.e. it is host-only and cannot be set/overwritten by sibling subdomains.
+ */
+const SESSION_COOKIE = 'sl_session'; // emitted as __Host-sl_session
+
+type Env = {
+  Variables: {
+    user: UserRow;
+    session: SessionRow;
+    sessionToken: string;
+  };
+};
+
+/** Roll numbers that match no student are rejected rather than silently dropped. */
+function assertAllStudentsFound(found: { rollNumber: string }[], requested: string[]) {
+  const have = new Set(found.map((f) => f.rollNumber));
+  const missing = [...new Set(requested)].filter((r) => !have.has(r));
+  if (missing.length > 0) throw new HttpError(400, `Unknown student roll numbers: ${missing.join(', ')}`, 'UNKNOWN_STUDENTS');
+}
+
+const config = getConfig();
+const app = new Hono<Env>();
+
+/** Every JSON body is validated at the boundary; failures share one client-safe shape. */
+const validationHook = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, c: Context) => {
+  if (result.success) return;
+  const issues = (result.error?.issues ?? []).map((i) => ({ path: i.path.map(String).join('.'), message: i.message }));
+  return c.json({ error: issues[0]?.message ?? 'Validation failed', code: 'VALIDATION_FAILED', issues }, 400);
+};
+
+app.use('*', securityHeaders({ hsts: config.isProduction }));
+
+// Origin allowlist (defence layer independent of CORS, which only governs what browsers may *read*).
+app.use('*', async (c, next) => {
+  const decision = checkOrigin(c.req.method, c.req.header('Origin'), config.allowedOrigins);
+  if (!decision.ok) {
+    console.warn(`[security] origin rejected reason=${decision.reason} method=${c.req.method} path=${c.req.path}`);
+    return c.json({ error: 'Forbidden', code: decision.reason }, 403);
+  }
+  await next();
+});
+
+// CORS: explicit allowlist from configuration; credentials only ever paired with explicit origins.
+app.use('*', cors({
+  origin: (origin) => (config.allowedOrigins.includes(origin) ? origin : null),
+  credentials: true,
+  allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+  allowHeaders: ['Content-Type', 'X-CSRF-Token'],
+  maxAge: 600,
+}));
+
+// Resolve the server-side session (if any) from the cookie. Never trusts client-provided identity.
+app.use('*', async (c, next) => {
+  const token = getCookie(c, SESSION_COOKIE, 'host');
+  if (token) {
+    const resolved = await resolveSession(token);
+    if (resolved) {
+      c.set('sessionToken', token);
+      c.set('session', resolved.session);
+      c.set('user', resolved.user);
+    }
+  }
+  await next();
+});
+
+// CSRF: every state-changing request that carries a valid session must present that session's token.
+// (Login has no session yet and is protected by the Origin check; unauthenticated mutations are
+// rejected with 401 by authMiddleware, and logout without a session is a harmless idempotent clear.)
+app.use('*', async (c, next) => {
+  if (MUTATING_METHODS.has(c.req.method) && c.get('session')) {
+    const provided = c.req.header('X-CSRF-Token');
+    if (!verifyCsrfToken(provided, c.get('sessionToken'), config.sessionSecret)) {
+      console.warn(`[security] csrf rejected method=${c.req.method} path=${c.req.path} user=${c.get('user').id}`);
+      return c.json({ error: 'Forbidden', code: 'CSRF_INVALID' }, 403);
+    }
+  }
+  await next();
+});
+
+const authMiddleware: MiddlewareHandler<Env> = async (c, next) => {
+  if (!c.get('user')) return c.json({ error: 'Unauthorized', code: 'UNAUTHENTICATED' }, 401);
+  await next();
+};
+
+const roleMiddleware = (allowedRoles: string[]): MiddlewareHandler<Env> => async (c, next) => {
+  const user = c.get('user');
+  if (!user || !allowedRoles.includes(user.role)) {
+    return c.json({ error: 'Forbidden', code: 'FORBIDDEN' }, 403);
+  }
+  await next();
+};
+
+app.onError((err, c) => {
+  if (err instanceof HttpError) {
+    return c.json({ error: err.message, ...(err.code ? { code: err.code } : {}) }, err.status);
+  }
+  // Postgres constraint violations from postgres-js: map to stable, non-leaky client errors.
+  const pgCode = (err as { code?: string }).code;
+  if (pgCode === '23505') return c.json({ error: 'Resource already exists', code: 'CONFLICT' }, 409);
+  if (pgCode === '23503') return c.json({ error: 'Referenced resource does not exist', code: 'REFERENCE_NOT_FOUND' }, 400);
+  if (pgCode === '22P02') return c.json({ error: 'Invalid identifier', code: 'VALIDATION_FAILED' }, 400);
+  console.error(`[error] ${c.req.method} ${c.req.path}`, err instanceof Error ? err.message : 'unknown error');
+  return c.json({ error: 'Internal server error', code: 'INTERNAL' }, 500);
+});
+
+app
+  .post('/api/auth/login', zValidator('json', loginSchema, validationHook), async (c) => {
+    const { email, password } = c.req.valid('json');
+    const [user] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
+
+    // One generic failure for unknown email, bad password and inactive account.
+    if (!user) {
+      await verifyAgainstDummy(password);
+      return c.json({ error: 'Invalid credentials' }, 401);
+    }
+    const isValid = await verifyPassword(user.passwordHash, password);
+    if (!isValid || user.status !== 'ACTIVE') {
+      return c.json({ error: 'Invalid credentials' }, 401);
+    }
+
+    const { token, session } = await createSession(user.id, config.sessionTtlMs);
+    setCookie(c, SESSION_COOKIE, token, {
+      prefix: 'host', // forces Secure, Path=/, no Domain
+      httpOnly: true,
+      sameSite: 'Lax',
+      expires: session.expiresAt,
+    });
+    console.info(`[auth] login user=${user.id}`);
+    return c.json({
+      user: { id: user.id, email: user.email, role: user.role },
+      csrfToken: deriveCsrfToken(token, config.sessionSecret),
+    });
+  })
+  .post('/api/auth/logout', async (c) => {
+    const session = c.get('session');
+    if (session) {
+      await revokeSession(session.id);
+      console.info(`[auth] logout user=${session.userId}`);
+    }
+    deleteCookie(c, SESSION_COOKIE, { prefix: 'host', secure: true, path: '/' });
+    return c.json({ success: true });
+  })
+  .get('/api/me', authMiddleware, async (c) => {
+    const user = c.get('user');
+    let profile = null;
+    if (user.role === 'STUDENT') {
+      const [p] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id));
+      profile = p ?? null;
+    } else if (user.role === 'FACULTY') {
+      const [p] = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id));
+      profile = p ?? null;
+    }
+    return c.json({
+      user: { id: user.id, email: user.email, role: user.role, profile },
+      csrfToken: deriveCsrfToken(c.get('sessionToken'), config.sessionSecret),
+    });
+  })
+  .get('/api/cycles', authMiddleware, async (c) => {
+    const cycles = await db.select().from(schema.serviceLearningCycles);
+    return c.json({ cycles });
+  })
+  .post('/api/cycles', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createCycleSchema, validationHook), async (c) => {
+    const body = c.req.valid('json');
+    const [cycle] = await db.insert(schema.serviceLearningCycles).values({
+      name: body.name,
+      academicYear: body.academicYear,
+      department: body.department,
+      startDate: body.startDate,
+      endDate: body.endDate,
+      status: 'DRAFT',
+    }).returning();
+    return c.json({ cycle });
+  })
+  .get('/api/teams', authMiddleware, async (c) => {
+    const user = c.get('user') as UserRow;
+    if (user.role === 'FACULTY') {
+      const assigned = await db.select({ teamId: schema.facultyAssignments.teamId })
+        .from(schema.facultyAssignments)
+        .innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
+        .where(eq(schema.facultyProfiles.userId, user.id));
+      const teamIds = assigned.map(a => a.teamId);
+      if (teamIds.length === 0) return c.json({ teams: [] });
+      const teams = await db.select().from(schema.teams).where(inArray(schema.teams.id, teamIds));
+      return c.json({ teams });
+    } else if (user.role === 'STUDENT') {
+      const membership = await db.select({ teamId: schema.teamMembers.teamId })
+        .from(schema.teamMembers)
+        .innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
+        .where(eq(schema.studentProfiles.userId, user.id));
+      const teamIds = membership.map(m => m.teamId);
+      if (teamIds.length === 0) return c.json({ teams: [] });
+      const teams = await db.select().from(schema.teams).where(inArray(schema.teams.id, teamIds));
+      return c.json({ teams });
+    }
+    const teams = await db.select().from(schema.teams);
+    return c.json({ teams });
+  })
+  .post('/api/teams', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createTeamSchema, validationHook), async (c) => {
+    const { name, cycleId, facultyId, studentRollNumbers } = c.req.valid('json');
+
+    const team = await db.transaction(async (tx) => {
+      const [newTeam] = await tx.insert(schema.teams).values({ name, cycleId }).returning();
+      if (!newTeam) throw new Error('Team insert returned no row');
+
+      if (facultyId) {
+        await tx.insert(schema.facultyAssignments).values({
+          teamId: newTeam.id,
+          facultyId,
+        });
+      }
+
+      if (studentRollNumbers && studentRollNumbers.length > 0) {
+        const students = await tx.select().from(schema.studentProfiles).where(inArray(schema.studentProfiles.rollNumber, studentRollNumbers));
+        assertAllStudentsFound(students, studentRollNumbers);
+
+        if (students.length > 0) {
+          const studentIds = students.map(s => s.id);
+
+          // Check if any of these students are already assigned to ANY team
+          const existingMembers = await tx.select().from(schema.teamMembers).where(inArray(schema.teamMembers.studentId, studentIds));
+          if (existingMembers.length > 0) {
+            const duplicateIds = existingMembers.map(em => em.studentId);
+            const duplicates = students.filter(s => duplicateIds.includes(s.id));
+            const duplicateRolls = duplicates.map(d => d.rollNumber).join(', ');
+            // Rolling back the transaction by throwing
+            throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`);
+          }
+
+          const membersData = students.map(s => ({
+            teamId: newTeam.id,
+            studentId: s.id,
+          }));
+          await tx.insert(schema.teamMembers).values(membersData);
+        }
+      }
+      return newTeam;
+    });
+    return c.json({ team });
+  })
+  .patch('/api/teams/:id', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', updateTeamSchema, validationHook), async (c) => {
+    const teamId = c.req.param('id');
+    const { name, cycleId, facultyId, studentRollNumbers } = c.req.valid('json');
+
+    const team = await db.transaction(async (tx) => {
+      // Update basic team info
+      const [updatedTeam] = await tx.update(schema.teams)
+        .set({ name, cycleId })
+        .where(eq(schema.teams.id, teamId))
+        .returning();
+
+      if (!updatedTeam) throw new HttpError(404, 'Team not found');
+
+      // facultyId omitted = unchanged; null = clear; uuid = replace
+      if (facultyId !== undefined) {
+        await tx.delete(schema.facultyAssignments).where(eq(schema.facultyAssignments.teamId, teamId));
+        if (facultyId) {
+          await tx.insert(schema.facultyAssignments).values({ teamId, facultyId });
+        }
+      }
+
+      // Overwrite student assignments
+      if (studentRollNumbers) {
+        await tx.delete(schema.teamMembers).where(eq(schema.teamMembers.teamId, teamId));
+
+        if (studentRollNumbers.length > 0) {
+          const students = await tx.select().from(schema.studentProfiles)
+            .where(inArray(schema.studentProfiles.rollNumber, studentRollNumbers));
+          assertAllStudentsFound(students, studentRollNumbers);
+
+          if (students.length > 0) {
+            const studentIds = students.map(s => s.id);
+
+            // Check duplicates (excluding this team)
+            const existingMembers = await tx.select().from(schema.teamMembers)
+              .where(and(inArray(schema.teamMembers.studentId, studentIds), ne(schema.teamMembers.teamId, teamId)));
+
+            if (existingMembers.length > 0) {
+              const duplicateIds = existingMembers.map(em => em.studentId);
+              const duplicates = students.filter(s => duplicateIds.includes(s.id));
+              const duplicateRolls = duplicates.map(d => d.rollNumber).join(', ');
+              throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`);
+            }
+
+            const membersData = students.map(s => ({ teamId, studentId: s.id }));
+            await tx.insert(schema.teamMembers).values(membersData);
+          }
+        }
+      }
+
+      return updatedTeam;
+    });
+    return c.json({ team });
+  })
+  .get('/api/teams/:id', authMiddleware, async (c) => {
+    const teamId = c.req.param('id');
+    const user = c.get('user') as UserRow;
+    await requireTeamAccess(user, teamId);
+    const [team] = await db.select().from(schema.teams).where(eq(schema.teams.id, teamId)).limit(1);
+    if (!team) return c.json({ error: 'Not found', code: 'NOT_FOUND' }, 404);
+    const members = await db.select({ student: schema.studentProfiles })
+      .from(schema.teamMembers)
+      .innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
+      .where(eq(schema.teamMembers.teamId, teamId));
+    const faculty = await db.select({ faculty: schema.facultyProfiles })
+      .from(schema.facultyAssignments)
+      .innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
+      .where(eq(schema.facultyAssignments.teamId, teamId));
+    const [project] = await db.select().from(schema.projects).where(eq(schema.projects.teamId, teamId)).limit(1);
+    let community = null;
+    if (project) {
+      const [c2] = await db.select().from(schema.communities).where(eq(schema.communities.projectId, project.id)).limit(1);
+      community = c2 ?? null;
+    }
+    // Access was verified above, so the actor is related to this team; tell the UI which workflow actions to offer.
+    const actions = project ? availableTransitions({ role: user.role, related: true }, project.status) : [];
+    return c.json({ team, members: members.map(m => m.student), faculty: faculty.map(f => f.faculty), project: project ?? null, community, availableTransitions: actions });
+  })
+  .post('/api/projects', authMiddleware, roleMiddleware(['STUDENT']),
+    zValidator('json', createProjectSchema, validationHook),
+    async (c) => {
+      const body = c.req.valid('json');
+      const user = c.get('user') as UserRow;
+      // Ownership comes from the session user, never from the request body.
+      if (!(await isTeamMember(user.id, body.teamId))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
+
+      const project = await db.transaction(async (tx) => {
+        const [created] = await tx.insert(schema.projects).values({
+          teamId: body.teamId,
+          title: body.title,
+          description: body.description,
+          status: 'PROPOSED',
+        }).returning();
+        if (!created) throw new Error('Project insert returned no row');
+        await tx.insert(schema.projectStatusHistory).values({
+          projectId: created.id, fromStatus: null, toStatus: 'PROPOSED', actorUserId: user.id,
+        });
+        return created;
+      });
+      console.info(`[audit] project.create user=${user.id} project=${project.id} team=${project.teamId}`);
+      return c.json({ project });
+    })
+  // Workflow transition. `status` is never writable through the metadata PATCH below.
+  .patch('/api/projects/:id/status', authMiddleware, zValidator('json', updateProjectStatusSchema, validationHook), async (c) => {
+    const projectId = c.req.param('id');
+    const { status: targetStatus, feedback } = c.req.valid('json');
+    const user = c.get('user') as UserRow;
+
+    const { project, related } = await loadProjectForActor(user, projectId);
+    const decision = canTransition({
+      actor: { role: user.role, related },
+      project: { status: project.status },
+      targetStatus,
+      comment: feedback,
+    });
+    if (!decision.ok) {
+      console.warn(`[audit] project.transition denied user=${user.id} role=${user.role} project=${project.id} from=${project.status} to=${targetStatus} code=${decision.code}`);
+      throw new HttpError(decision.http, decision.message, decision.code);
+    }
+
+    const updated = await db.transaction(async (tx) => {
+      // (project.feedback is the reviewers' message to the team; a student's comment lives in history only.)
+      // Compare-and-set on the status we validated against: if another request moved the project
+      // in the meantime this matches no row and the stale request is refused instead of overwriting.
+      const [row] = await tx.update(schema.projects)
+        .set({ status: targetStatus, updatedAt: new Date(), ...(feedback && user.role !== 'STUDENT' ? { feedback } : {}) })
+        .where(and(eq(schema.projects.id, project.id), eq(schema.projects.status, project.status)))
+        .returning();
+      if (!row) throw new HttpError(409, 'Project state changed; reload and try again', 'PROJECT_STATE_CONFLICT');
+      await tx.insert(schema.projectStatusHistory).values({
+        projectId: project.id, fromStatus: project.status, toStatus: targetStatus, actorUserId: user.id, comment: feedback || null,
+      });
+      return row;
+    }).catch((err) => {
+      if (err instanceof HttpError) console.warn(`[audit] project.transition conflict user=${user.id} project=${project.id} from=${project.status} to=${targetStatus}`);
+      throw err;
+    });
+    console.info(`[audit] project.transition user=${user.id} role=${user.role} project=${project.id} from=${project.status} to=${targetStatus}`);
+    return c.json({ project: updated });
+  })
+  // Editable metadata only (title/description). Does not touch status; resubmission is a transition.
+  .patch('/api/projects/:id', authMiddleware, roleMiddleware(['STUDENT']), zValidator('json', updateProjectSchema, validationHook), async (c) => {
+    const { title, description } = c.req.valid('json');
+    const user = c.get('user') as UserRow;
+
+    const { project, related } = await loadProjectForActor(user, c.req.param('id'));
+    if (!related) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
+    if (!canEditProjectMetadata(project.status)) {
+      throw new HttpError(409, 'Only rejected projects can be edited', 'PROJECT_NOT_EDITABLE');
+    }
+
+    // Conditional on the status we checked, so an edit cannot land on a project that has since moved.
+    const [updatedProject] = await db.update(schema.projects)
+      .set({ title: title ?? project.title, description: description ?? project.description, updatedAt: new Date() })
+      .where(and(eq(schema.projects.id, project.id), eq(schema.projects.status, project.status)))
+      .returning();
+    if (!updatedProject) throw new HttpError(409, 'Project state changed; reload and try again', 'PROJECT_STATE_CONFLICT');
+    console.info(`[audit] project.edit user=${user.id} project=${project.id}`);
+    return c.json({ project: updatedProject });
+  })
+  .get('/api/students', authMiddleware, roleMiddleware(['ADMIN']), async (c) => {
+    const students = await db.select().from(schema.studentProfiles);
+    return c.json({ students });
+  })
+  .get('/api/faculty', authMiddleware, roleMiddleware(['ADMIN']), async (c) => {
+    const faculty = await db.select().from(schema.facultyProfiles);
+    return c.json({ faculty });
+  })
+  .get('/api/reporting-periods', authMiddleware, async (c) => {
+    const periods = await db.select().from(schema.reportingPeriods);
+    return c.json({ periods });
+  })
+  .post('/api/reporting-periods', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createReportingPeriodSchema, validationHook), async (c) => {
+    const body = c.req.valid('json');
+    const [period] = await db.insert(schema.reportingPeriods).values({
+      cycleId: body.cycleId,
+      weekNumber: body.weekNumber,
+      startDate: body.startDate,
+      endDate: body.endDate,
+      status: 'OPEN',
+    }).returning();
+    return c.json({ period });
+  })
+  .get('/api/teams/:id/weekly-updates', authMiddleware, async (c) => {
+    const teamId = c.req.param('id');
+    const user = c.get('user') as UserRow;
+    await requireTeamAccess(user, teamId);
+    const updates = await db.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.teamId, teamId));
+    const updateIds = updates.map(u => u.id);
+    let reviews: (typeof schema.facultyReviews.$inferSelect)[] = [];
+    if (updateIds.length > 0) {
+      reviews = await db.select().from(schema.facultyReviews).where(inArray(schema.facultyReviews.weeklyUpdateId, updateIds));
+    }
+    return c.json({ updates, reviews });
+  })
+  .post('/api/weekly-updates', authMiddleware, roleMiddleware(['STUDENT']), zValidator('json', weeklyUpdateSchema, validationHook), async (c) => {
+    const body = c.req.valid('json');
+    const user = c.get('user') as UserRow;
+    const [profile] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id)).limit(1);
+    if (!profile) return c.json({ error: 'Forbidden', code: 'FORBIDDEN' }, 403);
+    if (!(await isTeamMember(user.id, body.teamId))) return c.json({ error: 'Forbidden', code: 'FORBIDDEN' }, 403);
+
+    const [team] = await db.select().from(schema.teams).where(eq(schema.teams.id, body.teamId)).limit(1);
+    if (!team) return c.json({ error: 'Team not found' }, 404);
+
+    const [period] = await db.select().from(schema.reportingPeriods).where(eq(schema.reportingPeriods.id, body.reportingPeriodId)).limit(1);
+    if (!period || period.cycleId !== team.cycleId || period.status !== 'OPEN') {
+      return c.json({ error: 'Invalid or closed reporting period' }, 400);
+    }
+
+    const targetStatus = body.action === 'SUBMIT' ? 'SUBMITTED' : 'DRAFT';
+    const submittedAt = body.action === 'SUBMIT' ? new Date() : null;
+
+    const [existing] = await db.select().from(schema.weeklyUpdates)
+      .where(and(eq(schema.weeklyUpdates.teamId, body.teamId), eq(schema.weeklyUpdates.reportingPeriodId, body.reportingPeriodId)))
+      .limit(1);
+
+    if (existing && !['DRAFT', 'NEEDS_REVISION'].includes(existing.status)) {
+      return c.json({ error: 'Cannot edit a submitted or reviewed update' }, 400);
+    }
+
+    let update;
+    if (existing) {
+      [update] = await db.update(schema.weeklyUpdates).set({
+        summary: body.summary,
+        workCompleted: body.workCompleted,
+        challenges: body.challenges,
+        nextSteps: body.nextSteps,
+        status: targetStatus as 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION',
+        submittedAt,
+        submittedById: profile.id,
+        updatedAt: new Date(),
+      }).where(eq(schema.weeklyUpdates.id, existing.id)).returning();
+    } else {
+      [update] = await db.insert(schema.weeklyUpdates).values({
+        teamId: body.teamId,
+        reportingPeriodId: body.reportingPeriodId,
+        submittedById: profile.id,
+        summary: body.summary,
+        workCompleted: body.workCompleted,
+        challenges: body.challenges,
+        nextSteps: body.nextSteps,
+        status: targetStatus as 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION',
+        submittedAt,
+      }).returning();
+    }
+    return c.json({ update });
+  })
+  .post('/api/weekly-updates/:id/review', authMiddleware, roleMiddleware(['FACULTY']), zValidator('json', facultyReviewSchema, validationHook), async (c) => {
+    const updateId = c.req.param('id');
+    const body = c.req.valid('json');
+    const user = c.get('user') as UserRow;
+
+    // Relationship first: a faculty member learns nothing (existence, status) about updates of teams they do not oversee.
+    const [update] = await db.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.id, updateId)).limit(1);
+    if (!update || !(await isRelatedToTeam(user, update.teamId))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
+    const [profile] = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id)).limit(1);
+    if (!profile) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
+    if (update.status !== 'SUBMITTED') throw new HttpError(409, 'Only SUBMITTED updates can be reviewed', 'INVALID_STATE');
+
+    const review = await db.transaction(async (tx) => {
+      // Only a still-SUBMITTED update can be reviewed: two concurrent reviews cannot both succeed.
+      const [moved] = await tx.update(schema.weeklyUpdates)
+        .set({ status: body.status as 'REVIEWED' | 'NEEDS_REVISION', updatedAt: new Date() })
+        .where(and(eq(schema.weeklyUpdates.id, updateId), eq(schema.weeklyUpdates.status, 'SUBMITTED')))
+        .returning({ id: schema.weeklyUpdates.id });
+      if (!moved) throw new HttpError(409, 'Only SUBMITTED updates can be reviewed', 'INVALID_STATE');
+      const [created] = await tx.insert(schema.facultyReviews).values({
+        weeklyUpdateId: updateId, facultyId: profile.id, remarks: body.remarks,
+      }).returning();
+      return created;
+    });
+    console.info(`[audit] weekly-update.review user=${user.id} update=${updateId} status=${body.status}`);
+    return c.json({ review });
+  })
+  .get('/health', (c) => c.json({ status: 'ok' }));
+
+export { app };

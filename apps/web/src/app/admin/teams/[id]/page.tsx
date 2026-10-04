@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiClient } from '@/lib/api-client';
+import { api } from '@/lib/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,24 +27,14 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
 
   const load = async () => {
     try {
-      const [teamRes, cyclesRes, facultyRes] = await Promise.all([
-        apiClient.api.teams[':id'].$get({ param: { id: params.id } }),
-        apiClient.api.cycles.$get(),
-        apiClient.api.faculty.$get(),
+      const [tData, cData, fData] = await Promise.all([
+        api.getTeam(params.id),
+        api.getCycles(),
+        api.getFaculty(),
       ]);
 
-      if (!teamRes.ok || !cyclesRes.ok || !facultyRes.ok) {
-        throw new Error('Failed to fetch data');
-      }
-
-      const tData = (await teamRes.json()) as any;
-      const cData = (await cyclesRes.json()) as any;
-      const fData = (await facultyRes.json()) as any;
-
-      if (tData.error) throw new Error(tData.error);
-
-      setCycles(cData.cycles || []);
-      setFaculty(fData.faculty || []);
+      setCycles(cData.cycles);
+      setFaculty(fData.faculty);
 
       setTeamName(tData.team.name);
       setCycleId(tData.team.cycleId);
@@ -61,8 +51,8 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
       }
       setStudents(newStudents);
       
-    } catch (e: any) {
-      setError(e.message);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Failed to fetch data');
     } finally {
       setLoading(false);
     }
@@ -78,21 +68,13 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
     try {
       const rolls = students.map(s => s.regNo.trim()).filter(r => r.length > 0);
       
-      const res = await apiClient.api.teams[':id'].$patch({
-        param: { id: params.id },
-        json: {
-          name: teamName,
-          cycleId,
-          facultyId: facultyId || null,
-          studentRollNumbers: rolls,
-        }
+      await api.updateTeam(params.id, {
+        name: teamName,
+        cycleId,
+        facultyId: facultyId || null,
+        studentRollNumbers: rolls,
       });
-      
-      const data = await res.json() as any;
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to update team');
-      }
-      
+
       router.push('/admin/dashboard');
     } catch (err: any) {
       alert("Error: " + err.message);

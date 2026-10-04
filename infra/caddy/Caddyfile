@@ -1,0 +1,24 @@
+# Local two-origin HTTPS environment (development / E2E only).
+#   https://app.service-learning.test -> Next.js
+#   https://api.service-learning.test -> Hono API
+# `tls internal` makes Caddy issue certificates from its own local CA (see docs/local-https.md).
+# UPSTREAM_HOST is where the dev servers run: 127.0.0.1 for a native Caddy,
+# host.docker.internal when Caddy runs in Docker (set by docker-compose.yml).
+
+app.service-learning.test {
+	tls internal
+	reverse_proxy {$UPSTREAM_HOST:127.0.0.1}:3000
+}
+
+api.service-learning.test {
+	tls internal
+	reverse_proxy {$UPSTREAM_HOST:127.0.0.1}:3001
+}
+
+# E2E only: a same-site sibling origin that is deliberately NOT on the API's allowlist. Playwright uses it
+# to prove the API rejects requests that come from an unapproved (e.g. compromised) sibling subdomain.
+evil.service-learning.test {
+	tls internal
+	header Content-Type text/html
+	respond "<!doctype html><title>disallowed origin</title>" 200
+}

@@ -1,0 +1,96 @@
+# Architecture, Authentication & Deployment Boundary
+
+## Topology
+
+```
+app.example.com  (Next.js)  ──HTTPS/JSON──>  api.example.com  (Hono)  ──>  PostgreSQL
+   UI, routing, client state                  authentication, sessions, RBAC,           (+ object storage later)
+   no DB, no secrets, no authz                CSRF, Origin, business logic, DB access
+```
+
+| Concern | Owner |
+| --- | --- |
+| UI, presentation routing, form UX, client state | `apps/web` |
+| Authentication, sessions, authorization, ownership checks, CSRF, Origin, CORS, DB | `apps/api` |
+| Shared Zod schemas + browser-safe request types | `packages/validation` |
+| Drizzle schema, migrations | `packages/db` (consumed only by the API and tooling) |
+
+### Frontend/API separation (enforced rules)
+
+* `apps/web` does **not** depend on `@service-learning/api`, `@service-learning/db` or `hono`, and never decodes/verifies tokens or decides authorization.
+* All HTTP goes through `apps/web/src/lib/api/` (`fetch`, `credentials: "include"`, typed requests/responses, `ApiError`). Response types are hand-written in `types.ts`; request types come from `packages/validation`.
+* Route guards in the web app (`components/auth/role-guard.tsx`) ask `GET /api/me` and redirect. **This is UX, not security**; every API route enforces its own checks.
+* Each app builds without the other's source tree (verified by building `apps/web` with `apps/api` + `packages/db` absent and vice versa).
+
+## Authentication model
+
+Server-side sessions. The browser holds an opaque random token in a cookie; the database is the source of truth.
+
+**Login** (`POST /api/auth/login`): validate input → load user → verify password (**Argon2id**) → reject inactive users (same generic `401 Invalid credentials` as unknown email / wrong password; a dummy Argon2 verification equalises timing for unknown emails) → generate 32 random bytes (`crypto.randomBytes`, base64url) → store only `SHA-256(token)` in `sessions` → set the cookie → return `{ user, csrfToken }`.
+
+**Every request**: read cookie → hash → look up session → must be not revoked, not expired → load the **current** user row → must be `ACTIVE` → request context. Role/status/deletion changes in the database apply on the very next request; nothing about identity or role is read from the client. `Authorization: Bearer` is **not** accepted (there is no documented non-browser consumer; one mechanism only).
+
+**Logout** (`POST /api/auth/logout`): revoke the session row (`revoked_at`), then clear the cookie. A copied token stops working immediately.
+
+**Lifetime**: absolute 12 hours (`SESSION_TTL_HOURS`) — covers a working day at an institution without leaving a perpetual credential. There is no sliding renewal; `last_seen_at` is recorded (throttled to once a minute) for auditing and a future idle-timeout.
+
+### Cookie
+
+`__Host-sl_session`: `HttpOnly; Secure; SameSite=Lax; Path=/`, **no `Domain`** (host-only). The `__Host-` prefix makes browsers refuse any variant that is not Secure/host-only, so a sibling subdomain cannot plant or overwrite it. It belongs to the API host only; the web origin never receives it. `Secure` is always on (local development uses HTTPS via Caddy; browsers also accept it on `http://localhost`).
+
+> **Deployment requirement:** web and API must be *same-site* (e.g. `app.example.com` + `api.example.com`, same registrable domain). `SameSite=Lax` cookies are not sent on cross-site `fetch`.
+
+### `/api/me`
+
+Returns the authenticated user (+ student/faculty profile) and the session's CSRF token; the frontend uses it as the source of truth for "who am I".
+
+## CSRF, Origin and CORS (defence in depth)
+
+Layers, in order of execution for every request:
+
+1. **Security headers** (`nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, restrictive CSP for a JSON API, `Cache-Control: no-store`, HSTS in production).
+2. **Origin allowlist** — if an `Origin` header is present it must be in the allowlist (any method, incl. preflights); state-changing methods (`POST/PUT/PATCH/DELETE`) **must** carry an allowed `Origin`. Failure → `403 { code: ORIGIN_NOT_ALLOWED | ORIGIN_MISSING }`.
+3. **CORS** (Hono `cors`, configured from the same allowlist): reflects only allowlisted origins, `Access-Control-Allow-Credentials: true` only with an explicit origin, never `*`. Allowed headers: `Content-Type`, `X-CSRF-Token`. CORS is *not* treated as CSRF protection — it only governs what a browser lets a page read.
+4. **Session resolution** (above).
+5. **CSRF token** — for every `POST/PUT/PATCH/DELETE` with a valid session the `X-CSRF-Token` header must equal the session's token (constant-time compare) → else `403 { code: CSRF_INVALID }`. Login has no session yet and is protected by the Origin check (login CSRF).
+6. **RBAC** (`roleMiddleware`) and 7. **resource ownership** (membership / faculty assignment queries in each route).
+
+**CSRF token design.** `csrf = HMAC-SHA256(SESSION_SECRET, "csrf:" + rawSessionToken)`. It is per-session, unpredictable without the server secret, never equal to the session token/ID/user data, needs no storage, and can be re-issued to the legitimate client through `GET /api/me` after a page reload. (Deviation from "store a random token's hash": a stored hash cannot be returned to the client again; deriving it keeps the same guarantees without a second secret in the database. Rotating `SESSION_SECRET` invalidates tokens — clients transparently re-fetch via `/api/me`.) The web client keeps it in memory only.
+
+## Environment variables
+
+API (`apps/api/.env`; validated at startup by `src/config.ts`, process exits with a list of problems):
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | `postgres://…`; **no default** |
+| `FRONTEND_URL` | yes | Origin of the web app (no path). Always allowed |
+| `CORS_ORIGINS` | no | Extra comma-separated origins. `*` and paths rejected |
+| `SESSION_SECRET` | yes | ≥ 32 chars; placeholders rejected in production |
+| `SESSION_TTL_HOURS` | no | default 12 |
+| `NODE_ENV` | no | `development` (default) / `test` / `production`. Production requires `https` origins and forbids localhost |
+| `PORT` | no | default 3001 |
+
+Web (`apps/web/.env.local`): `NEXT_PUBLIC_API_URL` (required, no fallback — the app throws if missing), `NEXT_PUBLIC_APP_URL`. Only public values may use `NEXT_PUBLIC_*`.
+Tooling (`.env`): `DATABASE_URL` for `db:migrate`/`db:seed`; `TEST_DATABASE_URL` for tests (name must end in `_test`).
+
+## Security invariants
+
+1. The browser is never trusted with identity, role, ownership or team membership.
+2. The database is the source of truth for user status, role and sessions; raw tokens are never stored or logged.
+3. Passwords use Argon2id; session tokens are random + SHA-256 (different mechanisms, not interchangeable).
+4. The session cookie is host-only to the API origin and unreadable by scripts.
+5. Every state-changing request requires an allowed Origin **and** the session's CSRF token.
+6. CORS is allowlist-driven; credentials are never combined with `*`.
+7. Error responses are stable and generic; SQL/stack details are logged server-side only (never tokens, cookies or passwords).
+8. Authenticated JSON responses are `no-store`.
+
+## Authorization & workflow (Milestone D)
+Resource ownership is decided server-side from the session user (`apps/api/src/access.ts`); non-admins get the same 403 for a missing and an unrelated resource. Project status is governed by a state machine, not a writable field. Full model, matrix and error codes: [project-workflow.md](project-workflow.md).
+
+## Production deployment assumptions (not verified locally)
+
+* TLS terminates in front of both apps; HSTS is emitted by the API in production. Web and API share a registrable domain.
+* `NODE_ENV=production`, real `SESSION_SECRET`, `FRONTEND_URL`/`CORS_ORIGINS` set to the real https origins, `NEXT_PUBLIC_API_URL` set at web **build** time.
+* Migrations are applied as a release step (`bun run db:migrate`); never `db:seed` in production (it refuses when `NODE_ENV=production`).
+* Behind a reverse proxy, confirm the proxy forwards `Origin`/`Cookie` unchanged and does not cache API responses.

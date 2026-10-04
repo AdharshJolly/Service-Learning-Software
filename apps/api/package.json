@@ -6,21 +6,22 @@
   "scripts": {
     "dev": "bun run --watch src/index.ts",
     "start": "bun run src/index.ts",
-    "test": "vitest run"
+    "build": "bun build src/index.ts --target=bun --external argon2 --outdir=dist",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:db:prepare": "bun run tests/support/seed-cli.ts"
   },
   "dependencies": {
     "@hono/zod-validator": "^0.9.1",
     "@service-learning/db": "workspace:*",
     "@service-learning/validation": "workspace:*",
     "argon2": "^0.45.1",
-    "cors": "^2.8.5",
-    "hono": "^4.0.0",
-    "jose": "^6.2.12"
+    "hono": "^4.0.0"
   },
   "devDependencies": {
     "@types/bun": "latest",
-    "@types/supertest": "^7.2.1",
-    "supertest": "^7.2.2",
     "vitest": "^5.0.0"
   }
 }

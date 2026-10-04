@@ -9,5 +9,19 @@ coverage
 *.log
 playwright-report/
 test-results/
-drizzle/
 digest.txt
+
+# Local env overrides
+.env.local
+.env.*.local
+
+# Local TLS: certificates, keys and Caddy state must never be committed
+*.pem
+*.key
+*.crt
+*.p12
+caddy-data/
+caddy_data/
+
+# Playwright artifacts
+playwright/.cache/

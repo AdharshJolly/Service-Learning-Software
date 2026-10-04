@@ -40,10 +40,16 @@ The following schemas were added to support Weekly Progress Tracking:
 
 Cascading deletes (`onDelete: 'cascade'`) are restricted to profile entities (`student_profiles`, `faculty_profiles`). Core domain entities (`projects`, `teams`, `communities`, `weekly_updates`) do not cascade on delete to preserve audit history.
 
+## Sessions
+`sessions` (migration `0004`): `id`, `user_id` (FK, cascade), `token_hash` (SHA-256 hex, unique), `created_at`, `expires_at`, `last_seen_at`, `revoked_at`. Indexes on `token_hash` (unique), `user_id`, `expires_at`. The raw token is never stored.
+
 ## Development & Migrations
-- `bun run generate` to create migrations (`drizzle-kit generate:pg`)
-- `bun run migrate` to apply migrations
-- `bun run seed` to insert realistic test data, including cycles, teams, projects, communities, and a reporting period.
+Migrations are SQL files in `packages/db/drizzle/` and **are tracked in Git** (never ignore this directory).
+- Change `packages/db/src/schema.ts`, then `bun run db:generate` to create a migration; review the generated SQL and commit it together with the schema change.
+- `bun run db:migrate` applies pending migrations (requires `DATABASE_URL`; there is no default database).
+- A fresh clone can recreate the schema with `bun install && bun run db:migrate`; the API integration tests do exactly this against an empty `*_test` database on every run.
+- Never edit an applied migration; add a new one. Never change a deployed database by hand.
+- `bun run db:seed` to insert realistic test data, including cycles, teams, projects, communities, and a reporting period.
 
 ### ServiceLearningCycles
 - `id`: UUID (Primary Key)
@@ -78,6 +84,11 @@ Cascading deletes (`onDelete: 'cascade'`) are restricted to profile entities (`s
 - `status`: Enum ('PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED')
 - ...other metadata
 
+- `updated_at`: Timestamp (changed on every transition/edit)
+
+### ProjectStatusHistory
+- Append-only trace of lifecycle changes: `project_id` (FK, no cascade), `from_status` (NULL for the creation row), `to_status`, `actor_user_id` (FK to Users, no cascade), `comment`, `created_at`. Indexed on `(project_id, created_at)`. Written in the same transaction as the change; see [project-workflow.md](project-workflow.md).
+
 ### Communities
 - `id`: UUID (Primary Key)
 - `project_id`: UUID (Foreign Key to Projects, Unique)
@@ -89,6 +100,7 @@ Cascading deletes (`onDelete: 'cascade'`) are restricted to profile entities (`s
 (To be detailed during their specific slice implementation)
 
 ## Constraints & Indexes
+- Authorization lookups are indexed: `team_members(student_id)`, `faculty_assignments(faculty_id)` (the composite primary keys already cover lookups by team).
 - Foreign Keys enforce relational integrity.
 - Unique constraints on `roll_number`, `employee_id`, and `email`.
 - Indexes on `role`, `team_id`, `project_id` for quick lookups.

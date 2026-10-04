@@ -1,11 +1,29 @@
-import { db } from './index';
+import { createDb } from './index';
 import * as schema from './schema';
 import argon2 from 'argon2';
 import { sql } from 'drizzle-orm';
 
+/** Index into a freshly inserted result set, failing loudly if a row is missing. */
+function at<T>(rows: T[], i: number): T {
+  const row = rows[i];
+  if (row === undefined) throw new Error(`Seed expected a row at index ${i}`);
+  return row;
+}
+
 const hashPassword = async (password: string) => {
   return argon2.hash(password, { type: argon2.argon2id });
 };
+
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  console.error('DATABASE_URL is required to seed the database.');
+  process.exit(1);
+}
+if (process.env.NODE_ENV === 'production') {
+  console.error('Refusing to run the destructive development seed with NODE_ENV=production.');
+  process.exit(1);
+}
+const { db } = createDb(databaseUrl, { max: 1 });
 
 async function main() {
   console.log('Clearing existing data...');
@@ -29,8 +47,8 @@ async function main() {
   ]).returning();
 
   const facultyProfiles = await db.insert(schema.facultyProfiles).values([
-    { userId: facultyUsers[0].id, employeeId: 'FAC001', name: 'Dr. John Doe', department: 'Computer Science' },
-    { userId: facultyUsers[1].id, employeeId: 'FAC002', name: 'Prof. Jane Smith', department: 'Computer Science' },
+    { userId: at(facultyUsers, 0).id, employeeId: 'FAC001', name: 'Dr. John Doe', department: 'Computer Science' },
+    { userId: at(facultyUsers, 1).id, employeeId: 'FAC002', name: 'Prof. Jane Smith', department: 'Computer Science' },
   ]).returning();
 
   // Create 8 students
@@ -53,7 +71,7 @@ async function main() {
   ).returning();
 
   // Create cycle
-  const [cycle] = await db.insert(schema.serviceLearningCycles).values({
+  const [cycleRow] = await db.insert(schema.serviceLearningCycles).values({
     name: 'Odd Semester 2026',
     academicYear: '2026-2027',
     department: 'Computer Science',
@@ -61,6 +79,8 @@ async function main() {
     endDate: new Date('2026-12-01'),
     status: 'ACTIVE',
   }).returning();
+  if (!cycleRow) throw new Error('Seed failed to create a cycle');
+  const cycle = cycleRow;
 
   // Create 2 teams
   const teams = await db.insert(schema.teams).values([
@@ -70,27 +90,27 @@ async function main() {
 
   // Assign students to teams (4 per team)
   await db.insert(schema.teamMembers).values([
-    ...studentProfiles.slice(0, 4).map(s => ({ teamId: teams[0].id, studentId: s.id })),
-    ...studentProfiles.slice(4, 8).map(s => ({ teamId: teams[1].id, studentId: s.id })),
+    ...studentProfiles.slice(0, 4).map(s => ({ teamId: at(teams, 0).id, studentId: s.id })),
+    ...studentProfiles.slice(4, 8).map(s => ({ teamId: at(teams, 1).id, studentId: s.id })),
   ]);
 
   // Assign faculty to teams
   await db.insert(schema.facultyAssignments).values([
-    { teamId: teams[0].id, facultyId: facultyProfiles[0].id },
-    { teamId: teams[1].id, facultyId: facultyProfiles[1].id },
-    { teamId: teams[0].id, facultyId: facultyProfiles[1].id }, // multi-faculty team
+    { teamId: at(teams, 0).id, facultyId: at(facultyProfiles, 0).id },
+    { teamId: at(teams, 1).id, facultyId: at(facultyProfiles, 1).id },
+    { teamId: at(teams, 0).id, facultyId: at(facultyProfiles, 1).id }, // multi-faculty team
   ]);
 
   // Create 2 Projects
   const projects = await db.insert(schema.projects).values([
-    { teamId: teams[0].id, title: 'Digital Literacy for Rural Schools', description: 'Teaching basic computer skills to children.', status: 'APPROVED' },
-    { teamId: teams[1].id, title: 'E-Waste Management Awareness', description: 'Campaigning for proper e-waste disposal in local neighborhoods.', status: 'APPROVED' },
+    { teamId: at(teams, 0).id, title: 'Digital Literacy for Rural Schools', description: 'Teaching basic computer skills to children.', status: 'APPROVED' },
+    { teamId: at(teams, 1).id, title: 'E-Waste Management Awareness', description: 'Campaigning for proper e-waste disposal in local neighborhoods.', status: 'APPROVED' },
   ]).returning();
 
   // Create 2 Communities
   await db.insert(schema.communities).values([
-    { projectId: projects[0].id, name: 'Rural Education NGO', location: 'Village XYZ' },
-    { projectId: projects[1].id, name: 'City Green Initiative', location: 'City Center' },
+    { projectId: at(projects, 0).id, name: 'Rural Education NGO', location: 'Village XYZ' },
+    { projectId: at(projects, 1).id, name: 'City Green Initiative', location: 'City Center' },
   ]);
 
   // Create a reporting period for the current week

@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiClient } from '@/lib/api-client';
+import { api, ApiError } from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -26,23 +26,21 @@ export default function AdminDashboard() {
     setLoading(true);
     setError('');
     try {
-      const [cyclesRes, teamsRes, studentsRes, facultyRes] = await Promise.all([
-        apiClient.api.cycles.$get(),
-        apiClient.api.teams.$get(),
-        apiClient.api.students.$get(),
-        apiClient.api.faculty.$get(),
+      const [cycles, teams, students, faculty] = await Promise.all([
+        api.getCycles(),
+        api.getTeams(),
+        api.getStudents(),
+        api.getFaculty(),
       ]);
-      
-      if (!cyclesRes.ok) throw new Error('Unauthorized');
 
       setData({
-        cycles: (await cyclesRes.json() as any).cycles || [],
-        teams: (await teamsRes.json() as any).teams || [],
-        students: (await studentsRes.json() as any).students || [],
-        faculty: (await facultyRes.json() as any).faculty || [],
+        cycles: cycles.cycles,
+        teams: teams.teams,
+        students: students.students,
+        faculty: faculty.faculty,
       });
-    } catch (e: any) {
-      if (e.message === 'Unauthorized') {
+    } catch (e: unknown) {
+      if (e instanceof ApiError && e.status === 401) {
         router.push('/login');
       } else {
         setError('Failed to load dashboard data. Please try again.');
@@ -62,14 +60,12 @@ export default function AdminDashboard() {
     setCreatingCycle(true);
     try {
       const fd = new FormData(e.currentTarget);
-      await apiClient.api.cycles.$post({
-        json: {
-          name: fd.get('name') as string,
-          academicYear: fd.get('academicYear') as string,
-          department: fd.get('department') as string,
-          startDate: new Date(fd.get('startDate') as string).toISOString(),
-          endDate: new Date(fd.get('endDate') as string).toISOString(),
-        }
+      await api.createCycle({
+        name: fd.get('name') as string,
+        academicYear: fd.get('academicYear') as string,
+        department: fd.get('department') as string,
+        startDate: new Date(fd.get('startDate') as string).toISOString(),
+        endDate: new Date(fd.get('endDate') as string).toISOString(),
       });
       (e.target as HTMLFormElement).reset();
       await load();

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { apiClient } from '@/lib/api-client';
+import { api } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -23,19 +23,14 @@ export default function FacultyTeamProgressPage({ params }: { params: { id: stri
 
   const [rejectingProject, setRejectingProject] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
+  const [projectError, setProjectError] = useState<string | null>(null);
 
   useEffect(() => {
     async function load() {
       try {
-        const detailRes = await apiClient.api.teams[':id'].$get({ param: { id: teamId } });
-        if (!detailRes.ok) throw new Error('Failed to load team details');
-        const teamDetails = await detailRes.json();
-
-        const periodsRes = await apiClient.api['reporting-periods'].$get();
-        const periodsData = await periodsRes.json() as any;
-
-        const updatesRes = await apiClient.api.teams[':id']['weekly-updates'].$get({ param: { id: teamId } });
-        const updatesData = await updatesRes.json() as any;
+        const teamDetails = await api.getTeam(teamId);
+        const periodsData = await api.getReportingPeriods();
+        const updatesData = await api.getWeeklyUpdates(teamId);
 
         setData({
           teamDetails,
@@ -61,13 +56,7 @@ export default function FacultyTeamProgressPage({ params }: { params: { id: stri
       const remarks = fd.get('remarks') as string;
       const status = fd.get('status') as string;
 
-      const res = await apiClient.api['weekly-updates'][':id'].review.$post({
-        param: { id: updateId },
-        json: { remarks, status: status as any }
-      });
-
-      if (!res.ok) throw new Error('Failed to submit review');
-      const reviewData = await res.json() as any;
+      const reviewData = await api.reviewWeeklyUpdate(updateId, { remarks, status: status as 'REVIEWED' | 'NEEDS_REVISION' });
 
       setData({
         ...data,
@@ -84,41 +73,28 @@ export default function FacultyTeamProgressPage({ params }: { params: { id: stri
   
   async function handleProjectStatus(status: string) {
     if (status === 'REJECTED' && !rejectReason.trim()) {
-      alert("Please provide a reason for rejecting the project.");
+      setProjectError('Please provide a reason for rejecting the project.');
       return;
     }
     
+    setProjectError(null);
     try {
-      const res = await apiClient.api.projects[':id'].status.$patch({
-        param: { id: data.teamDetails.project.id },
-        json: { 
-          status: status as any,
-          feedback: status === 'REJECTED' ? rejectReason : undefined
-        }
+      await api.updateProjectStatus(data.teamDetails.project.id, {
+        status: status as 'PROPOSED' | 'APPROVED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED',
+        feedback: status === 'REJECTED' ? rejectReason : undefined
       });
-      if (!res.ok) {
-        const errorData = await res.json() as any;
-        throw new Error(errorData.error || 'Failed to update project status');
-      }
-      
-      // Update local state
-      setData({
-        ...data,
-        teamDetails: {
-          ...data.teamDetails,
-          project: {
-            ...data.teamDetails.project,
-            status,
-            feedback: status === 'REJECTED' ? rejectReason : undefined
-          }
-        }
-      });
+
+      // Reload so the project and the server's list of available actions stay in step.
+      const teamDetails = await api.getTeam(teamId);
+      setData({ ...data, teamDetails });
       setRejectingProject(false);
       setRejectReason('');
     } catch (err: any) {
-      alert(err.message);
+      setProjectError(err.message);
     }
   }
+
+  const transitions: string[] = data?.teamDetails?.availableTransitions ?? [];
 
   if (loading) return <LoadingState message="Loading Team Progress..." />;
   if (error) return <ErrorState message={error} onRetry={() => router.push('/faculty/dashboard')} />;
@@ -161,17 +137,34 @@ export default function FacultyTeamProgressPage({ params }: { params: { id: stri
                     )}
                     <div className="pt-2 flex items-center justify-between">
                       <StatusBadge status={data.teamDetails.project.status as StatusType} className="w-fit" />
-                      {data.teamDetails.project.status === 'PROPOSED' && !rejectingProject && (
+                      {!rejectingProject && (
                         <div className="flex gap-2 mt-4 sm:mt-0">
-                          <Button size="sm" variant="default" onClick={() => handleProjectStatus('APPROVED')}>
-                            Approve
-                          </Button>
-                          <Button size="sm" variant="destructive" onClick={() => setRejectingProject(true)}>
-                            Reject
-                          </Button>
+                          {transitions.includes('APPROVED') && (
+                            <Button size="sm" variant="default" onClick={() => handleProjectStatus('APPROVED')}>
+                              Approve
+                            </Button>
+                          )}
+                          {transitions.includes('REJECTED') && (
+                            <Button size="sm" variant="destructive" onClick={() => setRejectingProject(true)}>
+                              Reject
+                            </Button>
+                          )}
+                          {transitions.includes('IN_PROGRESS') && (
+                            <Button size="sm" variant="default" onClick={() => handleProjectStatus('IN_PROGRESS')}>
+                              Start Project
+                            </Button>
+                          )}
+                          {transitions.includes('COMPLETED') && (
+                            <Button size="sm" variant="default" onClick={() => handleProjectStatus('COMPLETED')}>
+                              Mark Complete
+                            </Button>
+                          )}
                         </div>
                       )}
                     </div>
+                    {projectError && (
+                      <p role="alert" className="text-sm text-destructive">{projectError}</p>
+                    )}
                     {rejectingProject && (
                       <div className="mt-4 p-4 border border-border/60 rounded-lg bg-secondary/10 space-y-3">
                         <Label>Reason for Rejection</Label>

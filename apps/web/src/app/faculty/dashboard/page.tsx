@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-import { apiClient } from '@/lib/api-client';
+import { api, ApiError } from '@/lib/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Users, ChevronRight, Activity, CalendarDays } from 'lucide-react';
@@ -22,14 +22,13 @@ export default function FacultyDashboard() {
     setLoading(true);
     setError('');
     try {
-      const teamsRes = await apiClient.api.teams.$get();
-      if (!teamsRes.ok) throw new Error('Unauthorized');
-      
+      const teamsRes = await api.getTeams();
+
       setData({
-        teams: (await teamsRes.json() as any).teams || [],
+        teams: teamsRes.teams,
       });
-    } catch (e: any) {
-      if (e.message === 'Unauthorized') {
+    } catch (e: unknown) {
+      if (e instanceof ApiError && e.status === 401) {
         router.push('/login');
       } else {
         setError('Failed to load dashboard data. Please try again later.');
