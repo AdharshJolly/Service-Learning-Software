@@ -41,6 +41,28 @@ export async function requireTeamAccess(user: UserRow, teamId: string): Promise<
   if (!(await isRelatedToTeam(user, teamId))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 }
 
+/**
+ * Cycles the caller may see: admins all (null = unrestricted); students the cycles of the teams they
+ * belong to; faculty the cycles of the teams they are assigned to. Cycle visibility is derived from
+ * team relationships only (docs/architecture-security.md), so collection endpoints cannot be used to
+ * enumerate unrelated institutional data.
+ */
+export async function visibleCycleIds(user: UserRow): Promise<string[] | null> {
+  if (user.role === 'ADMIN') return null;
+  const rows = user.role === 'STUDENT'
+    ? await db.selectDistinct({ cycleId: schema.teams.cycleId })
+        .from(schema.teamMembers)
+        .innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
+        .innerJoin(schema.teams, eq(schema.teamMembers.teamId, schema.teams.id))
+        .where(eq(schema.studentProfiles.userId, user.id))
+    : await db.selectDistinct({ cycleId: schema.teams.cycleId })
+        .from(schema.facultyAssignments)
+        .innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
+        .innerJoin(schema.teams, eq(schema.facultyAssignments.teamId, schema.teams.id))
+        .where(eq(schema.facultyProfiles.userId, user.id));
+  return rows.map((r) => r.cycleId);
+}
+
 export type ProjectRow = typeof schema.projects.$inferSelect;
 
 /** Load a project and the actor's relationship to its team. Throws the uniform error otherwise. */

@@ -28,6 +28,8 @@ Server-side sessions. The browser holds an opaque random token in a cookie; the 
 
 **Login** (`POST /api/auth/login`): validate input → load user → verify password (**Argon2id**) → reject inactive users (same generic `401 Invalid credentials` as unknown email / wrong password; a dummy Argon2 verification equalises timing for unknown emails) → generate 32 random bytes (`crypto.randomBytes`, base64url) → store only `SHA-256(token)` in `sessions` → set the cookie → return `{ user, csrfToken }`.
 
+**Account deactivation** (`PATCH /api/users/:id/status`, ADMIN): sets the user `INACTIVE` and revokes all of the user's sessions in one transaction, so the next request with an old cookie is `401` and login is refused; reactivation requires a fresh login.
+
 **Every request**: read cookie → hash → look up session → must be not revoked, not expired → load the **current** user row → must be `ACTIVE` → request context. Role/status/deletion changes in the database apply on the very next request; nothing about identity or role is read from the client. `Authorization: Bearer` is **not** accepted (there is no documented non-browser consumer; one mechanism only).
 
 **Logout** (`POST /api/auth/logout`): revoke the session row (`revoked_at`), then clear the cookie. A copied token stops working immediately.
@@ -84,6 +86,9 @@ Tooling (`.env`): `DATABASE_URL` for `db:migrate`/`db:seed`; `TEST_DATABASE_URL`
 6. CORS is allowlist-driven; credentials are never combined with `*`.
 7. Error responses are stable and generic; SQL/stack details are logged server-side only (never tokens, cookies or passwords).
 8. Authenticated JSON responses are `no-store`.
+
+## Collection visibility and cross-resource integrity (Milestone E)
+Collection endpoints return **filtered results, not 403**: `GET /api/cycles` and `/api/reporting-periods` are scoped to the cycles of the caller's teams (admin: all), so they cannot be used to enumerate institutional data. Writes verify the complete relationship server-side (team ↔ cycle ↔ period ↔ update ↔ faculty assignment) inside the transaction and never trust that two ids are related just because both exist; mismatches are refused without writing. Details: [project-workflow.md](project-workflow.md#operational-domain-milestone-e).
 
 ## Authorization & workflow (Milestone D)
 Resource ownership is decided server-side from the session user (`apps/api/src/access.ts`); non-admins get the same 403 for a missing and an unrelated resource. Project status is governed by a state machine, not a writable field. Full model, matrix and error codes: [project-workflow.md](project-workflow.md).

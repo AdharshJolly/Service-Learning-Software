@@ -55,7 +55,7 @@ export const createFacultySchema = z.object({
 
 export const createReportingPeriodSchema = z.object({
   cycleId: z.string().uuid(),
-  weekNumber: z.string().min(1).max(50),
+  weekNumber: z.string().trim().min(1, 'Week number is required').max(50),
   startDate: dateString,
   endDate: dateString,
 }).refine(endNotBeforeStart, endNotBeforeStartIssue);
@@ -93,6 +93,13 @@ export const updateProjectSchema = z.object({
   description: z.string().trim().min(1, 'Description is required').max(5000).optional(),
 }).strict();
 
+// Account state only; role, email and password are not changeable through this contract.
+export const updateUserStatusSchema = z.object({
+  status: z.enum(['ACTIVE', 'INACTIVE']),
+}).strict();
+
+export const uuidParamSchema = z.object({ id: z.string().uuid() });
+
 // Browser-safe request contract types (input side of each schema, i.e. what a client sends).
 export type LoginInput = z.input<typeof loginSchema>;
 export type CreateCycleInput = z.input<typeof createCycleSchema>;
@@ -103,3 +110,4 @@ export type FacultyReviewInput = z.input<typeof facultyReviewSchema>;
 export type CreateProjectInput = z.input<typeof createProjectSchema>;
 export type UpdateProjectStatusInput = z.input<typeof updateProjectStatusSchema>;
 export type UpdateProjectInput = z.input<typeof updateProjectSchema>;
+export type UpdateUserStatusInput = z.input<typeof updateUserStatusSchema>;

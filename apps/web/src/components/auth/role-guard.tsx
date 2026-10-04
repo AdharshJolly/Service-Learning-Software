@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, type Role } from '@/lib/api';
+import { api, SESSION_ENDED_EVENT, type Role } from '@/lib/api';
 import { dashboardFor } from '@/lib/routes';
 import { LoadingState } from '@/components/ui/states';
 
@@ -26,7 +26,13 @@ export function RoleGuard({ role, children }: { role: Role; children: ReactNode 
       .catch(() => {
         if (!cancelled) router.replace('/login');
       });
-    return () => { cancelled = true; };
+    // A later request got 401 (expired, signed out elsewhere, account deactivated): back to the login page.
+    const onSessionEnded = () => router.replace('/login');
+    window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    };
   }, [role, router]);
 
   if (!allowed) return <LoadingState message="Checking your session..." />;
