@@ -106,3 +106,6 @@ Every route resolves `resource → project → team` in the database and applies
 
 ## Faculty monitoring (Milestone G)
 `GET /api/teams/:id/monitoring` is FACULTY/ADMIN only (role check first, so students learn nothing), then the same team relationship check as every other team resource; every query is keyed by the verified team id. Missing and unassigned teams are one uniform 403 for faculty (admins: 404). It is read-only and grants no capability beyond the existing routes. Weekly drafts are reported as existing but their text is withheld; evidence DTOs omit storage keys and hashes. Details: [faculty-monitoring.md](faculty-monitoring.md).
+
+## Faculty overview (Milestone H)
+`GET /api/faculty/overview` is FACULTY/ADMIN only (role check first; students get 403 and nothing is read). Scope is derived solely from the session: faculty get the teams assigned to their own faculty profile, admins every team (as `GET /api/teams`). The endpoint takes no query or body input, so a guessed faculty or team id cannot widen the scope; another faculty member's teams do not appear anywhere in the response. It selects weekly update metadata only, never update text, so drafts cannot leak. Read-only, hence no CSRF surface; same CORS/Origin behaviour as every other credentialed GET. Details: [faculty-overview.md](faculty-overview.md).

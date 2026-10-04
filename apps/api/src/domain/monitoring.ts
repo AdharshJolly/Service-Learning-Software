@@ -34,6 +34,38 @@ export function weeklyProgress(period: PeriodFacts, update: UpdateFacts | undefi
   return update.status;
 }
 
+/** One expected reporting period with the team's update for it (if any) and what that amounts to. */
+export interface WeeklyRow { period: PeriodFacts; update: UpdateFacts | undefined; progress: WeeklyProgress }
+
+/**
+ * The single definition of "which periods does this team owe, and where does each stand". Order follows `periods`.
+ * Used by the team monitoring view, the attention rules and the faculty overview, so they cannot disagree.
+ */
+export function weeklyRows(periods: PeriodFacts[], updates: UpdateFacts[], teamCreatedAt: Date, now: Date): WeeklyRow[] {
+  const byPeriod = new Map(updates.map((u) => [u.reportingPeriodId, u]));
+  return periods
+    .filter((p) => isExpectedPeriod(p, teamCreatedAt, byPeriod.has(p.id)))
+    .map((period) => {
+      const update = byPeriod.get(period.id);
+      return { period, update, progress: weeklyProgress(period, update, now) };
+    });
+}
+
+export interface WeeklySummary { expected: number; submitted: number; reviewed: number; needsRevision: number; missing: number; draft: number; notStarted: number }
+
+export function summarizeWeekly(rows: Pick<WeeklyRow, 'progress'>[]): WeeklySummary {
+  const n = (k: WeeklyProgress) => rows.filter((r) => r.progress === k).length;
+  return { expected: rows.length, submitted: n('SUBMITTED'), reviewed: n('REVIEWED'), needsRevision: n('NEEDS_REVISION'), missing: n('MISSING'), draft: n('DRAFT'), notStarted: n('NOT_STARTED') };
+}
+
+/**
+ * Pending-review counting rule (docs/faculty-overview.md): one pending review per SUBMITTED weekly update, i.e. per
+ * WEEKLY_UPDATE_UNREVIEWED item. A team's other attention reasons (missing update, outstanding revision, project
+ * decisions) are not review obligations of the faculty member and are never counted here, so a team with several
+ * attention reasons is never double-counted.
+ */
+export const pendingReviewCount = (items: Pick<AttentionItem, 'code'>[]) => items.filter((i) => i.code === 'WEEKLY_UPDATE_UNREVIEWED').length;
+
 export type AttentionCode =
   | 'NO_PROJECT'
   | 'PROJECT_AWAITING_DECISION'
@@ -76,8 +108,6 @@ export interface AttentionInput {
 export function deriveAttention(input: AttentionInput): AttentionItem[] {
   const { now, project, periods, updates } = input;
   const items: AttentionItem[] = [];
-  const byPeriod = new Map(updates.map((u) => [u.reportingPeriodId, u]));
-
   if (!project) {
     items.push({ code: 'NO_PROJECT', message: 'The team has not proposed a project yet.' });
   } else {
@@ -88,10 +118,7 @@ export function deriveAttention(input: AttentionInput): AttentionItem[] {
     }
   }
 
-  for (const period of periods) {
-    const update = byPeriod.get(period.id);
-    if (!isExpectedPeriod(period, input.teamCreatedAt, !!update)) continue;
-    const progress = weeklyProgress(period, update, now);
+  for (const { period, update, progress } of weeklyRows(periods, updates, input.teamCreatedAt, now)) {
     if (progress === 'MISSING') {
       items.push({ code: 'WEEKLY_UPDATE_MISSING', message: `No weekly update was submitted for ${period.weekNumber}.`, reportingPeriodId: period.id, since: period.endDate });
     } else if (progress === 'SUBMITTED') {

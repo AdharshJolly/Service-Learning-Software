@@ -30,6 +30,7 @@ import { canTransition, availableTransitions, canEditProjectMetadata, type Proje
 import { canWriteCommunity, canRecordFieldWork } from './domain/field-work';
 import { registerFieldWorkRoutes } from './field-work';
 import { registerMonitoringRoutes } from './monitoring';
+import { registerFacultyOverviewRoutes } from './faculty-overview';
 
 /**
  * `__Host-` prefix: browsers only accept the cookie if it is Secure, has Path=/ and has no
@@ -644,5 +645,6 @@ app
 
 registerFieldWorkRoutes(app, { authMiddleware, roleMiddleware, validationHook });
 registerMonitoringRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+registerFacultyOverviewRoutes(app, { authMiddleware, roleMiddleware });
 
 export { app };

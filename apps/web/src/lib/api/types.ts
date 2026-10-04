@@ -220,3 +220,26 @@ export interface TeamMonitoring {
   attention: AttentionItem[];
   recentActivity: { type: string; at: string; label: string }[];
 }
+
+// ---- Faculty-wide overview (GET /api/faculty/overview) ----
+export interface FacultyOverviewTeam {
+  teamId: string;
+  name: string;
+  cycle: { id: string; name: string } | null;
+  project: { id: string; title: string; status: ProjectStatus } | null;
+  hasCommunity: boolean;
+  weekly: { expected: number; submitted: number; reviewed: number; needsRevision: number; missing: number; draft: number; notStarted: number };
+  pendingReviews: number;
+  attention: AttentionItem[];
+  lastActivityAt: string | null;
+}
+
+export interface FacultyOverview {
+  generatedAt: string;
+  summary: {
+    totalTeams: number; activeProjects: number; teamsWithoutActiveProject: number; awaitingProjectDecision: number; setupIncomplete: number;
+    pendingReviews: number; teamsWithPendingReviews: number; teamsNeedingRevisionFollowUp: number; teamsNeedingAttention: number;
+  };
+  teams: FacultyOverviewTeam[];
+  attention: (AttentionItem & { teamId: string; teamName: string; projectTitle: string | null })[];
+}

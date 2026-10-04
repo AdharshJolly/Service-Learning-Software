@@ -90,7 +90,7 @@ generation will be separate from delivery, in-app first, and no workflow will de
 and is not meant to be reused as one (no ids/actors, bounded window).
 
 ## Known gaps (deferred)
-* P2: no faculty-level overview (all assigned teams with attention counts); the dashboard's "Pending Reviews" tile is still a placeholder.
+* The faculty-level overview and the dashboard "Pending Reviews" count are covered in [faculty-overview.md](faculty-overview.md) (Milestone H); both reuse the rules in this document.
 * P2: monitoring is per team; one request does ~10 small queries (no caching, no pagination of periods).
 * P2: only the 10 newest visits are returned; there is no paging endpoint for older ones (the existing `GET /api/projects/:id/field-visits` returns all).
 * P2: timestamps are `timestamp without time zone` like the rest of the schema, so "period over" compares against server local time.
