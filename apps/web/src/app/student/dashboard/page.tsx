@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { ChevronRight, CalendarDays, Users, FolderKanban, FileEdit, Clock } from 'lucide-react';
+import { ChevronRight, CalendarDays, Users, FolderKanban, FileEdit, Clock, MapPinned } from 'lucide-react';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { LoadingState, ErrorState } from '@/components/ui/states';
@@ -235,6 +235,19 @@ export default function StudentDashboard() {
         
         {/* Side Panel - Actions & Current Week */}
         <div className="lg:col-span-1 space-y-8">
+          <div>
+            <SectionHeader title="Field Visits" />
+            <Card className="border-border shadow-sm">
+              <CardContent className="p-6">
+                <p className="text-sm text-muted-foreground mb-4">Record visits to your community partner and attach photos or documents as evidence.</p>
+                <Button className="w-full group" variant="outline" onClick={() => router.push('/student/visits')}>
+                  <MapPinned className="w-4 h-4 mr-2" />
+                  Open Field Visits
+                  <ChevronRight className="w-4 h-4 ml-auto group-hover:translate-x-1 transition-transform" />
+                </Button>
+              </CardContent>
+            </Card>
+          </div>
           <div>
             <SectionHeader title="Weekly Action" />
             

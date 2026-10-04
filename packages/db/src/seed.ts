@@ -27,7 +27,7 @@ const { db } = createDb(databaseUrl, { max: 1 });
 
 async function main() {
   console.log('Clearing existing data...');
-  await db.execute(sql`TRUNCATE TABLE communities, projects, faculty_assignments, team_members, teams, service_learning_cycles, faculty_profiles, student_profiles, users CASCADE;`);
+  await db.execute(sql`TRUNCATE TABLE evidence, field_visits, communities, projects, faculty_assignments, team_members, teams, service_learning_cycles, faculty_profiles, student_profiles, users CASCADE;`);
   
   console.log('Seeding database...');
   
@@ -103,7 +103,7 @@ async function main() {
 
   // Create 2 Projects
   const projects = await db.insert(schema.projects).values([
-    { teamId: at(teams, 0).id, title: 'Digital Literacy for Rural Schools', description: 'Teaching basic computer skills to children.', status: 'APPROVED' },
+    { teamId: at(teams, 0).id, title: 'Digital Literacy for Rural Schools', description: 'Teaching basic computer skills to children.', status: 'IN_PROGRESS' }, // IN_PROGRESS so field visits can be tried locally
     { teamId: at(teams, 1).id, title: 'E-Waste Management Awareness', description: 'Campaigning for proper e-waste disposal in local neighborhoods.', status: 'APPROVED' },
   ]).returning();
 

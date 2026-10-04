@@ -25,3 +25,12 @@ caddy_data/
 
 # Playwright artifacts
 playwright/.cache/
+
+# Graphify generated output (structural code map; regenerate with `graphify update .`)
+graphify-out/
+
+# Local Claude Code state/settings
+.claude/
+
+# Local agent context (Graphify policy); local-only, not committed
+CLAUDE.md

@@ -52,3 +52,17 @@
 ## 13. Account Deactivation, Not Deletion
 - **Decision**: users are deactivated (`INACTIVE`) by an ADMIN through the API and never deleted; deactivation revokes the user's sessions explicitly in the same transaction, and session resolution still rejects inactive users. Admins may deactivate other admins but not themselves; admin rows are locked during the change so concurrent requests cannot remove every active admin.
 - **Reason**: historical project/workflow/review records must stay attributable (no cascade from users); immediate revocation is explicit rather than an emergent property of one check.
+
+## 14. Community/NGO Is Per-Project Partner Data
+- **Decision**: keep the existing 1:1 `communities.project_id`; no reusable NGO directory, no delete, no `communityId` in any request contract (the community is derived from the project in the URL). Students may shape it while the proposal is open and only *supply* a missing one after approval; admins correct it any time.
+- **Reasons**: the schema already modelled it (no duplicate concept); shared NGOs need ownership/dedup/approval rules the PRD does not ask for; deriving instead of accepting ids makes "Project A + Community B" unrepresentable. Reuse can be added later with a nullable FK.
+- See [field-visits-evidence.md](field-visits-evidence.md).
+
+## 15. Field Visits and Evidence: Relational Ownership, Status-Free, Gated by Project State
+- **Decision**: Project → Field Visit → Evidence with explicit FKs (no polymorphic parent). A visit has no status; visits and evidence are recorded only while the project is `IN_PROGRESS`; mutations lock the project row (shared) and re-check state, so they serialize against project transitions. Evidence deletion is a soft delete (row kept, bytes removed); only the uploader (or an admin) may delete.
+- **Geolocation**: optional, on evidence, stored with an explicit `DEVICE`/`MANUAL` source, always labelled unverified. Browser geolocation is a convenience, not proof of presence.
+- **Reasons**: avoids inventing workflow; keeps authorization a single join path (resource → project → team); no cascade preserves audit history (ADR 8); the transitions are the one place project state changes, so locking against them is enough.
+
+## 16. Evidence Storage Behind an Interface; Files Classified by Content
+- **Decision**: `EvidenceStorage { put, get, delete }` with a local-disk adapter (key validation + path containment, no overwrite, server-generated keys); DB holds metadata + key. Uploads are classified from their **bytes** (JPEG/PNG/WebP/PDF), the client MIME type/name is only cross-checked/sanitized, size is capped while streaming, files are only served as attachments through an authorized endpoint.
+- **Reasons**: ADR 6 asks for an S3-compatible abstraction; no vendor coupling in the domain; SVG/HTML/scriptable types are excluded; the client cannot influence a storage path.

@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
@@ -55,6 +57,7 @@ export default defineConfig({
         FRONTEND_URL: APP_URL,
         CORS_ORIGINS: '',
         SESSION_SECRET: process.env.E2E_SESSION_SECRET ?? randomBytes(32).toString('hex'),
+        EVIDENCE_STORAGE_DIR: join(tmpdir(), 'sl-evidence-e2e'),
       },
     },
     {

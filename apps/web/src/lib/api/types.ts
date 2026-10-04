@@ -90,6 +90,8 @@ export interface TeamDetail {
   community: Community | null;
   /** Workflow actions the server will currently accept from this user (the server still enforces them). */
   availableTransitions?: ProjectStatus[];
+  /** UI convenience only; the field-work routes enforce the same rules. */
+  fieldWork?: FieldWorkFlags;
 }
 
 export interface ReportingPeriod {
@@ -123,4 +125,58 @@ export interface FacultyReview {
   facultyId: string;
   remarks: string;
   createdAt: string;
+}
+
+export interface FieldWorkFlags {
+  canRecordVisits: boolean;
+  canEditCommunity: boolean;
+}
+
+export type EvidenceType = 'PHOTO' | 'DOCUMENT';
+export type LocationSource = 'DEVICE' | 'MANUAL';
+
+/** Evidence metadata. Location and capture time are reported by the uploader and are not verified. */
+export interface EvidenceItem {
+  id: string;
+  visitId: string;
+  uploadedById: string;
+  type: EvidenceType;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  caption: string | null;
+  capturedAt: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  locationSource: LocationSource | null;
+  createdAt: string;
+}
+
+export interface FieldVisit {
+  id: string;
+  projectId: string;
+  createdById: string;
+  createdByName: string | null;
+  visitedAt: string;
+  title: string;
+  purpose: string;
+  outcome: string | null;
+  createdAt: string;
+  updatedAt: string;
+  evidence: EvidenceItem[];
+}
+
+export interface FieldVisitDetail {
+  visit: FieldVisit;
+  project: { id: string; teamId: string; title: string; status: ProjectStatus };
+  community: Community | null;
+  canRecord: boolean;
+}
+
+export interface EvidenceUploadMeta {
+  caption?: string;
+  capturedAt?: string;
+  latitude?: number;
+  longitude?: number;
+  locationSource?: LocationSource;
 }

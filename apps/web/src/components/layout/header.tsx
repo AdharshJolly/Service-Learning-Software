@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { api } from '@/lib/api';
-import { LogOut, User as UserIcon, Activity, Users, Settings, Home, Menu } from 'lucide-react';
+import { LogOut, User as UserIcon, Activity, Users, Settings, Home, Menu, MapPinned } from 'lucide-react';
 import Link from 'next/link';
 import { ThemeToggle } from '@/components/theme-toggle';
 
@@ -71,6 +71,9 @@ export function Header() {
                     </Link>
                     <Link href="/student/progress" className={`px-3 py-2 rounded-md text-sm font-medium transition-all ${pathname.startsWith('/student/progress') ? 'bg-secondary text-secondary-foreground shadow-sm' : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground'}`}>
                       <div className="flex items-center gap-2"><Activity className="w-4 h-4" /><span>Progress</span></div>
+                    </Link>
+                    <Link href="/student/visits" className={`px-3 py-2 rounded-md text-sm font-medium transition-all ${pathname.startsWith('/student/visits') ? 'bg-secondary text-secondary-foreground shadow-sm' : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground'}`}>
+                      <div className="flex items-center gap-2"><MapPinned className="w-4 h-4" /><span>Field Visits</span></div>
                     </Link>
                   </>
                 )}

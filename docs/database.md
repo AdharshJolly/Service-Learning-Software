@@ -82,7 +82,7 @@ Migrations are SQL files in `packages/db/drizzle/` and **are tracked in Git** (n
 - `team_id`: UUID (Foreign Key to Teams, Unique)
 - `title`: String
 - `description`: Text
-- `status`: Enum ('PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED')
+- `status`: Enum ('PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED', 'REJECTED')
 - ...other metadata
 
 - `updated_at`: Timestamp (changed on every transition/edit)
@@ -96,9 +96,17 @@ Migrations are SQL files in `packages/db/drizzle/` and **are tracked in Git** (n
 - `name`: String
 - `contact_info`: Text
 - `location`: String
+- `updated_at`: Timestamp (migration `0007`). One community per project; no delete; written only through `PUT /api/projects/:id/community`.
 
-### WeeklyUpdates, FieldVisits, Evidence, Reviews
-(To be detailed during their specific slice implementation)
+### FieldVisits (migration `0007`)
+- `id`, `project_id` (FK Projects), `created_by_id` (FK StudentProfiles, set from the session), `visited_at`, `title`, `purpose`, `outcome` (nullable), `created_at`, `updated_at`. Index `(project_id, visited_at)`. No status column.
+
+### Evidence (migration `0007`)
+- `id`, `visit_id` (FK FieldVisits), `uploaded_by_id` (FK StudentProfiles), `type` (`PHOTO`/`DOCUMENT`), `file_name`, `mime_type`, `size_bytes`, `content_sha256`, `storage_key` (unique), `caption`, `captured_at`, `latitude`, `longitude`, `location_source` (`DEVICE`/`MANUAL`), `created_at`, `deleted_at`, `deleted_by_user_id`.
+- Partial unique `(visit_id, content_sha256) WHERE deleted_at IS NULL`; CHECKs for coordinate range/pairing/source and `size_bytes > 0` (hand-written in the migration; drizzle-kit 0.20 does not emit them). Full model: [field-visits-evidence.md](field-visits-evidence.md).
+
+### Reviews
+(Weekly updates and faculty reviews are described above.)
 
 ## Constraints & Indexes
 - Authorization lookups are indexed: `team_members(student_id)` (unique, see above), `faculty_assignments(faculty_id)` (the composite primary keys already cover lookups by team).

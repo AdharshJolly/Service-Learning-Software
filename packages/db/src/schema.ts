@@ -1,4 +1,5 @@
-import { pgTable, uuid, varchar, timestamp, text, pgEnum, uniqueIndex, index, primaryKey } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, timestamp, text, pgEnum, uniqueIndex, index, primaryKey, integer, doublePrecision, check } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 
 export const roleEnum = pgEnum('role', ['STUDENT', 'FACULTY', 'ADMIN']);
 export const statusEnum = pgEnum('status', ['ACTIVE', 'INACTIVE']);
@@ -119,6 +120,7 @@ export const communities = pgTable('communities', {
   contactInfo: text('contact_info'),
   location: text('location'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
 export const reportingPeriodStatusEnum = pgEnum('reporting_period_status', ['DRAFT', 'OPEN', 'CLOSED']);
@@ -161,3 +163,53 @@ export const facultyReviews = pgTable('faculty_reviews', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
+
+export const evidenceTypeEnum = pgEnum('evidence_type', ['PHOTO', 'DOCUMENT']);
+export const locationSourceEnum = pgEnum('location_source', ['DEVICE', 'MANUAL']);
+
+// A visit the team made for its project. No status: a visit is a record of something that happened.
+// No cascade (ADR 8): visits outlive everything they reference. The community is derived through the
+// project (communities.project_id is unique), so a visit can never point at another project's community.
+export const fieldVisits = pgTable('field_visits', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').references(() => projects.id).notNull(),
+  createdById: uuid('created_by_id').references(() => studentProfiles.id).notNull(),
+  visitedAt: timestamp('visited_at').notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  purpose: text('purpose').notNull(),
+  outcome: text('outcome'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (t) => ({
+  projectIdx: index('field_visits_project_idx').on(t.projectId, t.visitedAt),
+}));
+
+// Evidence belongs to exactly one field visit (explicit FK, no polymorphic parent). Metadata only: the bytes
+// live behind the storage abstraction under `storage_key`. Rows are soft-deleted (the file is removed).
+// Coordinates and capture time are client-asserted and unverified (docs/field-visits-evidence.md).
+export const evidence = pgTable('evidence', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  visitId: uuid('visit_id').references(() => fieldVisits.id).notNull(),
+  uploadedById: uuid('uploaded_by_id').references(() => studentProfiles.id).notNull(),
+  type: evidenceTypeEnum('type').notNull(),
+  fileName: varchar('file_name', { length: 255 }).notNull(),
+  mimeType: varchar('mime_type', { length: 100 }).notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  contentSha256: varchar('content_sha256', { length: 64 }).notNull(),
+  storageKey: varchar('storage_key', { length: 255 }).notNull(),
+  caption: varchar('caption', { length: 1000 }),
+  capturedAt: timestamp('captured_at'),
+  latitude: doublePrecision('latitude'),
+  longitude: doublePrecision('longitude'),
+  locationSource: locationSourceEnum('location_source'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  deletedAt: timestamp('deleted_at'),
+  deletedByUserId: uuid('deleted_by_user_id').references(() => users.id),
+}, (t) => ({
+  visitIdx: index('evidence_visit_idx').on(t.visitId, t.createdAt),
+  storageKeyUnique: uniqueIndex('evidence_storage_key_unique').on(t.storageKey),
+  // The same file cannot be attached twice to the same visit (re-uploading after deleting it is fine).
+  visitContentUnique: uniqueIndex('evidence_visit_content_unique').on(t.visitId, t.contentSha256).where(sql`${t.deletedAt} IS NULL`),
+  coordinatesValid: check('evidence_coordinates_valid', sql`(${t.latitude} IS NULL AND ${t.longitude} IS NULL AND ${t.locationSource} IS NULL) OR (${t.latitude} IS NOT NULL AND ${t.longitude} IS NOT NULL AND ${t.locationSource} IS NOT NULL AND ${t.latitude} BETWEEN -90 AND 90 AND ${t.longitude} BETWEEN -180 AND 180)`),
+  sizeValid: check('evidence_size_valid', sql`${t.sizeBytes} > 0`),
+}));

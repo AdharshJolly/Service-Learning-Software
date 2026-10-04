@@ -72,6 +72,7 @@ API (`apps/api/.env`; validated at startup by `src/config.ts`, process exits wit
 | `SESSION_TTL_HOURS` | no | default 12 |
 | `NODE_ENV` | no | `development` (default) / `test` / `production`. Production requires `https` origins and forbids localhost |
 | `PORT` | no | default 3001 |
+| `EVIDENCE_STORAGE_DIR` | prod: yes | Directory for the local-disk evidence adapter; default `.storage/evidence` (git-ignored). Must be persistent in production |
 
 Web (`apps/web/.env.local`): `NEXT_PUBLIC_API_URL` (required, no fallback — the app throws if missing), `NEXT_PUBLIC_APP_URL`. Only public values may use `NEXT_PUBLIC_*`.
 Tooling (`.env`): `DATABASE_URL` for `db:migrate`/`db:seed`; `TEST_DATABASE_URL` for tests (name must end in `_test`).
@@ -99,3 +100,6 @@ Resource ownership is decided server-side from the session user (`apps/api/src/a
 * `NODE_ENV=production`, real `SESSION_SECRET`, `FRONTEND_URL`/`CORS_ORIGINS` set to the real https origins, `NEXT_PUBLIC_API_URL` set at web **build** time.
 * Migrations are applied as a release step (`bun run db:migrate`); never `db:seed` in production (it refuses when `NODE_ENV=production`).
 * Behind a reverse proxy, confirm the proxy forwards `Origin`/`Cookie` unchanged and does not cache API responses.
+
+## Field work: community, visits, evidence (Milestone F)
+Every route resolves `resource → project → team` in the database and applies the standard relation (member / assigned faculty / admin); no body field is accepted as proof of ownership (strict schemas reject `projectId`/`teamId`/`createdById`/…). Uploads are `multipart/form-data` behind the same Origin + CSRF checks; the body is capped while streaming, the file is classified from its **bytes** (the declared MIME type and name are never trusted), storage keys are server-generated and validated, and files are served only through an authorized endpoint as attachments with the detected type and `nosniff`. Coordinates are client-asserted and stored with their source; they are never treated as proof of presence. Details, matrix and error codes: [field-visits-evidence.md](field-visits-evidence.md). Not covered yet: malware scanning, EXIF stripping, production object storage.

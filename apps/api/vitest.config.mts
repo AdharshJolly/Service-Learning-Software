@@ -1,4 +1,6 @@
 import { defineConfig } from 'vitest/config';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { TEST_DATABASE_URL as testDatabaseUrl } from './tests/support/test-url';
 
@@ -28,6 +30,7 @@ export default defineConfig({
             CORS_ORIGINS: '',
             SESSION_SECRET: 'integration-test-session-secret-0123456789abcdef',
             SESSION_TTL_HOURS: '12',
+            EVIDENCE_STORAGE_DIR: join(tmpdir(), 'sl-evidence-integration'),
           },
         },
       },

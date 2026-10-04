@@ -18,7 +18,7 @@ Institutional platform for tracking Service Learning activities at CHRIST (Deeme
 - `/packages/db` - Database schema and migrations
 - `/packages/validation` - Zod schemas for shared validation contracts
 - `/.agents/` - AI Agent orchestration configs and specialized project skills
-- `/docs/` - Architecture and product requirements
+- `/docs/` - Architecture and product requirements (field visits & evidence: [docs/field-visits-evidence.md](docs/field-visits-evidence.md))
 
 ## Architecture at a glance
 
