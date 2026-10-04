@@ -34,7 +34,7 @@ type VisitRow = typeof schema.fieldVisits.$inferSelect;
 type ProjectRow = typeof schema.projects.$inferSelect;
 
 /** Public shape of evidence: never exposes the storage key or content hash. */
-function toEvidenceDto(e: EvidenceRow) {
+export function toEvidenceDto(e: EvidenceRow) {
   return {
     id: e.id, visitId: e.visitId, uploadedById: e.uploadedById, type: e.type, fileName: e.fileName, mimeType: e.mimeType,
     sizeBytes: e.sizeBytes, caption: e.caption, capturedAt: e.capturedAt, latitude: e.latitude, longitude: e.longitude,
@@ -75,7 +75,7 @@ async function loadEvidenceForActor(user: UserRow, evidenceId: string) {
   return row;
 }
 
-async function visitsWithEvidence(visits: VisitRow[]) {
+export async function visitsWithEvidence(visits: VisitRow[]) {
   if (visits.length === 0) return [];
   const ids = visits.map((v) => v.id);
   const [files, creators] = await Promise.all([

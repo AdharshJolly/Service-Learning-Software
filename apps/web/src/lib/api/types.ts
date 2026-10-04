@@ -180,3 +180,43 @@ export interface EvidenceUploadMeta {
   longitude?: number;
   locationSource?: LocationSource;
 }
+
+// ---- Faculty monitoring read model (GET /api/teams/:id/monitoring) ----
+export type WeeklyProgress = 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION' | 'MISSING';
+
+export type AttentionCode =
+  | 'NO_PROJECT' | 'PROJECT_AWAITING_DECISION' | 'PROJECT_AWAITING_START' | 'COMMUNITY_MISSING'
+  | 'WEEKLY_UPDATE_MISSING' | 'WEEKLY_UPDATE_UNREVIEWED' | 'WEEKLY_REVISION_OUTSTANDING';
+
+export interface AttentionItem {
+  code: AttentionCode;
+  message: string;
+  reportingPeriodId?: string;
+  weeklyUpdateId?: string;
+  since?: string;
+}
+
+export interface MonitoringWeeklyRow {
+  period: ReportingPeriod;
+  progress: WeeklyProgress;
+  /** Drafts carry no content: they are the team's private working copy. */
+  update: { id: string; status: WeeklyUpdateStatus; submittedAt: string | null; updatedAt: string; summary?: string; workCompleted?: string; challenges?: string | null; nextSteps?: string } | null;
+  review: { remarks: string; reviewedAt: string; reviewerName: string } | null;
+}
+
+export interface TeamMonitoring {
+  generatedAt: string;
+  team: { id: string; name: string; leaderId: string | null; createdAt: string; cycle: { id: string; name: string; academicYear: string } | null };
+  members: { id: string; name: string; rollNumber: string; programme: string; isLeader: boolean }[];
+  faculty: { id: string; name: string; department: string }[];
+  project: (Project & { createdAt: string; updatedAt: string; history: { fromStatus: ProjectStatus | null; toStatus: ProjectStatus; comment: string | null; createdAt: string }[] }) | null;
+  community: Community | null;
+  availableTransitions: ProjectStatus[];
+  weekly: {
+    summary: { expected: number; submitted: number; reviewed: number; needsRevision: number; missing: number; draft: number; notStarted: number };
+    periods: MonitoringWeeklyRow[];
+  };
+  fieldWork: { visitCount: number; evidenceCount: number; lastVisitAt: string | null; recentVisits: FieldVisit[] };
+  attention: AttentionItem[];
+  recentActivity: { type: string; at: string; label: string }[];
+}
