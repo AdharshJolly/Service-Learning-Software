@@ -125,3 +125,6 @@ Role changes and user creation are still not exposed by the API (P2).
 * P2: weekly-update edits are last-write-wins within `DRAFT` (no client-supplied version); first-save races return 409 instead of merging.
 * P2: if per-cycle (rather than global) team membership is wanted, replace the unique index (ADR 12).
 * P2: no user creation / role change / password reset endpoints; deactivation is not audit-persisted beyond the `[audit] user.status` log line.
+
+## Field work and project state (Milestone F)
+Field visits and evidence are recorded only while a project is `IN_PROGRESS` (409 `FIELD_WORK_NOT_ALLOWED` otherwise); reads are allowed in every state; the community (partner) is editable by the team only while `PROPOSED`/`REJECTED` (create-if-missing also while `APPROVED`/`IN_PROGRESS`), by admins always. Field-work writes take a shared lock on the project row and re-read its status, so they serialize against transitions (e.g. `COMPLETED`). No new state or transition was added. See [field-visits-evidence.md](field-visits-evidence.md).

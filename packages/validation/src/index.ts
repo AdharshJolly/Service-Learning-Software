@@ -111,3 +111,57 @@ export type CreateProjectInput = z.input<typeof createProjectSchema>;
 export type UpdateProjectStatusInput = z.input<typeof updateProjectStatusSchema>;
 export type UpdateProjectInput = z.input<typeof updateProjectSchema>;
 export type UpdateUserStatusInput = z.input<typeof updateUserStatusSchema>;
+
+// ---- Milestone F: community, field visits, evidence (docs/field-visits-evidence.md) ----
+
+/** Evidence limits are part of the contract so the UI can pre-check; the API re-validates everything. */
+export const EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
+export const EVIDENCE_MAX_PER_VISIT = 20;
+export const EVIDENCE_ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
+
+const CLOCK_SKEW_MS = 5 * 60 * 1000;
+const notInFuture = (d: Date) => d.getTime() <= Date.now() + CLOCK_SKEW_MS;
+const pastDateString = dateString.refine(notInFuture, 'Date cannot be in the future');
+const optionalText = (max: number) => z.string().trim().max(max).optional().nullable().transform((v) => (v ? v : null));
+
+// Partner details of the project (1:1). No id/project fields: the project comes from the URL, the community from the project.
+export const upsertCommunitySchema = z.object({
+  name: z.string().trim().min(1, 'Community name is required').max(255),
+  contactInfo: optionalText(2000),
+  location: optionalText(500),
+}).strict();
+
+export const createFieldVisitSchema = z.object({
+  title: z.string().trim().min(1, 'Title is required').max(255),
+  purpose: z.string().trim().min(1, 'Purpose is required').max(2000),
+  outcome: optionalText(5000),
+  visitedAt: pastDateString,
+}).strict();
+
+export const updateFieldVisitSchema = z.object({
+  title: z.string().trim().min(1, 'Title is required').max(255).optional(),
+  purpose: z.string().trim().min(1, 'Purpose is required').max(2000).optional(),
+  // undefined = leave unchanged; null or empty = clear.
+  outcome: z.string().trim().max(5000).nullable().optional(),
+  visitedAt: pastDateString.optional(),
+}).strict().refine((v) => Object.keys(v).length > 0, 'Nothing to update');
+
+// Text fields of the multipart evidence upload (the file itself is validated against its bytes in the API).
+// Coordinates are optional, client-asserted and unverified; they travel with an explicit source.
+export const evidenceMetadataSchema = z.object({
+  caption: z.string().trim().max(1000).optional(),
+  capturedAt: pastDateString.optional(),
+  latitude: z.number().min(-90, 'Latitude must be between -90 and 90').max(90, 'Latitude must be between -90 and 90').optional(),
+  longitude: z.number().min(-180, 'Longitude must be between -180 and 180').max(180, 'Longitude must be between -180 and 180').optional(),
+  locationSource: z.enum(['DEVICE', 'MANUAL']).optional(),
+}).strict().superRefine((v, ctx) => {
+  const hasLat = v.latitude !== undefined;
+  const hasLng = v.longitude !== undefined;
+  if (hasLat !== hasLng) ctx.addIssue({ code: 'custom', path: [hasLat ? 'longitude' : 'latitude'], message: 'Latitude and longitude must be provided together' });
+  if ((hasLat && hasLng) && !v.locationSource) ctx.addIssue({ code: 'custom', path: ['locationSource'], message: 'locationSource (DEVICE or MANUAL) is required with coordinates' });
+  if (!hasLat && !hasLng && v.locationSource) ctx.addIssue({ code: 'custom', path: ['locationSource'], message: 'locationSource requires coordinates' });
+});
+
+export type UpsertCommunityInput = z.input<typeof upsertCommunitySchema>;
+export type CreateFieldVisitInput = z.input<typeof createFieldVisitSchema>;
+export type UpdateFieldVisitInput = z.input<typeof updateFieldVisitSchema>;

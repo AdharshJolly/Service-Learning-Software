@@ -27,6 +27,8 @@ import { securityHeaders } from './security/headers';
 import { HttpError } from './errors';
 import { requireTeamAccess, isRelatedToTeam, isTeamMember, loadProjectForActor, visibleCycleIds } from './access';
 import { canTransition, availableTransitions, canEditProjectMetadata, type ProjectStatus } from './domain/project-workflow';
+import { canWriteCommunity, canRecordFieldWork } from './domain/field-work';
+import { registerFieldWorkRoutes } from './field-work';
 
 /**
  * `__Host-` prefix: browsers only accept the cookie if it is Secure, has Path=/ and has no
@@ -34,7 +36,7 @@ import { canTransition, availableTransitions, canEditProjectMetadata, type Proje
  */
 const SESSION_COOKIE = 'sl_session'; // emitted as __Host-sl_session
 
-type Env = {
+export type Env = {
   Variables: {
     user: UserRow;
     session: SessionRow;
@@ -132,6 +134,8 @@ app.onError((err, c) => {
     const constraint = (err as { constraint_name?: string }).constraint_name;
     if (constraint === 'team_members_student_id_unique') return c.json({ error: 'A student is already assigned to a team', code: 'STUDENT_ALREADY_ASSIGNED' }, 409);
     if (constraint === 'weekly_updates_team_period_idx') return c.json({ error: 'Weekly update changed; reload and try again', code: 'WEEKLY_UPDATE_CONFLICT' }, 409);
+    if (constraint === 'evidence_visit_content_unique') return c.json({ error: 'This file is already attached to the visit', code: 'EVIDENCE_DUPLICATE' }, 409);
+    if (constraint === 'communities_project_id_unique') return c.json({ error: 'Community changed; reload and try again', code: 'COMMUNITY_CONFLICT' }, 409);
     return c.json({ error: 'Resource already exists', code: 'CONFLICT' }, 409);
   }
   if (pgCode === '23503') return c.json({ error: 'Referenced resource does not exist', code: 'REFERENCE_NOT_FOUND' }, 400);
@@ -366,7 +370,12 @@ app
     }
     // Access was verified above, so the actor is related to this team; tell the UI which workflow actions to offer.
     const actions = project ? availableTransitions({ role: user.role, related: true }, project.status) : [];
-    return c.json({ team, members: members.map(m => m.student), faculty: faculty.map(f => f.faculty), project: project ?? null, community, availableTransitions: actions });
+    // Convenience flags for the UI only; the field-work routes enforce the same rules themselves.
+    const fieldWork = {
+      canRecordVisits: !!project && !!community && user.role === 'STUDENT' && canRecordFieldWork(project.status),
+      canEditCommunity: !!project && canWriteCommunity(user, project.status, !!community).ok,
+    };
+    return c.json({ team, members: members.map(m => m.student), faculty: faculty.map(f => f.faculty), project: project ?? null, community, availableTransitions: actions, fieldWork });
   })
   .post('/api/projects', authMiddleware, roleMiddleware(['STUDENT']),
     zValidator('json', createProjectSchema, validationHook),
@@ -631,5 +640,7 @@ app
       return c.json(result);
     })
   .get('/health', (c) => c.json({ status: 'ok' }));
+
+registerFieldWorkRoutes(app, { authMiddleware, roleMiddleware, validationHook });
 
 export { app };

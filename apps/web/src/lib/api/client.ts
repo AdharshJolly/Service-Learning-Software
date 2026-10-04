@@ -1,11 +1,12 @@
 import type {
   CreateCycleInput, CreateTeamInput, UpdateTeamInput, WeeklyUpdateInput,
   FacultyReviewInput, CreateProjectInput, UpdateProjectInput, UpdateProjectStatusInput, UpdateUserStatusInput, LoginInput,
+  UpsertCommunityInput, CreateFieldVisitInput, UpdateFieldVisitInput,
 } from '@service-learning/validation';
 import { API_URL } from './config';
 import type {
   AdminUser, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
-  StudentProfile, Team, TeamDetail, WeeklyUpdate,
+  StudentProfile, Team, TeamDetail, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta,
 } from './types';
 
 /** Fired when the API answers 401 to an authenticated request. */
@@ -28,14 +29,16 @@ type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 async function send<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  // FormData bodies (evidence upload) must not get a Content-Type: the browser adds the multipart boundary.
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
 
   const res = await fetch(`${API_URL}${path}`, {
     method,
     headers,
     credentials: 'include',
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
   });
 
   let payload: unknown = null;
@@ -125,4 +128,36 @@ export const api = {
     request<{ project: Project }>('PATCH', `/api/projects/${encodeURIComponent(id)}`, body),
   updateProjectStatus: (id: string, body: UpdateProjectStatusInput) =>
     request<{ project: Project }>('PATCH', `/api/projects/${encodeURIComponent(id)}/status`, body),
+
+  upsertCommunity: (projectId: string, body: UpsertCommunityInput) =>
+    request<{ community: Community }>('PUT', `/api/projects/${encodeURIComponent(projectId)}/community`, body),
+
+  getFieldVisits: (projectId: string) =>
+    request<{ visits: FieldVisit[] }>('GET', `/api/projects/${encodeURIComponent(projectId)}/field-visits`),
+  createFieldVisit: (projectId: string, body: CreateFieldVisitInput) =>
+    request<{ visit: FieldVisit }>('POST', `/api/projects/${encodeURIComponent(projectId)}/field-visits`, body),
+  getFieldVisit: (id: string) => request<FieldVisitDetail>('GET', `/api/field-visits/${encodeURIComponent(id)}`),
+  updateFieldVisit: (id: string, body: UpdateFieldVisitInput) =>
+    request<{ visit: FieldVisit }>('PATCH', `/api/field-visits/${encodeURIComponent(id)}`, body),
+
+  uploadEvidence(visitId: string, file: File, meta: EvidenceUploadMeta = {}) {
+    const form = new FormData();
+    form.set('file', file);
+    for (const [k, v] of Object.entries(meta)) if (v !== undefined && v !== '') form.set(k, String(v));
+    return request<{ evidence: EvidenceItem }>('POST', `/api/field-visits/${encodeURIComponent(visitId)}/evidence`, form);
+  },
+  deleteEvidence: (id: string) => request<{ success: true }>('DELETE', `/api/evidence/${encodeURIComponent(id)}`),
+  /** Evidence bytes are authorized per request (session cookie), so they are fetched, not linked. */
+  async fetchEvidenceFile(id: string): Promise<Blob> {
+    const res = await fetch(`${API_URL}/api/evidence/${encodeURIComponent(id)}/file`, { credentials: 'include' });
+    if (res.status === 401 && typeof window !== 'undefined') {
+      csrfToken = null;
+      window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+    }
+    if (!res.ok) {
+      const p = (await res.json().catch(() => ({}))) as { error?: unknown; code?: unknown };
+      throw new ApiError(res.status, typeof p.error === 'string' ? p.error : 'Request failed', typeof p.code === 'string' ? p.code : undefined);
+    }
+    return res.blob();
+  },
 };

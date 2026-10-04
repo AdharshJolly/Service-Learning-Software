@@ -1,12 +1,13 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { api } from '@/lib/api';
+import { api, type FieldVisit } from '@/lib/api';
 import { useRouter } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
-import { ArrowLeft, Clock, MessageSquare, ClipboardCheck, FolderKanban } from 'lucide-react';
+import { ArrowLeft, Clock, MessageSquare, ClipboardCheck, FolderKanban, MapPinned } from 'lucide-react';
+import { EvidenceList } from '@/components/field-work/evidence-list';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -31,8 +32,10 @@ export default function FacultyTeamProgressPage({ params }: { params: { id: stri
         const teamDetails = await api.getTeam(teamId);
         const periodsData = await api.getReportingPeriods();
         const updatesData = await api.getWeeklyUpdates(teamId);
+        const visits = teamDetails.project ? (await api.getFieldVisits(teamDetails.project.id)).visits : [];
 
         setData({
+          visits,
           teamDetails,
           periods: periodsData.periods,
           updates: updatesData.updates,
@@ -225,6 +228,27 @@ export default function FacultyTeamProgressPage({ params }: { params: { id: stri
 
         {/* Right Content - Updates */}
         <div className="lg:col-span-2 space-y-6">
+          <SectionHeader title="Field Visits & Evidence" description="Read-only view of the team's recorded visits and attached files." />
+          {data.visits.length === 0 ? (
+            <EmptyState icon={MapPinned} title="No Field Visits" description="The team has not recorded any field visits yet." className="p-8 min-h-[160px]" />
+          ) : (
+            <div className="space-y-4">
+              {data.visits.map((v: FieldVisit) => (
+                <Card key={v.id} className="border-border shadow-sm" data-testid="faculty-visit">
+                  <CardHeader className="bg-secondary/20 border-b border-border/50 pb-4">
+                    <CardTitle className="text-lg">{v.title}</CardTitle>
+                    <CardDescription>{new Date(v.visitedAt).toLocaleString()}{v.createdByName ? ` · recorded by ${v.createdByName}` : ''}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="pt-4 space-y-4">
+                    <p className="text-sm text-foreground/90 whitespace-pre-wrap">{v.purpose}</p>
+                    {v.outcome && <p className="text-sm text-foreground/80 whitespace-pre-wrap border-l-2 border-primary/40 pl-3">{v.outcome}</p>}
+                    <EvidenceList evidence={v.evidence} />
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+
           <SectionHeader title="Weekly Updates" />
           
           {data.updates.length === 0 ? (

@@ -17,6 +17,8 @@ export interface AppConfig {
   allowedOrigins: string[];
   sessionSecret: string;
   sessionTtlMs: number;
+  /** Directory for the local-disk evidence storage adapter (docs/field-visits-evidence.md). */
+  evidenceStorageDir: string;
 }
 
 export class ConfigError extends Error {
@@ -111,6 +113,9 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     }
   }
 
+  const evidenceStorageDirRaw = env.EVIDENCE_STORAGE_DIR?.trim() ?? '';
+  if (isProduction && !evidenceStorageDirRaw) problems.push('EVIDENCE_STORAGE_DIR is required in production (the local-disk evidence adapter needs an explicit, persistent location)');
+
   if (problems.length > 0) throw new ConfigError(problems);
 
   return {
@@ -122,6 +127,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     allowedOrigins: [...allowed],
     sessionSecret,
     sessionTtlMs: ttlHours * 60 * 60 * 1000,
+    evidenceStorageDir: evidenceStorageDirRaw || '.storage/evidence',
   };
 }
 
