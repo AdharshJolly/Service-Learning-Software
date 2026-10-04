@@ -8,7 +8,7 @@ import { isRelatedToTeam } from './access';
 import type { UserRow } from './sessions';
 import { visitsWithEvidence } from './field-work';
 import { availableTransitions } from './domain/project-workflow';
-import { deriveAttention, isExpectedPeriod, weeklyProgress } from './domain/monitoring';
+import { deriveAttention, summarizeWeekly, weeklyRows } from './domain/monitoring';
 import type { Env } from './app';
 
 /**
@@ -99,32 +99,27 @@ export function registerMonitoringRoutes(app: Hono<Env>, { authMiddleware, roleM
       const latestReview = new Map<string, (typeof reviews)[number]>();
       for (const r of reviews) if (!latestReview.has(r.weeklyUpdateId)) latestReview.set(r.weeklyUpdateId, r); // reviews are newest-first
       const periodFacts = periods.map((p) => ({ id: p.id, weekNumber: p.weekNumber, startDate: p.startDate, endDate: p.endDate, status: p.status }));
-      const weekly = periodFacts
-        .filter((p) => isExpectedPeriod(p, team.createdAt, updateByPeriod.has(p.id)))
-        .map((p) => {
-          const u = updateByPeriod.get(p.id);
-          const r = u ? latestReview.get(u.id) : undefined;
-          const progress = weeklyProgress(p, u && { id: u.id, reportingPeriodId: u.reportingPeriodId, status: u.status, submittedAt: u.submittedAt }, now);
-          return {
-            period: p,
-            progress,
-            // A draft is the team's private working copy: faculty see that it exists, never its content.
-            update: u ? {
-              id: u.id, status: u.status, submittedAt: u.submittedAt, updatedAt: u.updatedAt,
-              ...(u.status === 'DRAFT' ? {} : { summary: u.summary, workCompleted: u.workCompleted, challenges: u.challenges, nextSteps: u.nextSteps }),
-            } : null,
-            review: r ? { remarks: r.remarks, reviewedAt: r.reviewedAt, reviewerName: r.reviewerName } : null,
-          };
-        });
-      const count = (k: string) => weekly.filter((w) => w.progress === k).length;
-      const weeklySummary = {
-        expected: weekly.length, submitted: count('SUBMITTED'), reviewed: count('REVIEWED'),
-        needsRevision: count('NEEDS_REVISION'), missing: count('MISSING'), draft: count('DRAFT'), notStarted: count('NOT_STARTED'),
-      };
+      const updateFacts = updates.map((u) => ({ id: u.id, reportingPeriodId: u.reportingPeriodId, status: u.status, submittedAt: u.submittedAt }));
+      const rows = weeklyRows(periodFacts, updateFacts, team.createdAt, now);
+      const weekly = rows.map(({ period, progress }) => {
+        const u = updateByPeriod.get(period.id);
+        const r = u ? latestReview.get(u.id) : undefined;
+        return {
+          period,
+          progress,
+          // A draft is the team's private working copy: faculty see that it exists, never its content.
+          update: u ? {
+            id: u.id, status: u.status, submittedAt: u.submittedAt, updatedAt: u.updatedAt,
+            ...(u.status === 'DRAFT' ? {} : { summary: u.summary, workCompleted: u.workCompleted, challenges: u.challenges, nextSteps: u.nextSteps }),
+          } : null,
+          review: r ? { remarks: r.remarks, reviewedAt: r.reviewedAt, reviewerName: r.reviewerName } : null,
+        };
+      });
+      const weeklySummary = summarizeWeekly(rows);
 
       const attention = deriveAttention({
         now, teamCreatedAt: team.createdAt, project: project ?? null, hasCommunity: !!community,
-        periods: periodFacts, updates: updates.map((u) => ({ id: u.id, reportingPeriodId: u.reportingPeriodId, status: u.status, submittedAt: u.submittedAt })),
+        periods: periodFacts, updates: updateFacts,
       });
 
       // ---- Recent activity: derived from existing timestamps; nothing is stored for it ----
