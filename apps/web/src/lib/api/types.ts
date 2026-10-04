@@ -243,3 +243,17 @@ export interface FacultyOverview {
   teams: FacultyOverviewTeam[];
   attention: (AttentionItem & { teamId: string; teamName: string; projectTitle: string | null })[];
 }
+
+// ---- Reports (POST /api/reports, GET /api/reports/:id) ----
+export type ReportFormat = 'PDF' | 'PPTX';
+export interface ReportMeta {
+  id: string;
+  reportType: 'TEAM' | 'FACULTY';
+  scope: { kind: 'TEAM'; teamId: string; teamName: string; cycleId: string; cycleName: string | null } | { kind: 'FACULTY'; facultyId: string | null; facultyName: string | null };
+  generatedAt: string;
+  generatedBy: { role: 'FACULTY' | 'ADMIN'; name: string };
+  dataCutoff: string;
+  schemaVersion: number;
+  rendererVersion: number;
+  artifacts: { format: ReportFormat; mimeType: string; sizeBytes: number; contentSha256: string }[];
+}

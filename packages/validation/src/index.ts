@@ -165,3 +165,27 @@ export const evidenceMetadataSchema = z.object({
 export type UpsertCommunityInput = z.input<typeof upsertCommunitySchema>;
 export type CreateFieldVisitInput = z.input<typeof createFieldVisitSchema>;
 export type UpdateFieldVisitInput = z.input<typeof updateFieldVisitSchema>;
+
+// ---- Milestone I: reports (docs/reporting.md) ----
+
+export const REPORT_TYPES = ['TEAM', 'FACULTY'] as const;
+export const REPORT_FORMATS = ['PDF', 'PPTX'] as const;
+export type ReportType = (typeof REPORT_TYPES)[number];
+export type ReportFormat = (typeof REPORT_FORMATS)[number];
+
+const reportFormats = z.array(z.enum(REPORT_FORMATS)).min(1, 'Choose at least one format').max(REPORT_FORMATS.length)
+  .refine((f) => new Set(f).size === f.length, 'Formats must not repeat')
+  .optional();
+// Opaque, client-generated de-duplication key (per user). Never interpreted, only compared.
+const idempotencyKey = z.string().regex(/^[A-Za-z0-9_-]{8,128}$/, 'idempotencyKey must be 8-128 characters of A-Z a-z 0-9 _ -').optional();
+
+/**
+ * What to report on. The scope identifiers are *requests*: the API resolves them against the caller's own authorization
+ * before reading anything. `.strict()` so a TEAM request cannot smuggle a facultyId (or the reverse).
+ * FACULTY: facultyId omitted = the caller's own scope (faculty) or every team (admin).
+ */
+export const createReportSchema = z.discriminatedUnion('reportType', [
+  z.object({ reportType: z.literal('TEAM'), teamId: z.string().uuid(), formats: reportFormats, idempotencyKey }).strict(),
+  z.object({ reportType: z.literal('FACULTY'), facultyId: z.string().uuid().optional(), formats: reportFormats, idempotencyKey }).strict(),
+]);
+export type CreateReportInput = z.input<typeof createReportSchema>;

@@ -1,12 +1,12 @@
 import type {
   CreateCycleInput, CreateTeamInput, UpdateTeamInput, WeeklyUpdateInput,
   FacultyReviewInput, CreateProjectInput, UpdateProjectInput, UpdateProjectStatusInput, UpdateUserStatusInput, LoginInput,
-  UpsertCommunityInput, CreateFieldVisitInput, UpdateFieldVisitInput,
+  UpsertCommunityInput, CreateFieldVisitInput, UpdateFieldVisitInput, CreateReportInput,
 } from '@service-learning/validation';
 import { API_URL } from './config';
 import type {
   AdminUser, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
-  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta,
+  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat,
 } from './types';
 
 /** Fired when the API answers 401 to an authenticated request. */
@@ -149,6 +149,21 @@ export const api = {
     return request<{ evidence: EvidenceItem }>('POST', `/api/field-visits/${encodeURIComponent(visitId)}/evidence`, form);
   },
   deleteEvidence: (id: string) => request<{ success: true }>('DELETE', `/api/evidence/${encodeURIComponent(id)}`),
+  createReport: (body: CreateReportInput) => request<{ report: ReportMeta; idempotentReplay: boolean }>('POST', '/api/reports', body),
+  getReport: (id: string) => request<{ report: ReportMeta }>('GET', `/api/reports/${encodeURIComponent(id)}`),
+  /** Report artifacts are authorized per request (session cookie), so they are fetched, not linked. */
+  async fetchReportFile(id: string, format: ReportFormat): Promise<Blob> {
+    const res = await fetch(`${API_URL}/api/reports/${encodeURIComponent(id)}/file?format=${format}`, { credentials: 'include' });
+    if (res.status === 401 && typeof window !== 'undefined') {
+      csrfToken = null;
+      window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
+    }
+    if (!res.ok) {
+      const p = (await res.json().catch(() => ({}))) as { error?: unknown; code?: unknown };
+      throw new ApiError(res.status, typeof p.error === 'string' ? p.error : 'Request failed', typeof p.code === 'string' ? p.code : undefined);
+    }
+    return res.blob();
+  },
   /** Evidence bytes are authorized per request (session cookie), so they are fetched, not linked. */
   async fetchEvidenceFile(id: string): Promise<Blob> {
     const res = await fetch(`${API_URL}/api/evidence/${encodeURIComponent(id)}/file`, { credentials: 'include' });

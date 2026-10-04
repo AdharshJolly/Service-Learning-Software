@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ArrowLeft, Save } from 'lucide-react';
+import { ReportPanel } from '@/components/reports/report-panel';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 
@@ -98,6 +99,8 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
         title={`Edit Team: ${teamName}`}
         description="Modify the team details, change faculty assignments, or update the student roster."
       />
+
+      <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId: params.id }} />
 
       <form onSubmit={handleSave}>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">

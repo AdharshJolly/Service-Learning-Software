@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import { ArrowLeft, Clock, MessageSquare, ClipboardCheck, FolderKanban, MapPinned, AlertTriangle, CheckCircle2, Activity } from 'lucide-react';
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
+import { ReportPanel } from '@/components/reports/report-panel';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
@@ -115,6 +116,8 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
         title={data.team.name}
         description={`Monitoring${data.team.cycle ? ` · ${data.team.cycle.name} (${data.team.cycle.academicYear})` : ''}`}
       />
+
+      <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId }} />
 
       {/* Attention: every item comes from a documented, deterministic rule (docs/faculty-monitoring.md). */}
       <Card className="border-border shadow-sm" data-testid="attention-panel">

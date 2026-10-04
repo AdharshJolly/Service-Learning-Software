@@ -36,6 +36,7 @@ The following schemas were added to support Weekly Progress Tracking:
 
 - `reporting_periods`: Defines the weeks or phases for which teams must submit updates. Belongs to a `cycleId`.
 - `weekly_updates`: Submitted by students (teams) for a specific `reportingPeriodId`. Includes summary, challenges, next steps. Uses a composite unique constraint on `(team_id, reporting_period_id)` to ensure one submission per team per week.
+- `reports` / `report_artifacts` (Milestone I, migration 0008): immutable report snapshots (jsonb payload, schema/renderer version, scope, who/when, per-user idempotency key) and one stored file per format (metadata + server-generated storage key; bytes are not in PostgreSQL). `UPDATE`/`DELETE` are refused by trigger. See [reporting.md](reporting.md).
 - `faculty_reviews`: Submitted by faculty to provide remarks on a `weekly_update`. Includes the faculty's `remarks` and status outcome (`REVIEWED` or `NEEDS_REVISION`).
 
 Cascading deletes (`onDelete: 'cascade'`) are restricted to profile entities (`student_profiles`, `faculty_profiles`). Core domain entities (`projects`, `teams`, `communities`, `weekly_updates`) do not cascade on delete to preserve audit history.

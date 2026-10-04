@@ -1,4 +1,4 @@
-import { pgTable, uuid, varchar, timestamp, text, pgEnum, uniqueIndex, index, primaryKey, integer, doublePrecision, check } from 'drizzle-orm/pg-core';
+import { pgTable, uuid, varchar, timestamp, text, pgEnum, uniqueIndex, index, primaryKey, integer, doublePrecision, check, jsonb } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 
 export const roleEnum = pgEnum('role', ['STUDENT', 'FACULTY', 'ADMIN']);
@@ -212,4 +212,51 @@ export const evidence = pgTable('evidence', {
   visitContentUnique: uniqueIndex('evidence_visit_content_unique').on(t.visitId, t.contentSha256).where(sql`${t.deletedAt} IS NULL`),
   coordinatesValid: check('evidence_coordinates_valid', sql`(${t.latitude} IS NULL AND ${t.longitude} IS NULL AND ${t.locationSource} IS NULL) OR (${t.latitude} IS NOT NULL AND ${t.longitude} IS NOT NULL AND ${t.locationSource} IS NOT NULL AND ${t.latitude} BETWEEN -90 AND 90 AND ${t.longitude} BETWEEN -180 AND 180)`),
   sizeValid: check('evidence_size_valid', sql`${t.sizeBytes} > 0`),
+}));
+
+export const reportTypeEnum = pgEnum('report_type', ['TEAM', 'FACULTY']);
+export const reportFormatEnum = pgEnum('report_format', ['PDF', 'PPTX']);
+
+// Milestone I (docs/reporting.md, ADR 19-21). A report is an immutable, point-in-time snapshot of structured domain
+// data. `snapshot` is the complete, schema-versioned source every artifact is rendered from; the other columns are
+// the queryable audit facts (who/when/scope/version). Rows are never updated or deleted (trigger in migration 0008);
+// no cascade: history outlives accounts being deactivated. The timestamps are timestamptz because they are instants.
+export const reports = pgTable('reports', {
+  id: uuid('id').primaryKey(),
+  reportType: reportTypeEnum('report_type').notNull(),
+  // Scope of the report. TEAM: team_id. FACULTY: faculty_id, or NULL for "every team" (admin only).
+  teamId: uuid('team_id').references(() => teams.id),
+  facultyId: uuid('faculty_id').references(() => facultyProfiles.id),
+  generatedByUserId: uuid('generated_by_user_id').references(() => users.id).notNull(),
+  generatedAt: timestamp('generated_at', { withTimezone: true }).notNull(),
+  dataCutoff: timestamp('data_cutoff', { withTimezone: true }).notNull(),
+  schemaVersion: integer('schema_version').notNull(),
+  rendererVersion: integer('renderer_version').notNull(),
+  snapshot: jsonb('snapshot').notNull(),
+  snapshotSha256: varchar('snapshot_sha256', { length: 64 }).notNull(),
+  // Client-supplied de-duplication key (per user) and a hash of the request it was first used with.
+  idempotencyKey: varchar('idempotency_key', { length: 128 }),
+  requestFingerprint: varchar('request_fingerprint', { length: 64 }).notNull(),
+}, (t) => ({
+  teamIdx: index('reports_team_idx').on(t.teamId, t.generatedAt),
+  facultyIdx: index('reports_faculty_idx').on(t.facultyId, t.generatedAt),
+  idempotencyUnique: uniqueIndex('reports_user_idempotency_key_unique').on(t.generatedByUserId, t.idempotencyKey).where(sql`${t.idempotencyKey} IS NOT NULL`),
+  scopeValid: check('reports_scope_valid', sql`(${t.reportType} = 'TEAM' AND ${t.teamId} IS NOT NULL AND ${t.facultyId} IS NULL) OR (${t.reportType} = 'FACULTY' AND ${t.teamId} IS NULL)`),
+}));
+
+// One rendered file per (report, format). Metadata only: the bytes live behind the artifact-storage abstraction
+// under `storage_key` (server-generated, never client-supplied).
+export const reportArtifacts = pgTable('report_artifacts', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  reportId: uuid('report_id').references(() => reports.id).notNull(),
+  format: reportFormatEnum('format').notNull(),
+  mimeType: varchar('mime_type', { length: 100 }).notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  contentSha256: varchar('content_sha256', { length: 64 }).notNull(),
+  storageKey: varchar('storage_key', { length: 255 }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => ({
+  reportFormatUnique: uniqueIndex('report_artifacts_report_format_unique').on(t.reportId, t.format),
+  storageKeyUnique: uniqueIndex('report_artifacts_storage_key_unique').on(t.storageKey),
+  sizeValid: check('report_artifacts_size_valid', sql`${t.sizeBytes} > 0`),
 }));

@@ -58,6 +58,7 @@ export default defineConfig({
         CORS_ORIGINS: '',
         SESSION_SECRET: process.env.E2E_SESSION_SECRET ?? randomBytes(32).toString('hex'),
         EVIDENCE_STORAGE_DIR: join(tmpdir(), 'sl-evidence-e2e'),
+        REPORT_STORAGE_DIR: join(tmpdir(), 'sl-reports-e2e'),
       },
     },
     {
