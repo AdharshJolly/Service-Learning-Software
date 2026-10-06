@@ -1,4 +1,4 @@
-import { schema, and, inArray, isNull } from '@service-learning/db';
+import { schema, and, eq, inArray, isNull, sql } from '@service-learning/db';
 import { db } from '../db';
 
 type EvidenceRow = typeof schema.evidence.$inferSelect;
@@ -27,4 +27,34 @@ export async function visitsWithEvidence(visits: VisitRow[]) {
     createdByName: names.get(v.createdById) ?? null,
     evidence: files.filter((f) => f.visitId === v.id).map(toEvidenceDto),
   }));
+}
+
+/** A project's visits, most recent first (the order the field-visit list route has always returned). */
+export async function listProjectVisits(projectId: string) {
+  return db.select().from(schema.fieldVisits).where(eq(schema.fieldVisits.projectId, projectId))
+    .orderBy(sql`${schema.fieldVisits.visitedAt} DESC`, sql`${schema.fieldVisits.createdAt} DESC`);
+}
+
+/** One visit with its project, unauthorized: the caller decides whether the actor may see it. */
+export async function findVisitWithProject(visitId: string) {
+  const [row] = await db.select({ visit: schema.fieldVisits, project: schema.projects })
+    .from(schema.fieldVisits)
+    .innerJoin(schema.projects, eq(schema.fieldVisits.projectId, schema.projects.id))
+    .where(eq(schema.fieldVisits.id, visitId)).limit(1);
+  return row;
+}
+
+/** One evidence row with its visit and project, unauthorized and including soft-deleted rows. */
+export async function findEvidenceWithContext(evidenceId: string) {
+  const [row] = await db.select({ evidence: schema.evidence, visit: schema.fieldVisits, project: schema.projects })
+    .from(schema.evidence)
+    .innerJoin(schema.fieldVisits, eq(schema.evidence.visitId, schema.fieldVisits.id))
+    .innerJoin(schema.projects, eq(schema.fieldVisits.projectId, schema.projects.id))
+    .where(eq(schema.evidence.id, evidenceId)).limit(1);
+  return row;
+}
+
+export async function findProjectCommunity(projectId: string) {
+  const [community] = await db.select().from(schema.communities).where(eq(schema.communities.projectId, projectId)).limit(1);
+  return community;
 }

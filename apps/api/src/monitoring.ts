@@ -1,13 +1,11 @@
 import type { Hono, MiddlewareHandler } from 'hono';
 import { rateLimitByUser } from './rate-limit/middleware';
 import { zValidator } from '@hono/zod-validator';
-import { schema, eq, and, inArray, isNull, desc, sql } from '@service-learning/db';
 import { uuidParamSchema } from '@service-learning/validation';
-import { db } from './db';
 import { HttpError } from './errors';
 import { isRelatedToTeam } from './access';
 import type { UserRow } from './sessions';
-import { visitsWithEvidence } from './queries/field-visits';
+import { RECENT_ACTIVITY, findTeam, loadProjectFacts, loadReviews, loadTeamFacts } from './queries/team-monitoring';
 import { availableTransitions } from './domain/project-workflow';
 import { deriveAttention, summarizeWeekly, weeklyRows } from './domain/monitoring';
 import type { Env } from './shared/env';
@@ -26,75 +24,22 @@ type Deps = {
   validationHook: ValidationHook;
 };
 
-const RECENT_VISITS = 10;
-const RECENT_ACTIVITY = 15;
-
 export function registerMonitoringRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook }: Deps) {
   app.get('/api/teams/:id/monitoring', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), rateLimitByUser('expensiveRead'),
     zValidator('param', uuidParamSchema, validationHook), async (c) => {
       const { id: teamId } = c.req.valid('param');
       const user = c.get('user') as UserRow;
-      const [team] = await db.select().from(schema.teams).where(eq(schema.teams.id, teamId)).limit(1);
+      const team = await findTeam(teamId);
       // Same existence policy as the rest of the API: a missing team and an unassigned team look identical to faculty.
       if (!team) throw user.role === 'ADMIN' ? new HttpError(404, 'Team not found', 'NOT_FOUND') : new HttpError(403, 'Forbidden', 'FORBIDDEN');
       if (!(await isRelatedToTeam(user, team.id))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 
       const now = new Date();
-      const [[cycle], members, faculty, [project], periods, updates] = await Promise.all([
-        db.select({ id: schema.serviceLearningCycles.id, name: schema.serviceLearningCycles.name, academicYear: schema.serviceLearningCycles.academicYear })
-          .from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, team.cycleId)).limit(1),
-        db.select({ id: schema.studentProfiles.id, name: schema.studentProfiles.name, rollNumber: schema.studentProfiles.rollNumber, programme: schema.studentProfiles.programme })
-          .from(schema.teamMembers).innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
-          .where(eq(schema.teamMembers.teamId, team.id)).orderBy(schema.studentProfiles.name),
-        db.select({ id: schema.facultyProfiles.id, name: schema.facultyProfiles.name, department: schema.facultyProfiles.department })
-          .from(schema.facultyAssignments).innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
-          .where(eq(schema.facultyAssignments.teamId, team.id)).orderBy(schema.facultyProfiles.name),
-        db.select().from(schema.projects).where(eq(schema.projects.teamId, team.id)).limit(1),
-        db.select().from(schema.reportingPeriods).where(eq(schema.reportingPeriods.cycleId, team.cycleId)).orderBy(desc(schema.reportingPeriods.startDate)),
-        db.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.teamId, team.id)),
-      ]);
-
-      const updateIds = updates.map((u) => u.id);
-      const reviews = updateIds.length === 0 ? [] : await db.select({
-        id: schema.facultyReviews.id, weeklyUpdateId: schema.facultyReviews.weeklyUpdateId, remarks: schema.facultyReviews.remarks,
-        reviewedAt: schema.facultyReviews.reviewedAt, reviewerName: schema.facultyProfiles.name,
-      }).from(schema.facultyReviews).innerJoin(schema.facultyProfiles, eq(schema.facultyReviews.facultyId, schema.facultyProfiles.id))
-        .where(inArray(schema.facultyReviews.weeklyUpdateId, updateIds)).orderBy(desc(schema.facultyReviews.reviewedAt));
-
-      let community: typeof schema.communities.$inferSelect | null = null;
-      let history: { fromStatus: string | null; toStatus: string; comment: string | null; createdAt: Date }[] = [];
-      let visitCount = 0, evidenceCount = 0;
-      let lastVisitAt: Date | null = null;
-      let recentVisits: Awaited<ReturnType<typeof visitsWithEvidence>> = [];
-      let evidenceEvents: { id: string; fileName: string; visitId: string; visitTitle: string; createdAt: Date }[] = [];
-      if (project) {
-        const projectId = project.id;
-        const [[comm], hist, [counts], visits, evEvents] = await Promise.all([
-          db.select().from(schema.communities).where(eq(schema.communities.projectId, projectId)).limit(1),
-          db.select({ fromStatus: schema.projectStatusHistory.fromStatus, toStatus: schema.projectStatusHistory.toStatus, comment: schema.projectStatusHistory.comment, createdAt: schema.projectStatusHistory.createdAt })
-            .from(schema.projectStatusHistory).where(eq(schema.projectStatusHistory.projectId, projectId)).orderBy(desc(schema.projectStatusHistory.createdAt)),
-          db.select({
-            visits: sql<number>`count(distinct ${schema.fieldVisits.id})::int`,
-            evidence: sql<number>`count(${schema.evidence.id})::int`,
-            last: sql<Date | null>`max(${schema.fieldVisits.visitedAt})`,
-          }).from(schema.fieldVisits)
-            .leftJoin(schema.evidence, and(eq(schema.evidence.visitId, schema.fieldVisits.id), isNull(schema.evidence.deletedAt)))
-            .where(eq(schema.fieldVisits.projectId, projectId)),
-          db.select().from(schema.fieldVisits).where(eq(schema.fieldVisits.projectId, projectId))
-            .orderBy(desc(schema.fieldVisits.visitedAt), desc(schema.fieldVisits.createdAt)).limit(RECENT_VISITS),
-          db.select({ id: schema.evidence.id, fileName: schema.evidence.fileName, visitId: schema.evidence.visitId, visitTitle: schema.fieldVisits.title, createdAt: schema.evidence.createdAt })
-            .from(schema.evidence).innerJoin(schema.fieldVisits, eq(schema.evidence.visitId, schema.fieldVisits.id))
-            .where(and(eq(schema.fieldVisits.projectId, projectId), isNull(schema.evidence.deletedAt)))
-            .orderBy(desc(schema.evidence.createdAt)).limit(RECENT_ACTIVITY),
-        ]);
-        community = comm ?? null;
-        history = hist;
-        visitCount = counts?.visits ?? 0;
-        evidenceCount = counts?.evidence ?? 0;
-        lastVisitAt = counts?.last ? new Date(counts.last) : null;
-        recentVisits = await visitsWithEvidence(visits);
-        evidenceEvents = evEvents;
-      }
+      const { cycle, members, faculty, project, periods, updates } = await loadTeamFacts(team);
+      const reviews = await loadReviews(updates.map((u) => u.id));
+      const { community, history, visitCount, evidenceCount, lastVisitAt, recentVisits, evidenceEvents } = project
+        ? await loadProjectFacts(project.id)
+        : { community: null, history: [], visitCount: 0, evidenceCount: 0, lastVisitAt: null, recentVisits: [], evidenceEvents: [] };
 
       // ---- Weekly progress: one row per expected reporting period, newest first ----
       const updateByPeriod = new Map(updates.map((u) => [u.reportingPeriodId, u]));

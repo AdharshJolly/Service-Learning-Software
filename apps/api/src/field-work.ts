@@ -31,7 +31,7 @@ import { transactionWithEvents } from './notifications/recorder';
 
 import type { Env } from './shared/env';
 import type { ValidationHook } from './shared/validation-hook';
-import { toEvidenceDto, visitsWithEvidence } from './queries/field-visits';
+import { findEvidenceWithContext, findProjectCommunity, findVisitWithProject, listProjectVisits, toEvidenceDto, visitsWithEvidence } from './queries/field-visits';
 type Deps = {
   authMiddleware: MiddlewareHandler<Env>;
   roleMiddleware: (roles: string[]) => MiddlewareHandler<Env>;
@@ -54,21 +54,14 @@ async function studentProfileId(user: UserRow): Promise<string> {
 
 /** visit -> project -> team relationship, resolved server-side. Unrelated/missing is uniform for non-admins. */
 async function loadVisitForActor(user: UserRow, visitId: string): Promise<{ visit: VisitRow; project: ProjectRow }> {
-  const [row] = await db.select({ visit: schema.fieldVisits, project: schema.projects })
-    .from(schema.fieldVisits)
-    .innerJoin(schema.projects, eq(schema.fieldVisits.projectId, schema.projects.id))
-    .where(eq(schema.fieldVisits.id, visitId)).limit(1);
+  const row = await findVisitWithProject(visitId);
   if (!row) throw forbidden(user);
   if (!(await isRelatedToTeam(user, row.project.teamId))) throw forbidden(user);
   return row;
 }
 
 async function loadEvidenceForActor(user: UserRow, evidenceId: string) {
-  const [row] = await db.select({ evidence: schema.evidence, visit: schema.fieldVisits, project: schema.projects })
-    .from(schema.evidence)
-    .innerJoin(schema.fieldVisits, eq(schema.evidence.visitId, schema.fieldVisits.id))
-    .innerJoin(schema.projects, eq(schema.fieldVisits.projectId, schema.projects.id))
-    .where(eq(schema.evidence.id, evidenceId)).limit(1);
+  const row = await findEvidenceWithContext(evidenceId);
   if (!row || !(await isRelatedToTeam(user, row.project.teamId))) throw forbidden(user);
   // Deleted evidence is gone for everyone, including the team (the row is retained for audit only).
   if (row.evidence.deletedAt) throw new HttpError(404, 'Not found', 'NOT_FOUND');
@@ -133,8 +126,7 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
     const user = c.get('user');
     const { project, related } = await loadProjectForActor(user, projectId);
     if (!related) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
-    const visits = await db.select().from(schema.fieldVisits).where(eq(schema.fieldVisits.projectId, project.id))
-      .orderBy(sql`${schema.fieldVisits.visitedAt} DESC`, sql`${schema.fieldVisits.createdAt} DESC`);
+    const visits = await listProjectVisits(project.id);
     return c.json({ visits: await visitsWithEvidence(visits) });
   });
 
@@ -170,7 +162,7 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
     const { id } = c.req.valid('param');
     const { visit, project } = await loadVisitForActor(c.get('user'), id);
     const [detailed] = await visitsWithEvidence([visit]);
-    const [community] = await db.select().from(schema.communities).where(eq(schema.communities.projectId, project.id)).limit(1);
+    const community = await findProjectCommunity(project.id);
     return c.json({
       visit: detailed,
       project: { id: project.id, teamId: project.teamId, title: project.title, status: project.status },
