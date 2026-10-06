@@ -1,7 +1,6 @@
 import type { Hono, MiddlewareHandler } from 'hono';
 import { rateLimitByUser } from './rate-limit/middleware';
-import { schema, eq, inArray, sql } from '@service-learning/db';
-import { db } from './db';
+import { loadOverviewFacts, loadScopedTeams } from './queries/faculty-overview';
 import type { UserRow } from './sessions';
 import { byAttention, summarizeOverview, summarizeTeam } from './domain/faculty-overview';
 import type { Env } from './shared/env';
@@ -24,14 +23,7 @@ export function registerFacultyOverviewRoutes(app: Hono<Env>, { authMiddleware, 
     const user = c.get('user') as UserRow;
     const now = new Date();
 
-    const base = db.select({ id: schema.teams.id, name: schema.teams.name, createdAt: schema.teams.createdAt, cycleId: schema.teams.cycleId, cycleName: schema.serviceLearningCycles.name })
-      .from(schema.teams).innerJoin(schema.serviceLearningCycles, eq(schema.teams.cycleId, schema.serviceLearningCycles.id));
-    const teams = user.role === 'ADMIN'
-      ? await base
-      : await base
-        .innerJoin(schema.facultyAssignments, eq(schema.facultyAssignments.teamId, schema.teams.id))
-        .innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
-        .where(eq(schema.facultyProfiles.userId, user.id));
+    const teams = await loadScopedTeams(user);
 
     if (teams.length === 0) {
       return c.json({ generatedAt: now, summary: summarizeOverview([]), teams: [], attention: [] });
@@ -39,19 +31,7 @@ export function registerFacultyOverviewRoutes(app: Hono<Env>, { authMiddleware, 
     const teamIds = teams.map((t) => t.id);
     const cycleIds = [...new Set(teams.map((t) => t.cycleId))];
 
-    const [projects, communities, periods, updates, visits] = await Promise.all([
-      db.select({ id: schema.projects.id, teamId: schema.projects.teamId, title: schema.projects.title, status: schema.projects.status, updatedAt: schema.projects.updatedAt })
-        .from(schema.projects).where(inArray(schema.projects.teamId, teamIds)),
-      db.select({ teamId: schema.projects.teamId }).from(schema.communities)
-        .innerJoin(schema.projects, eq(schema.communities.projectId, schema.projects.id)).where(inArray(schema.projects.teamId, teamIds)),
-      db.select().from(schema.reportingPeriods).where(inArray(schema.reportingPeriods.cycleId, cycleIds)),
-      // Deliberately no summary/workCompleted/challenges/nextSteps: the overview never needs weekly update text.
-      db.select({ id: schema.weeklyUpdates.id, teamId: schema.weeklyUpdates.teamId, reportingPeriodId: schema.weeklyUpdates.reportingPeriodId, status: schema.weeklyUpdates.status, submittedAt: schema.weeklyUpdates.submittedAt, updatedAt: schema.weeklyUpdates.updatedAt })
-        .from(schema.weeklyUpdates).where(inArray(schema.weeklyUpdates.teamId, teamIds)),
-      db.select({ teamId: schema.projects.teamId, last: sql<Date | null>`max(${schema.fieldVisits.createdAt})` })
-        .from(schema.fieldVisits).innerJoin(schema.projects, eq(schema.fieldVisits.projectId, schema.projects.id))
-        .where(inArray(schema.projects.teamId, teamIds)).groupBy(schema.projects.teamId),
-    ]);
+    const { projects, communities, periods, updates, visits } = await loadOverviewFacts(teamIds, cycleIds);
 
     const projectByTeam = new Map(projects.map((p) => [p.teamId, p]));
     const communityTeams = new Set(communities.map((x) => x.teamId));
