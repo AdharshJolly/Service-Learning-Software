@@ -10,9 +10,8 @@ import { login, mutate, type Session } from '../support/http';
  * /api/teams/:id does) while the student's weekly-update submit is in flight.
  *
  *  - Sequential revocation: the guarantee holds today and is asserted normally.
- *  - Concurrent revocation: the guarantee does NOT hold today (the submit passed the pre-transaction membership check, waits
- *    on the team lock, then commits after the revocation). It is recorded with `it.fails`, so it stays green while the race
- *    exists and turns red the moment the gap is closed, prompting removal of `.fails`. Production code is not touched.
+ *  - Concurrent revocation: the submit passes the pre-transaction check, waits on the team lock, and re-checks membership under
+ *    that lock (access.ts takes the transaction as its reader), so the committed revocation is honoured. Closed in L6.
  */
 const timeout = (ms: number, what: string) =>
   new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`timed out waiting for ${what}`)), ms).unref());
@@ -76,9 +75,9 @@ describe('stale authorization after team membership is revoked', () => {
     expect(await updateAStatus()).toBe('DRAFT');
   });
 
-  // KNOWN FAILURE (audit F4): the in-flight submit already passed isTeamMember() on the pool; it then blocks on the team row
-  // lock held by the admin edit and, once the revocation commits, writes anyway. Desired contract: 403 and no write.
-  it.fails('concurrent: a submit in flight while membership is revoked must not succeed', async () => {
+  // Audit F4 (fixed in L6): the in-flight submit passes the pre-transaction check, then blocks on the team row lock held by the
+  // admin edit. Once the revocation commits it re-checks membership under that lock and is refused: 403 and no write.
+  it('concurrent: a submit in flight while membership is revoked must not succeed', async () => {
     let signalLocked!: () => void;
     const locked = new Promise<void>((r) => { signalLocked = r; });
     let release!: () => void;

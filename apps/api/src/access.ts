@@ -4,6 +4,12 @@ import { HttpError } from './errors';
 import type { UserRow } from './sessions';
 
 /**
+ * Where a relationship check reads. Defaults to the shared pool; a caller that decides authorization for a write passes its
+ * own transaction so the decision observes the same snapshot (and lock wait) as the write (audit F4).
+ */
+type Reader = Pick<typeof db, 'select'>;
+
+/**
  * Resource-relationship checks. Every handler that takes a team/project identifier goes through
  * these so ownership is decided server-side, from the session user, in one place.
  *
@@ -12,8 +18,8 @@ import type { UserRow } from './sessions';
  * identifiers cannot be probed. Admins see everything and get a real 404.
  */
 
-export async function isTeamMember(userId: string, teamId: string): Promise<boolean> {
-  const rows = await db.select({ studentId: schema.teamMembers.studentId })
+export async function isTeamMember(userId: string, teamId: string, reader: Reader = db): Promise<boolean> {
+  const rows = await reader.select({ studentId: schema.teamMembers.studentId })
     .from(schema.teamMembers)
     .innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
     .where(and(eq(schema.teamMembers.teamId, teamId), eq(schema.studentProfiles.userId, userId)))
@@ -21,8 +27,8 @@ export async function isTeamMember(userId: string, teamId: string): Promise<bool
   return rows.length > 0;
 }
 
-export async function isAssignedFaculty(userId: string, teamId: string): Promise<boolean> {
-  const rows = await db.select({ facultyId: schema.facultyAssignments.facultyId })
+export async function isAssignedFaculty(userId: string, teamId: string, reader: Reader = db): Promise<boolean> {
+  const rows = await reader.select({ facultyId: schema.facultyAssignments.facultyId })
     .from(schema.facultyAssignments)
     .innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
     .where(and(eq(schema.facultyAssignments.teamId, teamId), eq(schema.facultyProfiles.userId, userId)))
@@ -31,14 +37,14 @@ export async function isAssignedFaculty(userId: string, teamId: string): Promise
 }
 
 /** Relationship of the session user to a team: member (student), assigned (faculty), or admin. */
-export async function isRelatedToTeam(user: UserRow, teamId: string): Promise<boolean> {
+export async function isRelatedToTeam(user: UserRow, teamId: string, reader: Reader = db): Promise<boolean> {
   if (user.role === 'ADMIN') return true;
-  if (user.role === 'STUDENT') return isTeamMember(user.id, teamId);
-  return isAssignedFaculty(user.id, teamId);
+  if (user.role === 'STUDENT') return isTeamMember(user.id, teamId, reader);
+  return isAssignedFaculty(user.id, teamId, reader);
 }
 
-export async function requireTeamAccess(user: UserRow, teamId: string): Promise<void> {
-  if (!(await isRelatedToTeam(user, teamId))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
+export async function requireTeamAccess(user: UserRow, teamId: string, reader: Reader = db): Promise<void> {
+  if (!(await isRelatedToTeam(user, teamId, reader))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 }
 
 /**
