@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { api } from '@/lib/api';
+import { api, type Role } from '@/lib/api';
 import { LogOut, User as UserIcon, Activity, Users, Settings, Home, Menu, MapPinned } from 'lucide-react';
 import Link from 'next/link';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { NotificationCenter } from '@/components/notifications/notification-center';
 
 export function Header() {
   const router = useRouter();
@@ -83,6 +84,7 @@ export function Header() {
 
           <div className="flex items-center gap-4">
             <ThemeToggle />
+            {user && <NotificationCenter role={user.role as Role} />}
             
             {user && (
               <div className="flex items-center gap-4 border-l border-border pl-4">

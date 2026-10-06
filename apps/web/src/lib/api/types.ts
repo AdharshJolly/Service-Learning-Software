@@ -257,3 +257,23 @@ export interface ReportMeta {
   rendererVersion: number;
   artifacts: { format: ReportFormat; mimeType: string; sizeBytes: number; contentSha256: string }[];
 }
+
+// ---- Notifications (GET /api/notifications, WebSocket /api/notifications/stream) ----
+export type NotificationType =
+  | 'PROJECT_SUBMITTED' | 'PROJECT_APPROVED' | 'PROJECT_REJECTED' | 'PROJECT_STARTED'
+  | 'WEEKLY_UPDATE_SUBMITTED' | 'WEEKLY_UPDATE_REVIEWED' | 'WEEKLY_UPDATE_REVISION_REQUESTED' | 'WEEKLY_UPDATE_RESUBMITTED'
+  | 'FIELD_VISIT_RECORDED' | 'EVIDENCE_UPLOADED' | 'EVIDENCE_DELETED' | 'COMMUNITY_ADDED' | 'COMMUNITY_UPDATED';
+export interface NotificationItem {
+  id: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  actorUserId: string;
+  actorDisplayName: string;
+  entityType: string;
+  entityId: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  readAt: string | null;
+}
+export interface NotificationPage { notifications: NotificationItem[]; nextCursor: string | null }

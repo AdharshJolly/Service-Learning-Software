@@ -189,3 +189,15 @@ export const createReportSchema = z.discriminatedUnion('reportType', [
   z.object({ reportType: z.literal('FACULTY'), facultyId: z.string().uuid().optional(), formats: reportFormats, idempotencyKey }).strict(),
 ]);
 export type CreateReportInput = z.input<typeof createReportSchema>;
+
+// ---- Milestone K: in-app notifications (docs/notifications.md) ----
+
+export const NOTIFICATION_PAGE_DEFAULT = 20;
+export const NOTIFICATION_PAGE_MAX = 50;
+
+/** Query contract of GET /api/notifications. The cursor is opaque to clients; the server validates its shape. */
+export const notificationListQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(NOTIFICATION_PAGE_MAX).default(NOTIFICATION_PAGE_DEFAULT),
+  cursor: z.string().min(1).max(200).optional(),
+  unreadOnly: z.enum(['true', 'false']).optional().transform((v) => v === 'true'),
+});

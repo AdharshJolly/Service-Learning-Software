@@ -6,7 +6,7 @@ import type {
 import { API_URL } from './config';
 import type {
   AdminUser, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
-  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat,
+  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, NotificationPage,
 } from './types';
 
 /** Fired when the API answers 401 to an authenticated request. */
@@ -93,6 +93,22 @@ export const api = {
     } finally {
       csrfToken = null;
     }
+  },
+  async listNotifications(opts: { cursor?: string | null; limit?: number } = {}) {
+    const qs = new URLSearchParams();
+    if (opts.limit) qs.set('limit', String(opts.limit));
+    if (opts.cursor) qs.set('cursor', opts.cursor);
+    const q = qs.toString();
+    return request<NotificationPage>('GET', `/api/notifications${q ? `?${q}` : ''}`);
+  },
+  async getUnreadNotificationCount() {
+    return request<{ unreadCount: number }>('GET', '/api/notifications/unread-count');
+  },
+  async markNotificationRead(id: string) {
+    return request<{ id: string; unreadCount: number }>('POST', `/api/notifications/${encodeURIComponent(id)}/read`);
+  },
+  async markAllNotificationsRead() {
+    return request<{ updated: number; unreadCount: number }>('POST', '/api/notifications/read-all');
   },
   async getMe() {
     const res = await send<MeResponse>('GET', '/api/me');

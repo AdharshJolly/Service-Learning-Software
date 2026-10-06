@@ -79,6 +79,9 @@ const config = {
         sm: "calc(var(--radius) - 4px)",
       },
       keyframes: {
+        "toast-in": { from: { opacity: "0", transform: "translateY(12px)" }, to: { opacity: "1", transform: "translateY(0)" } },
+        "toast-out": { from: { opacity: "1", transform: "translateY(0)" }, to: { opacity: "0", transform: "translateY(12px)" } },
+        "toast-progress": { from: { transform: "scaleX(1)" }, to: { transform: "scaleX(0)" } },
         "accordion-down": {
           from: { height: "0" },
           to: { height: "var(--radix-accordion-content-height)" },
@@ -89,6 +92,8 @@ const config = {
         },
       },
       animation: {
+        "toast-in": "toast-in 0.25s ease-out both",
+        "toast-out": "toast-out 0.25s ease-in both",
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
       },

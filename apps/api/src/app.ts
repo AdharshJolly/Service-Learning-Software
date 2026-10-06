@@ -4,7 +4,7 @@ import { HTTPException } from 'hono/http-exception';
 import { cors } from 'hono/cors';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { zValidator } from '@hono/zod-validator';
-import { schema, eq, and, inArray, ne, isNull } from '@service-learning/db';
+import { schema, eq, and, inArray, ne, isNull, desc } from '@service-learning/db';
 import {
   loginSchema,
   createCycleSchema,
@@ -36,6 +36,10 @@ import { requireTeamAccess, isRelatedToTeam, isTeamMember, loadProjectForActor, 
 import { canTransition, availableTransitions, canEditProjectMetadata, type ProjectStatus } from './domain/project-workflow';
 import { canWriteCommunity, canRecordFieldWork } from './domain/field-work';
 import { registerFieldWorkRoutes } from './field-work';
+import { registerNotificationRoutes } from './notifications/routes';
+import { notificationHub } from './notifications/hub';
+import { transactionWithEvents, periodWeekNumber } from './notifications/recorder';
+import type { DomainEventType } from './notifications/events';
 import { registerMonitoringRoutes } from './monitoring';
 import { registerFacultyOverviewRoutes } from './faculty-overview';
 import { registerReportRoutes } from './reports';
@@ -64,6 +68,14 @@ function assertAllStudentsFound(found: { rollNumber: string }[], requested: stri
 }
 
 const config = getConfig();
+/** Workflow transitions that notify the team. COMPLETED is deliberately absent: it has no notification in the milestone scope. */
+const PROJECT_TRANSITION_EVENTS: Partial<Record<string, DomainEventType>> = {
+  PROPOSED: 'PROJECT_SUBMITTED',
+  APPROVED: 'PROJECT_APPROVED',
+  REJECTED: 'PROJECT_REJECTED',
+  IN_PROGRESS: 'PROJECT_STARTED',
+};
+
 const app = new Hono<Env>();
 
 /** Every JSON body is validated at the boundary; failures share one client-safe shape. */
@@ -220,6 +232,7 @@ app
     const session = c.get('session');
     if (session) {
       await revokeSession(session.id);
+      notificationHub.disconnectSession(session.id, 'logout');
       emitSecurityEvent({ type: 'LOGOUT', requestId: c.get('requestId'), userId: session.userId, ip: clientIp(c, config.proxy.trustProxy) });
       emitSecurityEvent({ type: 'SESSION_REVOKED', requestId: c.get('requestId'), userId: session.userId, detail: { reason: 'logout' } });
     }
@@ -430,7 +443,7 @@ app
       // Ownership comes from the session user, never from the request body.
       if (!(await isTeamMember(user.id, body.teamId))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 
-      const project = await db.transaction(async (tx) => {
+      const project = await transactionWithEvents(async (tx, emit) => {
         // Share-lock the team so a concurrent cycle change cannot interleave with this write.
         await tx.select({ id: schema.teams.id }).from(schema.teams).where(eq(schema.teams.id, body.teamId)).for('share');
         const [created] = await tx.insert(schema.projects).values({
@@ -440,8 +453,13 @@ app
           status: 'PROPOSED',
         }).returning();
         if (!created) throw new Error('Project insert returned no row');
-        await tx.insert(schema.projectStatusHistory).values({
+        const [history] = await tx.insert(schema.projectStatusHistory).values({
           projectId: created.id, fromStatus: null, toStatus: 'PROPOSED', actorUserId: user.id,
+        }).returning({ id: schema.projectStatusHistory.id });
+        if (!history) throw new Error('Status history insert returned no row');
+        await emit({
+          type: 'PROJECT_SUBMITTED', actorUserId: user.id, teamId: created.teamId, entityType: 'project', entityId: created.id,
+          occurrenceKey: history.id, payload: { projectId: created.id, projectTitle: created.title },
         });
         return created;
       });
@@ -466,7 +484,7 @@ app
       throw new HttpError(decision.http, decision.message, decision.code);
     }
 
-    const updated = await db.transaction(async (tx) => {
+    const updated = await transactionWithEvents(async (tx, emit) => {
       // (project.feedback is the reviewers' message to the team; a student's comment lives in history only.)
       // Compare-and-set on the status we validated against: if another request moved the project
       // in the meantime this matches no row and the stale request is refused instead of overwriting.
@@ -475,9 +493,17 @@ app
         .where(and(eq(schema.projects.id, project.id), eq(schema.projects.status, project.status)))
         .returning();
       if (!row) throw new HttpError(409, 'Project state changed; reload and try again', 'PROJECT_STATE_CONFLICT');
-      await tx.insert(schema.projectStatusHistory).values({
+      const [history] = await tx.insert(schema.projectStatusHistory).values({
         projectId: project.id, fromStatus: project.status, toStatus: targetStatus, actorUserId: user.id, comment: feedback || null,
-      });
+      }).returning({ id: schema.projectStatusHistory.id });
+      if (!history) throw new Error('Status history insert returned no row');
+      const eventType = PROJECT_TRANSITION_EVENTS[targetStatus];
+      if (eventType) {
+        await emit({
+          type: eventType, actorUserId: user.id, teamId: row.teamId, entityType: 'project', entityId: row.id,
+          occurrenceKey: history.id, payload: { projectId: row.id, projectTitle: row.title },
+        });
+      }
       return row;
     }).catch((err) => {
       if (err instanceof HttpError) logger.warn('audit', { event: 'project.transition.conflict', user: user.id, project: project.id, from: project.status, to: targetStatus });
@@ -561,7 +587,7 @@ app
     // One transaction. Locks: team (share) pins its cycle against a concurrent cycle change, the period
     // (share) pins it OPEN, and the existing update row (update) serializes writers so a stale request
     // re-reads the committed state instead of overwriting it.
-    const update = await db.transaction(async (tx) => {
+    const update = await transactionWithEvents(async (tx, emit) => {
       const [team] = await tx.select().from(schema.teams).where(eq(schema.teams.id, body.teamId)).for('share');
       if (!team) throw new HttpError(404, 'Team not found', 'NOT_FOUND');
 
@@ -595,6 +621,18 @@ app
           .where(and(eq(schema.weeklyUpdates.id, existing.id), eq(schema.weeklyUpdates.status, existing.status)))
           .returning();
         if (!row) throw new HttpError(409, 'Weekly update changed; reload and try again', 'WEEKLY_UPDATE_CONFLICT');
+        if (body.action === 'SUBMIT') {
+          // A prior review means this is a resubmission after a revision request (a DRAFT re-save in between does not hide that).
+          const [lastReview] = await tx.select({ id: schema.facultyReviews.id }).from(schema.facultyReviews)
+            .where(eq(schema.facultyReviews.weeklyUpdateId, row.id))
+            .orderBy(desc(schema.facultyReviews.createdAt), desc(schema.facultyReviews.id)).limit(1);
+          await emit({
+            type: lastReview ? 'WEEKLY_UPDATE_RESUBMITTED' : 'WEEKLY_UPDATE_SUBMITTED', actorUserId: user.id, teamId: team.id,
+            entityType: 'weekly_update', entityId: row.id,
+            occurrenceKey: lastReview ? `${row.id}:${lastReview.id}` : row.id,
+            payload: { weeklyUpdateId: row.id, weekNumber: period.weekNumber },
+          });
+        }
         return row;
       }
 
@@ -604,6 +642,12 @@ app
         .onConflictDoNothing({ target: [schema.weeklyUpdates.teamId, schema.weeklyUpdates.reportingPeriodId] })
         .returning();
       if (!row) throw new HttpError(409, 'Weekly update changed; reload and try again', 'WEEKLY_UPDATE_CONFLICT');
+      if (body.action === 'SUBMIT') {
+        await emit({
+          type: 'WEEKLY_UPDATE_SUBMITTED', actorUserId: user.id, teamId: team.id, entityType: 'weekly_update', entityId: row.id,
+          occurrenceKey: row.id, payload: { weeklyUpdateId: row.id, weekNumber: period.weekNumber },
+        });
+      }
       return row;
     });
     logger.info('audit', { event: `weekly-update.${body.action === 'SUBMIT' ? 'submit' : 'save'}`, user: user.id, team: body.teamId, update: update.id });
@@ -621,7 +665,7 @@ app
     if (!profile) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
     if (update.status !== 'SUBMITTED') throw new HttpError(409, 'Only SUBMITTED updates can be reviewed', 'INVALID_STATE');
 
-    const review = await db.transaction(async (tx) => {
+    const review = await transactionWithEvents(async (tx, emit) => {
       // Only a still-SUBMITTED update can be reviewed: two concurrent reviews cannot both succeed.
       const [moved] = await tx.update(schema.weeklyUpdates)
         .set({ status: body.status as 'REVIEWED' | 'NEEDS_REVISION', updatedAt: new Date() })
@@ -631,6 +675,13 @@ app
       const [created] = await tx.insert(schema.facultyReviews).values({
         weeklyUpdateId: updateId, facultyId: profile.id, remarks: body.remarks,
       }).returning();
+      if (!created) throw new Error('Review insert returned no row');
+      // One notification per review: a second revision request is a new review id, so it is never deduplicated away.
+      await emit({
+        type: body.status === 'NEEDS_REVISION' ? 'WEEKLY_UPDATE_REVISION_REQUESTED' : 'WEEKLY_UPDATE_REVIEWED',
+        actorUserId: user.id, teamId: update.teamId, entityType: 'weekly_update', entityId: updateId, occurrenceKey: created.id,
+        payload: { weeklyUpdateId: updateId, weekNumber: await periodWeekNumber(tx, update.reportingPeriodId) },
+      });
       return created;
     });
     logger.info('audit', { event: 'weekly-update.review', user: user.id, update: updateId, status: body.status });
@@ -681,6 +732,7 @@ app
           : [];
         return { user, revokedSessions: revoked.length };
       });
+      if (status === 'INACTIVE') notificationHub.disconnectUser(targetId, 'account deactivated');
       if (result.revokedSessions > 0) emitSecurityEvent({ type: 'SESSION_REVOKED', requestId: c.get('requestId'), userId: targetId, detail: { reason: 'user_status', actor: actor.id, count: result.revokedSessions } });
       logger.info('audit', { event: 'user.status', actor: actor.id, target: targetId, status: status, revokedSessions: result.revokedSessions });
       return c.json(result);
@@ -701,5 +753,6 @@ registerFieldWorkRoutes(app, { authMiddleware, roleMiddleware, validationHook })
 registerMonitoringRoutes(app, { authMiddleware, roleMiddleware, validationHook });
 registerFacultyOverviewRoutes(app, { authMiddleware, roleMiddleware });
 registerReportRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+registerNotificationRoutes(app, { authMiddleware, roleMiddleware, validationHook });
 
 export { app };
