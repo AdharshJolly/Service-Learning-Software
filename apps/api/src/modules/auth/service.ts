@@ -6,7 +6,7 @@ import { verifyPassword, verifyAgainstDummy } from '../../auth';
 import { createSession, revokeSession } from '../../sessions';
 import type { UserRow } from '../../sessions';
 import { deriveCsrfToken } from '../../security/tokens';
-import { securitySessionEvents, type SessionEvents } from '../../shared/session-events';
+import type { AppContext } from '../../shared/app-context';
 import { enforceRateLimit, resetRateLimit, accountSubject } from '../../rate-limit';
 import type { rateLimitContext } from '../../rate-limit/middleware';
 import { notificationHub } from '../../notifications/hub';
@@ -25,8 +25,7 @@ export type LoginResult =
   | { ok: false }
   | { ok: true; token: string; expiresAt: Date; body: { user: { id: string; email: string; role: string }; csrfToken: string } };
 
-export async function login({ email, password }: LoginInput, req: RequestInfo, events: SessionEvents = securitySessionEvents): Promise<LoginResult> {
-  const config = getConfig();
+export async function login({ email, password }: LoginInput, req: RequestInfo, { config, sessionEvents: events }: AppContext): Promise<LoginResult> {
   // The account bucket is keyed by the submitted login (hashed), whether or not the account exists, and is consumed only
   // by FAILED attempts: a correct password always succeeds (spamming a victim's address cannot lock them out) and
   // success clears the bucket. The per-IP bucket (route middleware) still throttles every attempt, fail-closed.
@@ -62,7 +61,7 @@ export async function login({ email, password }: LoginInput, req: RequestInfo, e
   };
 }
 
-export async function logout(session: { id: string; userId: string } | undefined, req: Pick<RequestInfo, 'requestId' | 'ip'>, events: SessionEvents = securitySessionEvents) {
+export async function logout(session: { id: string; userId: string } | undefined, req: Pick<RequestInfo, 'requestId' | 'ip'>, { sessionEvents: events }: Pick<AppContext, 'sessionEvents'>) {
   if (session) {
     await revokeSession(session.id);
     notificationHub.disconnectSession(session.id, 'logout');
@@ -71,8 +70,7 @@ export async function logout(session: { id: string; userId: string } | undefined
   }
 }
 
-export async function getMe(user: UserRow, sessionToken: string) {
-  const config = getConfig();
+export async function getMe(user: UserRow, sessionToken: string, { config }: Pick<AppContext, 'config'>) {
   let profile = null;
   if (user.role === 'STUDENT') {
     const [p] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id));

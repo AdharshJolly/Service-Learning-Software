@@ -3,7 +3,7 @@ import type { UpdateUserStatusInput } from '@service-learning/validation';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
 import type { UserRow } from '../../sessions';
-import { securitySessionEvents, type SessionEvents } from '../../shared/session-events';
+import type { SessionEvents } from '../../shared/session-events';
 import { notificationHub } from '../../notifications/hub';
 import { logger } from '../../observability/logger';
 
@@ -23,7 +23,7 @@ export async function listUsers() {
 }
 
 /** Account lifecycle: ACTIVE <-> INACTIVE only; users are never deleted so history stays attributable. */
-export async function updateUserStatus(actor: UserRow, targetId: string, body: UpdateUserStatusInput, requestId: string | undefined, events: SessionEvents = securitySessionEvents) {
+export async function updateUserStatus(actor: UserRow, targetId: string, body: UpdateUserStatusInput, requestId: string | undefined, events: SessionEvents) {
   const { status } = body;
 
   const result = await db.transaction(async (tx) => {
