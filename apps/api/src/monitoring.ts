@@ -1,4 +1,4 @@
-import type { Context, Hono, MiddlewareHandler } from 'hono';
+import type { Hono, MiddlewareHandler } from 'hono';
 import { rateLimitByUser } from './rate-limit/middleware';
 import { zValidator } from '@hono/zod-validator';
 import { schema, eq, and, inArray, isNull, desc, sql } from '@service-learning/db';
@@ -7,10 +7,11 @@ import { db } from './db';
 import { HttpError } from './errors';
 import { isRelatedToTeam } from './access';
 import type { UserRow } from './sessions';
-import { visitsWithEvidence } from './field-work';
+import { visitsWithEvidence } from './queries/field-visits';
 import { availableTransitions } from './domain/project-workflow';
 import { deriveAttention, summarizeWeekly, weeklyRows } from './domain/monitoring';
-import type { Env } from './app';
+import type { Env } from './shared/env';
+import type { ValidationHook } from './shared/validation-hook';
 
 /**
  * Faculty monitoring read model (Milestone G; docs/faculty-monitoring.md, ADR 17).
@@ -22,7 +23,7 @@ import type { Env } from './app';
 type Deps = {
   authMiddleware: MiddlewareHandler<Env>;
   roleMiddleware: (roles: string[]) => MiddlewareHandler<Env>;
-  validationHook: (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, c: Context) => Response | undefined;
+  validationHook: ValidationHook;
 };
 
 const RECENT_VISITS = 10;

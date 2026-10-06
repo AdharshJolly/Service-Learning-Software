@@ -1,9 +1,9 @@
-import type { Context, Hono, MiddlewareHandler } from 'hono';
+import type { Hono, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { rateLimitByUser } from './rate-limit/middleware';
 import { createHash, randomUUID } from 'node:crypto';
 import { zValidator } from '@hono/zod-validator';
-import { schema, eq, and, inArray, isNull, sql } from '@service-learning/db';
+import { schema, eq, and, isNull, sql } from '@service-learning/db';
 import {
   uuidParamSchema, upsertCommunitySchema, createFieldVisitSchema, updateFieldVisitSchema, evidenceMetadataSchema,
   EVIDENCE_MAX_BYTES, EVIDENCE_MAX_PER_VISIT,
@@ -29,25 +29,18 @@ import { transactionWithEvents } from './notifications/recorder';
  * policy matches the rest of the API: non-admins get one uniform 403 for "missing" and "not yours".
  */
 
-import type { Env } from './app';
+import type { Env } from './shared/env';
+import type { ValidationHook } from './shared/validation-hook';
+import { toEvidenceDto, visitsWithEvidence } from './queries/field-visits';
 type Deps = {
   authMiddleware: MiddlewareHandler<Env>;
   roleMiddleware: (roles: string[]) => MiddlewareHandler<Env>;
-  validationHook: (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, c: Context) => Response | undefined;
+  validationHook: ValidationHook;
 };
 
 type EvidenceRow = typeof schema.evidence.$inferSelect;
 type VisitRow = typeof schema.fieldVisits.$inferSelect;
 type ProjectRow = typeof schema.projects.$inferSelect;
-
-/** Public shape of evidence: never exposes the storage key or content hash. */
-export function toEvidenceDto(e: EvidenceRow) {
-  return {
-    id: e.id, visitId: e.visitId, uploadedById: e.uploadedById, type: e.type, fileName: e.fileName, mimeType: e.mimeType,
-    sizeBytes: e.sizeBytes, caption: e.caption, capturedAt: e.capturedAt, latitude: e.latitude, longitude: e.longitude,
-    locationSource: e.locationSource, createdAt: e.createdAt,
-  };
-}
 
 const forbidden = (user: UserRow) =>
   user.role === 'ADMIN' ? new HttpError(404, 'Not found', 'NOT_FOUND') : new HttpError(403, 'Forbidden', 'FORBIDDEN');
@@ -80,22 +73,6 @@ async function loadEvidenceForActor(user: UserRow, evidenceId: string) {
   // Deleted evidence is gone for everyone, including the team (the row is retained for audit only).
   if (row.evidence.deletedAt) throw new HttpError(404, 'Not found', 'NOT_FOUND');
   return row;
-}
-
-export async function visitsWithEvidence(visits: VisitRow[]) {
-  if (visits.length === 0) return [];
-  const ids = visits.map((v) => v.id);
-  const [files, creators] = await Promise.all([
-    db.select().from(schema.evidence).where(and(inArray(schema.evidence.visitId, ids), isNull(schema.evidence.deletedAt))).orderBy(schema.evidence.createdAt),
-    db.select({ id: schema.studentProfiles.id, name: schema.studentProfiles.name }).from(schema.studentProfiles)
-      .where(inArray(schema.studentProfiles.id, [...new Set(visits.map((v) => v.createdById))])),
-  ]);
-  const names = new Map(creators.map((c) => [c.id, c.name]));
-  return visits.map((v) => ({
-    ...v,
-    createdByName: names.get(v.createdById) ?? null,
-    evidence: files.filter((f) => f.visitId === v.id).map(toEvidenceDto),
-  }));
 }
 
 /** Lock the project row (shared) inside a transaction and return its *current* status: a concurrent project
