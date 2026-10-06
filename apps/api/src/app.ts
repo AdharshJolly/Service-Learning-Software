@@ -28,126 +28,137 @@ import { registerNotificationRoutes } from './notifications/routes';
 import type { Env } from './shared/env';
 import { SESSION_COOKIE } from './shared/session-cookie';
 import { validationHook } from './shared/validation-hook';
+import type { AppContext } from './shared/app-context';
+import { securitySessionEvents } from './shared/session-events';
 
-const config = getConfig();
+/** Composition root: the one place concrete dependencies are chosen. Everything below receives them through `ctx`. */
+export function createAppContext(): AppContext {
+  return { config: getConfig(), sessionEvents: securitySessionEvents };
+}
 
-const app = new Hono<Env>();
+/** Builds the Hono app (middleware order, error mapping, route registration) from an explicit context. */
+export function createApp(ctx: AppContext): Hono<Env> {
+  const { config } = ctx;
+  const app = new Hono<Env>();
 
-app.use('*', requestContext());
-app.use('*', securityHeaders({ hsts: config.isProduction }));
+  app.use('*', requestContext());
+  app.use('*', securityHeaders({ hsts: config.isProduction }));
 
-// Origin allowlist (defence layer independent of CORS, which only governs what browsers may *read*).
-app.use('*', async (c, next) => {
-  const decision = checkOrigin(c.req.method, c.req.header('Origin'), config.allowedOrigins);
-  if (!decision.ok) {
-    emitSecurityEvent({ type: 'INVALID_ORIGIN', requestId: c.get('requestId'), ip: clientIp(c, config.proxy.trustProxy), detail: { reason: decision.reason, method: c.req.method, route: c.req.path } });
-    return c.json({ error: 'Forbidden', code: decision.reason }, 403);
-  }
-  await next();
-});
-
-// CORS: explicit allowlist from configuration; credentials only ever paired with explicit origins.
-app.use('*', cors({
-  origin: (origin) => (config.allowedOrigins.includes(origin) ? origin : null),
-  credentials: true,
-  allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'X-CSRF-Token', REQUEST_ID_HEADER],
-  exposeHeaders: [REQUEST_ID_HEADER, 'Retry-After'],
-  maxAge: 600,
-}));
-
-// Resolve the server-side session (if any) from the cookie. Never trusts client-provided identity.
-app.use('*', async (c, next) => {
-  const token = getCookie(c, SESSION_COOKIE, 'host');
-  if (token) {
-    const resolved = await resolveSession(token);
-    if (resolved) {
-      c.set('sessionToken', token);
-      c.set('session', resolved.session);
-      c.set('user', resolved.user);
+  // Origin allowlist (defence layer independent of CORS, which only governs what browsers may *read*).
+  app.use('*', async (c, next) => {
+    const decision = checkOrigin(c.req.method, c.req.header('Origin'), config.allowedOrigins);
+    if (!decision.ok) {
+      emitSecurityEvent({ type: 'INVALID_ORIGIN', requestId: c.get('requestId'), ip: clientIp(c, config.proxy.trustProxy), detail: { reason: decision.reason, method: c.req.method, route: c.req.path } });
+      return c.json({ error: 'Forbidden', code: decision.reason }, 403);
     }
-  }
-  await next();
-});
+    await next();
+  });
 
-// CSRF: every state-changing request that carries a valid session must present that session's token.
-// (Login has no session yet and is protected by the Origin check; unauthenticated mutations are
-// rejected with 401 by authMiddleware, and logout without a session is a harmless idempotent clear.)
-app.use('*', async (c, next) => {
-  if (MUTATING_METHODS.has(c.req.method) && c.get('session')) {
-    const provided = c.req.header('X-CSRF-Token');
-    if (!verifyCsrfToken(provided, c.get('sessionToken'), config.sessionSecret)) {
-      emitSecurityEvent({ type: 'CSRF_FAILURE', requestId: c.get('requestId'), userId: c.get('user').id, ip: clientIp(c, config.proxy.trustProxy), detail: { method: c.req.method, route: c.req.path } });
-      return c.json({ error: 'Forbidden', code: 'CSRF_INVALID' }, 403);
+  // CORS: explicit allowlist from configuration; credentials only ever paired with explicit origins.
+  app.use('*', cors({
+    origin: (origin) => (config.allowedOrigins.includes(origin) ? origin : null),
+    credentials: true,
+    allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+    allowHeaders: ['Content-Type', 'X-CSRF-Token', REQUEST_ID_HEADER],
+    exposeHeaders: [REQUEST_ID_HEADER, 'Retry-After'],
+    maxAge: 600,
+  }));
+
+  // Resolve the server-side session (if any) from the cookie. Never trusts client-provided identity.
+  app.use('*', async (c, next) => {
+    const token = getCookie(c, SESSION_COOKIE, 'host');
+    if (token) {
+      const resolved = await resolveSession(token);
+      if (resolved) {
+        c.set('sessionToken', token);
+        c.set('session', resolved.session);
+        c.set('user', resolved.user);
+      }
     }
-  }
-  await next();
-});
+    await next();
+  });
 
-// Body-size cap for JSON endpoints (uploads are multipart and enforce their own, larger cap).
-const jsonBodyLimit = bodyLimit({ maxSize: config.limits.maxJsonBodyBytes, onError: (c) => c.json({ error: 'Request body is too large', code: 'BODY_TOO_LARGE' }, 413) });
-app.use('*', async (c, next) => {
-  if (MUTATING_METHODS.has(c.req.method) && !(c.req.header('Content-Type') ?? '').toLowerCase().startsWith('multipart/')) return jsonBodyLimit(c, next);
-  await next();
-});
-
-// General abuse ceiling for authenticated state changes (per user). Fails open if the limiter backend is down.
-app.use('*', async (c, next) => {
-  if (MUTATING_METHODS.has(c.req.method) && c.get('user')) await enforceRateLimit('mutation', `user:${c.get('user').id}`, rateLimitContext(c as never));
-  await next();
-});
-
-const authMiddleware: MiddlewareHandler<Env> = async (c, next) => {
-  if (!c.get('user')) return c.json({ error: 'Unauthorized', code: 'UNAUTHENTICATED' }, 401);
-  await next();
-};
-
-const roleMiddleware = (allowedRoles: string[]): MiddlewareHandler<Env> => async (c, next) => {
-  const user = c.get('user');
-  if (!user || !allowedRoles.includes(user.role)) {
-    emitSecurityEvent({ type: 'FORBIDDEN_ACCESS', requestId: c.get('requestId'), userId: user?.id, ip: clientIp(c, config.proxy.trustProxy), detail: { route: c.req.path, reason: 'role' } });
-    return c.json({ error: 'Forbidden', code: 'FORBIDDEN' }, 403);
-  }
-  await next();
-};
-
-app.onError((err, c) => {
-  if (err instanceof HttpError) {
-    if (err.status === 403) {
-      emitSecurityEvent({ type: 'FORBIDDEN_ACCESS', requestId: c.get('requestId'), userId: c.get('user')?.id, ip: clientIp(c, config.proxy.trustProxy), detail: { route: c.req.path, code: err.code } });
+  // CSRF: every state-changing request that carries a valid session must present that session's token.
+  // (Login has no session yet and is protected by the Origin check; unauthenticated mutations are
+  // rejected with 401 by authMiddleware, and logout without a session is a harmless idempotent clear.)
+  app.use('*', async (c, next) => {
+    if (MUTATING_METHODS.has(c.req.method) && c.get('session')) {
+      const provided = c.req.header('X-CSRF-Token');
+      if (!verifyCsrfToken(provided, c.get('sessionToken'), config.sessionSecret)) {
+        emitSecurityEvent({ type: 'CSRF_FAILURE', requestId: c.get('requestId'), userId: c.get('user').id, ip: clientIp(c, config.proxy.trustProxy), detail: { method: c.req.method, route: c.req.path } });
+        return c.json({ error: 'Forbidden', code: 'CSRF_INVALID' }, 403);
+      }
     }
-    for (const [k, v] of Object.entries(err.headers ?? {})) c.header(k, v);
-    return c.json({ error: err.message, ...(err.code ? { code: err.code } : {}) }, err.status);
-  }
-  // A body the JSON parser rejects is the client's mistake, not a server fault.
-  if (err instanceof HTTPException && err.status === 400) return c.json({ error: 'Malformed request body', code: 'VALIDATION_FAILED' }, 400);
-  // Postgres constraint violations from postgres-js: map to stable, non-leaky client errors.
-  const pgCode = (err as { code?: string }).code;
-  if (pgCode === '23505') {
-    // Deterministic codes for the invariants the database itself enforces (they win races the app-level checks cannot).
-    const constraint = (err as { constraint_name?: string }).constraint_name;
-    if (constraint === 'team_members_student_id_unique') return c.json({ error: 'A student is already assigned to a team', code: 'STUDENT_ALREADY_ASSIGNED' }, 409);
-    if (constraint === 'weekly_updates_team_period_idx') return c.json({ error: 'Weekly update changed; reload and try again', code: 'WEEKLY_UPDATE_CONFLICT' }, 409);
-    if (constraint === 'evidence_visit_content_unique') return c.json({ error: 'This file is already attached to the visit', code: 'EVIDENCE_DUPLICATE' }, 409);
-    if (constraint === 'communities_project_id_unique') return c.json({ error: 'Community changed; reload and try again', code: 'COMMUNITY_CONFLICT' }, 409);
-    return c.json({ error: 'Resource already exists', code: 'CONFLICT' }, 409);
-  }
-  if (pgCode === '23503') return c.json({ error: 'Referenced resource does not exist', code: 'REFERENCE_NOT_FOUND' }, 400);
-  if (pgCode === '22P02') return c.json({ error: 'Invalid identifier', code: 'VALIDATION_FAILED' }, 400);
-  logger.error('unhandled_error', { requestId: c.get('requestId'), method: c.req.method, route: c.req.routePath, error: err });
-  return c.json({ error: 'Internal server error', code: 'INTERNAL', requestId: c.get('requestId') }, 500);
-});
+    await next();
+  });
 
-registerAuthRoutes(app, { authMiddleware, roleMiddleware, validationHook });
-registerTeamRoutes(app, { authMiddleware, roleMiddleware, validationHook });
-registerProjectRoutes(app, { authMiddleware, roleMiddleware, validationHook });
-registerWeeklyUpdateRoutes(app, { authMiddleware, roleMiddleware, validationHook });
-registerUserRoutes(app, { authMiddleware, roleMiddleware, validationHook });
-registerHealthRoutes(app);
-registerFieldWorkRoutes(app, { authMiddleware, roleMiddleware, validationHook });
-registerMonitoringRoutes(app, { authMiddleware, roleMiddleware, validationHook });
-registerFacultyOverviewRoutes(app, { authMiddleware, roleMiddleware });
-registerReportRoutes(app, { authMiddleware, roleMiddleware, validationHook });
-registerNotificationRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+  // Body-size cap for JSON endpoints (uploads are multipart and enforce their own, larger cap).
+  const jsonBodyLimit = bodyLimit({ maxSize: config.limits.maxJsonBodyBytes, onError: (c) => c.json({ error: 'Request body is too large', code: 'BODY_TOO_LARGE' }, 413) });
+  app.use('*', async (c, next) => {
+    if (MUTATING_METHODS.has(c.req.method) && !(c.req.header('Content-Type') ?? '').toLowerCase().startsWith('multipart/')) return jsonBodyLimit(c, next);
+    await next();
+  });
 
-export { app };
+  // General abuse ceiling for authenticated state changes (per user). Fails open if the limiter backend is down.
+  app.use('*', async (c, next) => {
+    if (MUTATING_METHODS.has(c.req.method) && c.get('user')) await enforceRateLimit('mutation', `user:${c.get('user').id}`, rateLimitContext(c as never));
+    await next();
+  });
+
+  const authMiddleware: MiddlewareHandler<Env> = async (c, next) => {
+    if (!c.get('user')) return c.json({ error: 'Unauthorized', code: 'UNAUTHENTICATED' }, 401);
+    await next();
+  };
+
+  const roleMiddleware = (allowedRoles: string[]): MiddlewareHandler<Env> => async (c, next) => {
+    const user = c.get('user');
+    if (!user || !allowedRoles.includes(user.role)) {
+      emitSecurityEvent({ type: 'FORBIDDEN_ACCESS', requestId: c.get('requestId'), userId: user?.id, ip: clientIp(c, config.proxy.trustProxy), detail: { route: c.req.path, reason: 'role' } });
+      return c.json({ error: 'Forbidden', code: 'FORBIDDEN' }, 403);
+    }
+    await next();
+  };
+
+  app.onError((err, c) => {
+    if (err instanceof HttpError) {
+      if (err.status === 403) {
+        emitSecurityEvent({ type: 'FORBIDDEN_ACCESS', requestId: c.get('requestId'), userId: c.get('user')?.id, ip: clientIp(c, config.proxy.trustProxy), detail: { route: c.req.path, code: err.code } });
+      }
+      for (const [k, v] of Object.entries(err.headers ?? {})) c.header(k, v);
+      return c.json({ error: err.message, ...(err.code ? { code: err.code } : {}) }, err.status);
+    }
+    // A body the JSON parser rejects is the client's mistake, not a server fault.
+    if (err instanceof HTTPException && err.status === 400) return c.json({ error: 'Malformed request body', code: 'VALIDATION_FAILED' }, 400);
+    // Postgres constraint violations from postgres-js: map to stable, non-leaky client errors.
+    const pgCode = (err as { code?: string }).code;
+    if (pgCode === '23505') {
+      // Deterministic codes for the invariants the database itself enforces (they win races the app-level checks cannot).
+      const constraint = (err as { constraint_name?: string }).constraint_name;
+      if (constraint === 'team_members_student_id_unique') return c.json({ error: 'A student is already assigned to a team', code: 'STUDENT_ALREADY_ASSIGNED' }, 409);
+      if (constraint === 'weekly_updates_team_period_idx') return c.json({ error: 'Weekly update changed; reload and try again', code: 'WEEKLY_UPDATE_CONFLICT' }, 409);
+      if (constraint === 'evidence_visit_content_unique') return c.json({ error: 'This file is already attached to the visit', code: 'EVIDENCE_DUPLICATE' }, 409);
+      if (constraint === 'communities_project_id_unique') return c.json({ error: 'Community changed; reload and try again', code: 'COMMUNITY_CONFLICT' }, 409);
+      return c.json({ error: 'Resource already exists', code: 'CONFLICT' }, 409);
+    }
+    if (pgCode === '23503') return c.json({ error: 'Referenced resource does not exist', code: 'REFERENCE_NOT_FOUND' }, 400);
+    if (pgCode === '22P02') return c.json({ error: 'Invalid identifier', code: 'VALIDATION_FAILED' }, 400);
+    logger.error('unhandled_error', { requestId: c.get('requestId'), method: c.req.method, route: c.req.routePath, error: err });
+    return c.json({ error: 'Internal server error', code: 'INTERNAL', requestId: c.get('requestId') }, 500);
+  });
+
+  registerAuthRoutes(app, { authMiddleware, roleMiddleware, validationHook, ctx });
+  registerTeamRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+  registerProjectRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+  registerWeeklyUpdateRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+  registerUserRoutes(app, { authMiddleware, roleMiddleware, validationHook, ctx });
+  registerHealthRoutes(app);
+  registerFieldWorkRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+  registerMonitoringRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+  registerFacultyOverviewRoutes(app, { authMiddleware, roleMiddleware });
+  registerReportRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+  registerNotificationRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+
+  return app;
+}
+
+export const app = createApp(createAppContext());

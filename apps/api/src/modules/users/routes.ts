@@ -3,6 +3,7 @@ import { zValidator } from '@hono/zod-validator';
 import { updateUserStatusSchema, uuidParamSchema } from '@service-learning/validation';
 import type { UserRow } from '../../sessions';
 import type { Env } from '../../shared/env';
+import type { AppContext } from '../../shared/app-context';
 import type { ValidationHook } from '../../shared/validation-hook';
 import { listUsers, updateUserStatus } from './service';
 
@@ -10,9 +11,10 @@ type Deps = {
   authMiddleware: MiddlewareHandler<Env>;
   roleMiddleware: (roles: string[]) => MiddlewareHandler<Env>;
   validationHook: ValidationHook;
+  ctx: AppContext;
 };
 
-export function registerUserRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook }: Deps) {
+export function registerUserRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook, ctx }: Deps) {
   app.get('/api/users', authMiddleware, roleMiddleware(['ADMIN']), async (c) => {
     return c.json(await listUsers());
   });
@@ -23,7 +25,7 @@ export function registerUserRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
       const { id: targetId } = c.req.valid('param');
       const body = c.req.valid('json');
       const actor = c.get('user') as UserRow;
-      const result = await updateUserStatus(actor, targetId, body, c.get('requestId'));
+      const result = await updateUserStatus(actor, targetId, body, c.get('requestId'), ctx.sessionEvents);
       return c.json(result);
     });
 }
