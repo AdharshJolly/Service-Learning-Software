@@ -7,11 +7,24 @@ import * as schema from './schema';
  * Create a database handle. The connection string is always supplied by the caller
  * (validated configuration) — there is intentionally no default database URL.
  */
-export function createDb(connectionString: string, options: { max?: number } = {}) {
+export interface DbPoolOptions {
+  max?: number;
+  idleTimeoutSeconds?: number;
+  connectTimeoutSeconds?: number;
+  /** 0 disables the server-side statement timeout. */
+  statementTimeoutMs?: number;
+}
+
+export function createDb(connectionString: string, options: DbPoolOptions = {}) {
   if (!connectionString) {
     throw new Error('A database connection string is required.');
   }
-  const client = postgres(connectionString, { max: options.max });
+  const client = postgres(connectionString, {
+    max: options.max,
+    idle_timeout: options.idleTimeoutSeconds,
+    connect_timeout: options.connectTimeoutSeconds,
+    ...(options.statementTimeoutMs ? { connection: { statement_timeout: options.statementTimeoutMs } } : {}),
+  });
   const db = drizzle(client, { schema });
   return { db, close: () => client.end({ timeout: 5 }) };
 }

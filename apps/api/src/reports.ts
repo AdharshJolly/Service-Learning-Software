@@ -1,10 +1,12 @@
 import type { Context, Hono, MiddlewareHandler } from 'hono';
+import { rateLimitByUser } from './rate-limit/middleware';
 import { zValidator } from '@hono/zod-validator';
 import { createReportSchema, uuidParamSchema, REPORT_FORMATS, type ReportFormat } from '@service-learning/validation';
 import { HttpError } from './errors';
 import type { UserRow } from './sessions';
 import { createReport, getReport, getReportFile } from './reporting/service';
 import type { Env } from './app';
+import { logger } from './observability/logger';
 
 /**
  * Report routes (Milestone I; docs/reporting.md, ADR 19-21).
@@ -24,7 +26,7 @@ type Deps = {
 const dto = (r: Awaited<ReturnType<typeof getReport>>) => ({ report: r });
 
 export function registerReportRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook }: Deps) {
-  app.post('/api/reports', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), zValidator('json', createReportSchema, validationHook), async (c) => {
+  app.post('/api/reports', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), rateLimitByUser('report'), zValidator('json', createReportSchema, validationHook), async (c) => {
     const user = c.get('user') as UserRow;
     const { report, replay } = await createReport(user, c.req.valid('json'));
     return c.json({ ...dto(report), idempotentReplay: replay }, replay ? 200 : 201);
@@ -35,7 +37,7 @@ export function registerReportRoutes(app: Hono<Env>, { authMiddleware, roleMiddl
     return c.json(dto(await getReport(c.get('user') as UserRow, id)));
   });
 
-  app.get('/api/reports/:id/file', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+  app.get('/api/reports/:id/file', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), rateLimitByUser('expensiveRead'), zValidator('param', uuidParamSchema, validationHook), async (c) => {
     const { id } = c.req.valid('param');
     const format = (c.req.query('format') ?? '').toUpperCase();
     if (!(REPORT_FORMATS as readonly string[]).includes(format)) {
@@ -43,7 +45,7 @@ export function registerReportRoutes(app: Hono<Env>, { authMiddleware, roleMiddl
     }
     const user = c.get('user') as UserRow;
     const file = await getReportFile(user, id, format as ReportFormat);
-    console.info(`[audit] report.download user=${user.id} report=${id} format=${format}`);
+    logger.info('audit', { event: 'report.download', user: user.id, report: id, format: format });
     // Always a download, never rendered in the API origin; the type comes from the stored artifact record.
     return new Response(file.bytes, {
       headers: {

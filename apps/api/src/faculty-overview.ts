@@ -1,4 +1,5 @@
 import type { Hono, MiddlewareHandler } from 'hono';
+import { rateLimitByUser } from './rate-limit/middleware';
 import { schema, eq, inArray, sql } from '@service-learning/db';
 import { db } from './db';
 import type { UserRow } from './sessions';
@@ -19,7 +20,7 @@ import type { Env } from './app';
 type Deps = { authMiddleware: MiddlewareHandler<Env>; roleMiddleware: (roles: string[]) => MiddlewareHandler<Env> };
 
 export function registerFacultyOverviewRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware }: Deps) {
-  app.get('/api/faculty/overview', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), async (c) => {
+  app.get('/api/faculty/overview', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), rateLimitByUser('expensiveRead'), async (c) => {
     const user = c.get('user') as UserRow;
     const now = new Date();
 

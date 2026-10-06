@@ -10,9 +10,29 @@ app.service-learning.test {
 	reverse_proxy {$UPSTREAM_HOST:127.0.0.1}:3000
 }
 
+# Production-like hardening for the API origin (mirrors docs/deployment.md):
+#  - request_body: edge cap above the app's own limits (5 MB evidence + multipart overhead); the API enforces the exact ones.
+#  - timeouts: slowloris/stuck-client protection at the edge; report generation is synchronous and fast, so 30s is ample.
+#  - X-Forwarded-For: Caddy REPLACES any client-supplied value (no trusted_proxies configured), so the API's
+#    TRUST_PROXY=true "last entry" is always the address Caddy saw. Do not add trusted_proxies without revisiting that.
+#  - HSTS is sent here only; the API never emits it (it also serves plain HTTP in dev).
 api.service-learning.test {
 	tls internal
-	reverse_proxy {$UPSTREAM_HOST:127.0.0.1}:3001
+	request_body {
+		max_size 6MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy {$UPSTREAM_HOST:127.0.0.1}:3001 {
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 30s
+			read_timeout 30s
+			write_timeout 30s
+		}
+	}
 }
 
 # E2E only: a same-site sibling origin that is deliberately NOT on the API's allowlist. Playwright uses it

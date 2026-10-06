@@ -89,3 +89,18 @@
 ## 21. Generated Artifacts Use the Storage Abstraction, Written Blob-First
 - **Decision**: `EvidenceStorage` became the domain-neutral `ArtifactStorage` (adds `exists`); reports use their own `reports/` key namespace and root (`REPORT_STORAGE_DIR`). Keys are server-generated and strictly validated. Blobs are written before the rows; failures remove them; downloads verify size and sha-256. Idempotency is a per-user key backed by a partial unique index, not a lock or queue.
 - **Reasons**: the database never references a missing object; concurrent duplicates cannot corrupt state; no distributed machinery is justified for small synchronous artifacts. Asynchronous generation, retention and cloud storage are documented boundaries, not built.
+
+## 22. Infrastructure Sits Behind Internal Interfaces, With Local Implementations First
+- **Decision**: application -> stable internal interface -> implementation chosen by env var. Storage (`ArtifactStorage`: local disk, S3-compatible/MinIO), rate limiting (`RateLimiter`: Redis, in-memory for tests) and malware scanning (`MalwareScanner`: none/test, ClamAV) each have one interface, one contract/behaviour test shared by every implementation, and an explicit selector in `config.ts`. No cloud-provider implementation exists in the repository, and nothing requires a hosted service to run or test the app.
+- **Reasons**: the whole system stays runnable and testable on one machine with Docker Compose; moving to a hosted object store or managed Redis later is a configuration change (S3 speaks the same protocol as MinIO), not a rewrite; there are no silent fallbacks, so production fails fast instead of quietly using local disk. The S3 client and Redis (RESP2) client are small, hand-written and dependency-free because no new packages were needed.
+- **Trade-offs**: the hand-written SigV4/RESP clients cover only the operations used and are tested against MinIO and a local Redis only.
+
+## 23. Rate Limiting Is a Redis Token Bucket Evaluated Atomically in Lua
+- **Decision**: one Lua script per `consume` reads Redis server time (`TIME`), refills, takes tokens and sets `PEXPIRE`; policies are `capacity/windowSeconds` per named policy (login IP, login account, mutation, upload, report, expensive read). Login, upload and report **fail closed** (503) when Redis is unavailable; mutation and expensive reads **fail open** and log.
+- **Reasons**: atomicity makes concurrent requests across instances count exactly (concurrency-tested); server time removes client clock skew; a bucket allows short bursts yet bounds sustained rate; failure mode is chosen per risk: unthrottled credential guessing, scanning and rendering are themselves the hazard, while ordinary authenticated traffic should survive a Redis outage.
+- **Rejected**: fixed-window counters (boundary bursts), per-process memory limits in production (not shared), IP-only login limits (distributed guessing of one account).
+
+## 24. Malware Scanning Is a Local Boundary, Mandatory in Production
+- **Decision**: uploads pass a `MalwareScanner` after content sniffing and before metadata sanitisation and storage. ClamAV runs locally via clamd (INSTREAM) in Docker; no external scanning API. Production defaults to scanning required: a scanner error rejects the upload and is never treated as clean. Infected files return 422 `MALWARE_DETECTED`, store nothing and raise a security event.
+- **Reasons**: keeps evidence handling inside the deployment boundary and free of third-party data sharing; the interface lets tests use a deterministic scanner (EICAR) without ClamAV.
+- **Honest limits**: signature-based detection is defence in depth, not a guarantee. See [production-readiness.md](production-readiness.md).

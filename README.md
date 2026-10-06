@@ -48,7 +48,7 @@ The API is the single security authority. Details: [docs/architecture-security.m
    ```
    The API refuses to start with missing/invalid configuration. See the variable reference in
    [docs/architecture-security.md](docs/architecture-security.md#environment-variables).
-3. **Database**: `docker compose up -d db`, then `bun run db:migrate` and (development data only) `bun run db:seed`.
+3. **Database**: `docker compose up -d db redis` (Redis is needed when `RATE_LIMIT_PROVIDER=redis`; use `memory` for a single local process), then `bun run db:migrate` and (development data only) `bun run db:seed`.
 4. **Local HTTPS (two origins)**: one-time hosts-file + CA-trust setup in [docs/local-https.md](docs/local-https.md), then
    `docker compose --profile https up -d caddy`.
 5. **Run**: `bun run dev` → https://app.service-learning.test (web) and https://api.service-learning.test (API).
@@ -63,6 +63,20 @@ The API is the single security authority. Details: [docs/architecture-security.m
 | `bun run test:e2e` | Playwright browser tests over the real two-origin HTTPS stack ([docs/testing.md](docs/testing.md)) |
 | `bun run build` | Build web and API |
 | `bun run db:generate` / `db:migrate` | Create / apply tracked Drizzle migrations (`packages/db/drizzle`) |
+
+## Local infrastructure (Milestone J)
+
+Everything runs locally; no cloud account is needed. Details: [docs/production-readiness.md](docs/production-readiness.md).
+
+| Stack | Command |
+| --- | --- |
+| Minimal (Postgres + Redis) | `docker compose up -d db redis` (+ `--profile https up -d caddy`) |
+| Full (adds MinIO + ClamAV) | `docker compose --profile full up -d` |
+| Storage audit (report-only) | `bun --cwd apps/api run storage:reconcile [-- --verify]` |
+| MinIO bucket bootstrap | `bun --cwd apps/api run storage:init-bucket` |
+| Infra tests (Redis, MinIO, migrations) | `bun --cwd apps/api run test:infra` |
+
+Health: `GET /health/live`, `GET /health/ready`.
 
 ## Development Credentials (Seed Data)
 
