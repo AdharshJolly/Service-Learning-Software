@@ -27,6 +27,11 @@ export class InMemoryRateLimiter implements RateLimiter {
     return { allowed: step.allowed, remaining: Math.floor(step.tokens), retryAfterSeconds: step.retryAfterSeconds };
   }
 
+  async reset(key: string): Promise<void> {
+    if (this.failing) throw new Error('in-memory limiter forced failure');
+    this.buckets.delete(key);
+  }
+
   size(): number {
     return this.buckets.size;
   }

@@ -35,6 +35,14 @@ describe('RedisTokenBucketRateLimiter (real Redis)', () => {
     expect(r2.remaining).toBe(1);
   });
 
+  it('reset makes a spent bucket full again', async () => {
+    const k = key('reset');
+    for (let i = 0; i < 2; i++) await a.consume({ key: k, policy: policy(2, 0.001) });
+    expect((await a.consume({ key: k, policy: policy(2, 0.001) })).allowed).toBe(false);
+    await b.reset(k);
+    expect(await a.consume({ key: k, policy: policy(2, 0.001) })).toEqual({ allowed: true, remaining: 1, retryAfterSeconds: 0 });
+  });
+
   it('rejects once the capacity is spent and returns a Retry-After of at least 1 second', async () => {
     const k = key('capacity');
     for (let i = 0; i < 3; i++) expect((await a.consume({ key: k, policy: policy(3, 0.5) })).allowed).toBe(true);

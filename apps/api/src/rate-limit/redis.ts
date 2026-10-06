@@ -58,6 +58,10 @@ export class RedisTokenBucketRateLimiter implements RateLimiter {
     return { allowed: allowed === 1, remaining: remaining!, retryAfterSeconds: allowed === 1 ? 0 : retry! };
   }
 
+  async reset(key: string): Promise<void> {
+    await this.client.command('DEL', key);
+  }
+
   async ping(): Promise<void> {
     const r = await this.client.command('PING');
     if (r !== 'PONG') throw new Error('Unexpected PING reply');

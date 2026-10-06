@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { resetAndSeed, FX } from '../support/fixtures';
-import { call, login, mutate, type Session } from '../support/http';
+import { call, login, mutate, COOKIE_NAME, type Session } from '../support/http';
 import { arrangeFieldWork, fileBytes, evidenceCount, makeVisit, upload } from '../support/field-work';
 import { setLogWriter } from '../../src/observability/logger';
 import { setSecurityEventSinks, type SecurityEvent } from '../../src/observability/security-events';
@@ -34,9 +34,14 @@ afterEach(() => {
 class TinyLimiter implements RateLimiter {
   readonly name = 'memory' as const;
   inner = new InMemoryRateLimiter();
-  constructor(private capacity: number) {}
+  /** `perPolicy` overrides the capacity for one policy name (the key is rl:<policy>:<subject>). */
+  constructor(private capacity: number, private perPolicy: Record<string, number> = {}) {}
   consume(i: RateLimitInput) {
-    return this.inner.consume({ ...i, policy: { capacity: this.capacity, refillRate: 0.001 } });
+    const policy = i.key.split(':')[1] ?? '';
+    return this.inner.consume({ ...i, policy: { capacity: this.perPolicy[policy] ?? this.capacity, refillRate: 0.001 } });
+  }
+  reset(key: string) {
+    return this.inner.reset(key);
   }
   ping = () => Promise.resolve();
   close = () => Promise.resolve();
@@ -149,9 +154,93 @@ describe('login rate limiting', () => {
     expect(Number(res.headers.get('retry-after'))).toBeGreaterThanOrEqual(1);
     expect(await res.json()).toEqual({ error: 'Too many requests. Try again later.', code: 'RATE_LIMITED' });
     const known = await call('/api/auth/login', { method: 'POST', body: { email: FX.users.studentA.email, password: FX.password } });
-    expect(known.status).toBe(429); // a correct password does not bypass the limit
+    expect(known.status).toBe(429); // the spent IP bucket still throttles every attempt, whatever the password
     expect(await known.json()).toEqual({ error: 'Too many requests. Try again later.', code: 'RATE_LIMITED' });
     expect(events.some((e) => e.type === 'LOGIN_RATE_LIMITED')).toBe(true);
+  });
+
+  describe('account failure bucket (consumed only by failed attempts)', () => {
+    const IP_OPEN = 1000;
+    const login = (email: string, password: string) => call('/api/auth/login', { method: 'POST', body: { email, password } });
+    const wrong = 'definitely-wrong-password';
+    const email = () => FX.users.studentA.email;
+
+    it('failed attempts consume the bucket and repeated failures are rate limited', async () => {
+      const limiter = new TinyLimiter(IP_OPEN, { loginAccount: 3 });
+      setRateLimiterForTests(limiter);
+      const statuses: number[] = [];
+      for (let i = 0; i < 5; i++) statuses.push((await login(email(), wrong)).status);
+      expect(statuses).toEqual([401, 401, 401, 429, 429]);
+      expect(events.some((e) => e.type === 'LOGIN_RATE_LIMITED')).toBe(true);
+    });
+
+    it('an exhausted bucket does not stop the correct password, and success resets the bucket', async () => {
+      const limiter = new TinyLimiter(IP_OPEN, { loginAccount: 3 });
+      setRateLimiterForTests(limiter);
+      for (let i = 0; i < 4; i++) await login(email(), wrong);
+      expect((await login(email(), wrong)).status).toBe(429); // exhausted
+      const ok = await login(email(), FX.password);
+      expect(ok.status).toBe(200);
+      expect(ok.headers.get('set-cookie') ?? '').toContain(COOKIE_NAME);
+      // Reset: a fresh run of failures is allowed again (3 x 401) rather than staying locked.
+      const after: number[] = [];
+      for (let i = 0; i < 4; i++) after.push((await login(email(), wrong)).status);
+      expect(after).toEqual([401, 401, 401, 429]);
+    });
+
+    it('successful logins never consume the bucket', async () => {
+      const limiter = new TinyLimiter(IP_OPEN, { loginAccount: 2 });
+      setRateLimiterForTests(limiter);
+      for (let i = 0; i < 6; i++) expect((await login(email(), FX.password)).status).toBe(200);
+      // Still a full bucket: two failures are allowed before the third is limited.
+      expect([(await login(email(), wrong)).status, (await login(email(), wrong)).status, (await login(email(), wrong)).status]).toEqual([401, 401, 429]);
+    });
+
+    it('inactive accounts and unknown accounts behave identically to a wrong password (no enumeration)', async () => {
+      setRateLimiterForTests(new TinyLimiter(IP_OPEN, { loginAccount: 2 }));
+      const targets = [FX.users.inactive.email, 'ghost@example.test', FX.users.studentB.email];
+      for (const t of targets) {
+        const seen: { status: number; body: unknown }[] = [];
+        for (let i = 0; i < 3; i++) {
+          const r = await login(t, t === FX.users.inactive.email ? FX.password : wrong);
+          seen.push({ status: r.status, body: await r.json() });
+        }
+        expect(seen.map((x) => x.status)).toEqual([401, 401, 429]);
+        expect(seen[0]!.body).toEqual({ error: 'Invalid credentials' });
+        expect(seen[2]!.body).toEqual({ error: 'Too many requests. Try again later.', code: 'RATE_LIMITED' });
+      }
+    });
+
+    it('the per-IP bucket still limits attempts before credentials are checked, even with the correct password', async () => {
+      setRateLimiterForTests(new TinyLimiter(2, { loginAccount: IP_OPEN }));
+      expect((await login(email(), FX.password)).status).toBe(200);
+      expect((await login(email(), FX.password)).status).toBe(200);
+      const res = await login(email(), FX.password);
+      expect(res.status).toBe(429);
+      expect(res.headers.get('set-cookie')).toBeNull();
+    });
+
+    it('failing to reset the bucket after a correct password does not break login', async () => {
+      class ResetFails extends TinyLimiter {
+        override reset(): never {
+          throw new Error('redis down');
+        }
+      }
+      setRateLimiterForTests(new ResetFails(IP_OPEN, {}));
+      expect((await login(email(), FX.password)).status).toBe(200);
+    });
+
+    it('fails closed (503) when the limiter is unavailable while recording a failed attempt', async () => {
+      class FailsOnAccount extends TinyLimiter {
+        override consume(i: RateLimitInput) {
+          if (i.key.startsWith('rl:loginAccount:')) throw new Error('redis down');
+          return super.consume(i);
+        }
+      }
+      setRateLimiterForTests(new FailsOnAccount(IP_OPEN, {}));
+      expect((await login(email(), wrong)).status).toBe(503);
+      expect((await login(email(), FX.password)).status).toBe(200); // a correct password does not depend on the account bucket
+    });
   });
 
   it('exposes Retry-After to the browser via CORS', async () => {

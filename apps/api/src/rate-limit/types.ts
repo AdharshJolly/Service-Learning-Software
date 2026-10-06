@@ -29,6 +29,8 @@ export interface RateLimitResult {
 export interface RateLimiter {
   readonly name: 'redis' | 'memory';
   consume(input: RateLimitInput): Promise<RateLimitResult>;
+  /** Forget a bucket (it becomes full again). Used to clear the login failure bucket after a successful login. */
+  reset(key: string): Promise<void>;
   ping(): Promise<void>;
   close(): Promise<void>;
 }

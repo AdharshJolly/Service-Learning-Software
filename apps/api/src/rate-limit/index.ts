@@ -65,6 +65,19 @@ export interface RateLimitContext {
 }
 
 /**
+ * Clear a bucket after the event it guards against has been disproved (a correct password clears the login failure bucket).
+ * Best effort: failing to reset only leaves a stricter bucket, so it never blocks the caller (the IP bucket, which is
+ * fail-closed, has already run on that path).
+ */
+export async function resetRateLimit(policy: RateLimitPolicyName, subject: string, ctx: RateLimitContext = {}): Promise<void> {
+  try {
+    await getRateLimiter().reset(rateLimitKey(policy, subject));
+  } catch (err) {
+    logger.error('rate_limit_reset_failed', { policy, requestId: ctx.requestId, error: err });
+  }
+}
+
+/**
  * Consume one token for `subject` under `policy`. Throws HttpError(429, Retry-After) when exhausted and
  * HttpError(503) only for fail-closed policies when the backend is down. Never leaks which bucket tripped
  * (login enforces IP and account buckets but returns the identical 429 either way).
