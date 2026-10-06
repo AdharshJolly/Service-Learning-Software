@@ -3,7 +3,7 @@ import type { UpdateUserStatusInput } from '@service-learning/validation';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
 import type { UserRow } from '../../sessions';
-import { emitSecurityEvent } from '../../observability/security-events';
+import { securitySessionEvents, type SessionEvents } from '../../shared/session-events';
 import { notificationHub } from '../../notifications/hub';
 import { logger } from '../../observability/logger';
 
@@ -23,7 +23,7 @@ export async function listUsers() {
 }
 
 /** Account lifecycle: ACTIVE <-> INACTIVE only; users are never deleted so history stays attributable. */
-export async function updateUserStatus(actor: UserRow, targetId: string, body: UpdateUserStatusInput, requestId: string | undefined) {
+export async function updateUserStatus(actor: UserRow, targetId: string, body: UpdateUserStatusInput, requestId: string | undefined, events: SessionEvents = securitySessionEvents) {
   const { status } = body;
 
   const result = await db.transaction(async (tx) => {
@@ -55,7 +55,7 @@ export async function updateUserStatus(actor: UserRow, targetId: string, body: U
     return { user, revokedSessions: revoked.length };
   });
   if (status === 'INACTIVE') notificationHub.disconnectUser(targetId, 'account deactivated');
-  if (result.revokedSessions > 0) emitSecurityEvent({ type: 'SESSION_REVOKED', requestId, userId: targetId, detail: { reason: 'user_status', actor: actor.id, count: result.revokedSessions } });
+  if (result.revokedSessions > 0) events.sessionRevoked({ requestId, userId: targetId, detail: { reason: 'user_status', actor: actor.id, count: result.revokedSessions } });
   logger.info('audit', { event: 'user.status', actor: actor.id, target: targetId, status: status, revokedSessions: result.revokedSessions });
   return result;
 }

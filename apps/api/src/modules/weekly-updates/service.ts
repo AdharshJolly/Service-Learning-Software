@@ -38,6 +38,8 @@ export async function saveWeeklyUpdate(user: UserRow, body: WeeklyUpdateInput) {
   const update = await transactionWithEvents(async (tx, emit) => {
     const [team] = await tx.select().from(schema.teams).where(eq(schema.teams.id, body.teamId)).for('share');
     if (!team) throw new HttpError(404, 'Team not found', 'NOT_FOUND');
+    // Authorization is decided again under the team lock: a membership revoked while this request waited is honoured (audit F4).
+    if (!(await isTeamMember(user.id, body.teamId, tx))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 
     // The server derives the relationship: the period must belong to the team's own cycle.
     const [period] = await tx.select().from(schema.reportingPeriods).where(eq(schema.reportingPeriods.id, body.reportingPeriodId)).for('share');

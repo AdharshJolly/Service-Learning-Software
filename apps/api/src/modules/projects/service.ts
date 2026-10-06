@@ -29,6 +29,8 @@ export async function createProject(user: UserRow, body: CreateProjectInput) {
   const project = await transactionWithEvents(async (tx, emit) => {
     // Share-lock the team so a concurrent cycle change cannot interleave with this write.
     await tx.select({ id: schema.teams.id }).from(schema.teams).where(eq(schema.teams.id, body.teamId)).for('share');
+    // Authorization is decided again under the team lock: a membership revoked while this request waited is honoured (audit F4).
+    if (!(await isTeamMember(user.id, body.teamId, tx))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
     const [created] = await tx.insert(schema.projects).values({
       teamId: body.teamId,
       title: body.title,

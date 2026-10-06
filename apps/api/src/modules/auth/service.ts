@@ -6,7 +6,7 @@ import { verifyPassword, verifyAgainstDummy } from '../../auth';
 import { createSession, revokeSession } from '../../sessions';
 import type { UserRow } from '../../sessions';
 import { deriveCsrfToken } from '../../security/tokens';
-import { emitSecurityEvent } from '../../observability/security-events';
+import { securitySessionEvents, type SessionEvents } from '../../shared/session-events';
 import { enforceRateLimit, resetRateLimit, accountSubject } from '../../rate-limit';
 import type { rateLimitContext } from '../../rate-limit/middleware';
 import { notificationHub } from '../../notifications/hub';
@@ -25,7 +25,7 @@ export type LoginResult =
   | { ok: false }
   | { ok: true; token: string; expiresAt: Date; body: { user: { id: string; email: string; role: string }; csrfToken: string } };
 
-export async function login({ email, password }: LoginInput, req: RequestInfo): Promise<LoginResult> {
+export async function login({ email, password }: LoginInput, req: RequestInfo, events: SessionEvents = securitySessionEvents): Promise<LoginResult> {
   const config = getConfig();
   // The account bucket is keyed by the submitted login (hashed), whether or not the account exists, and is consumed only
   // by FAILED attempts: a correct password always succeeds (spamming a victim's address cannot lock them out) and
@@ -35,7 +35,7 @@ export async function login({ email, password }: LoginInput, req: RequestInfo): 
 
   // One generic failure for unknown email, bad password and inactive account.
   const loginFailed = async (reason: 'unknown_user' | 'bad_password' | 'inactive', userId?: string): Promise<LoginResult> => {
-    emitSecurityEvent({ type: 'LOGIN_FAILURE', requestId: req.requestId, userId, ip: req.ip, detail: { reason } });
+    events.loginFailed({ requestId: req.requestId, userId, ip: req.ip, reason });
     // Identical for unknown, wrong-password and inactive: the same bucket and the same 429 once it is spent.
     await enforceRateLimit('loginAccount', accountKey, req.rateLimit);
     return { ok: false };
@@ -50,7 +50,7 @@ export async function login({ email, password }: LoginInput, req: RequestInfo): 
   await resetRateLimit('loginAccount', accountKey, req.rateLimit);
 
   const { token, session } = await createSession(user.id, config.sessionTtlMs);
-  emitSecurityEvent({ type: 'LOGIN_SUCCESS', requestId: req.requestId, userId: user.id, ip: req.ip });
+  events.loginSucceeded({ requestId: req.requestId, userId: user.id, ip: req.ip });
   return {
     ok: true,
     token,
@@ -62,12 +62,12 @@ export async function login({ email, password }: LoginInput, req: RequestInfo): 
   };
 }
 
-export async function logout(session: { id: string; userId: string } | undefined, req: Pick<RequestInfo, 'requestId' | 'ip'>) {
+export async function logout(session: { id: string; userId: string } | undefined, req: Pick<RequestInfo, 'requestId' | 'ip'>, events: SessionEvents = securitySessionEvents) {
   if (session) {
     await revokeSession(session.id);
     notificationHub.disconnectSession(session.id, 'logout');
-    emitSecurityEvent({ type: 'LOGOUT', requestId: req.requestId, userId: session.userId, ip: req.ip });
-    emitSecurityEvent({ type: 'SESSION_REVOKED', requestId: req.requestId, userId: session.userId, detail: { reason: 'logout' } });
+    events.loggedOut({ requestId: req.requestId, userId: session.userId, ip: req.ip });
+    events.sessionRevoked({ requestId: req.requestId, userId: session.userId, detail: { reason: 'logout' } });
   }
 }
 
