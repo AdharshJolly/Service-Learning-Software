@@ -11,6 +11,9 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:infra": "vitest run --project infra",
+    "storage:init-bucket": "bun run src/tools/init-bucket.ts",
+    "storage:reconcile": "bun run src/tools/reconcile-storage.ts",
     "test:db:prepare": "bun run tests/support/seed-cli.ts"
   },
   "dependencies": {

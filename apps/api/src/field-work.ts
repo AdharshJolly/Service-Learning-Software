@@ -1,5 +1,6 @@
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { rateLimitByUser } from './rate-limit/middleware';
 import { createHash } from 'node:crypto';
 import { zValidator } from '@hono/zod-validator';
 import { schema, eq, and, inArray, isNull, sql } from '@service-learning/db';
@@ -13,6 +14,11 @@ import { isRelatedToTeam, loadProjectForActor } from './access';
 import type { UserRow } from './sessions';
 import { canRecordFieldWork, canWriteCommunity } from './domain/field-work';
 import { sniffEvidenceFile, safeDisplayFileName } from './domain/evidence-files';
+import { sanitizeImageMetadata } from './domain/metadata-sanitizer';
+import { enforceScan, getScanner, InfectedUploadError } from './malware';
+import { getConfig } from './config';
+import { emitSecurityEvent } from './observability/security-events';
+import { logger } from './observability/logger';
 import { getEvidenceStorage, newStorageKey } from './storage';
 
 /**
@@ -130,7 +136,7 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
         const [row] = await tx.insert(schema.communities).values({ projectId: project.id, ...values }).returning();
         return row!;
       });
-      console.info(`[audit] community.write user=${user.id} role=${user.role} project=${projectId} community=${community.id}`);
+      logger.info('audit', { event: 'community.write', user: user.id, role: user.role, project: projectId, community: community.id });
       return c.json({ community });
     });
 
@@ -165,7 +171,7 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
         }).returning();
         return row!;
       });
-      console.info(`[audit] field-visit.create user=${user.id} project=${projectId} visit=${visit.id}`);
+      logger.info('audit', { event: 'field-visit.create', user: user.id, project: projectId, visit: visit.id });
       return c.json({ visit });
     });
 
@@ -202,12 +208,12 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
         }).where(eq(schema.fieldVisits.id, seen.id)).returning();
         return row!;
       });
-      console.info(`[audit] field-visit.edit user=${user.id} visit=${id}`);
+      logger.info('audit', { event: 'field-visit.edit', user: user.id, visit: id });
       return c.json({ visit });
     });
 
   // ---- Evidence ----
-  app.post('/api/field-visits/:id/evidence', authMiddleware, roleMiddleware(['STUDENT']),
+  app.post('/api/field-visits/:id/evidence', authMiddleware, roleMiddleware(['STUDENT']), rateLimitByUser('upload'),
     zValidator('param', uuidParamSchema, validationHook),
     // Streaming size cap (does not trust Content-Length); a little headroom for multipart framing.
     bodyLimit({ maxSize: EVIDENCE_MAX_BYTES + 64 * 1024, onError: (c) => c.json({ error: 'File is too large', code: 'FILE_TOO_LARGE' }, 413) }),
@@ -248,12 +254,27 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
       if (file.type && file.type !== sniffed.mimeType) {
         throw new HttpError(415, 'The file content does not match its declared type', 'UNSUPPORTED_FILE_TYPE');
       }
-      const contentSha256 = createHash('sha256').update(bytes).digest('hex');
+
+      // Scan the bytes exactly as received (stricter than scanning a stripped copy), then strip image
+      // metadata, then hash/size the bytes that are actually stored. A scanner failure is never "clean"
+      // when scanning is mandatory (enforceScan throws 503).
+      try {
+        const outcome = await enforceScan(getScanner(), getConfig().malware.required, { data: bytes, fileName: file.name });
+        if (outcome.kind === 'skipped') logger.warn('malware_scan_skipped', { reason: outcome.reason, userId: user.id });
+      } catch (err) {
+        if (err instanceof InfectedUploadError) {
+          emitSecurityEvent({ type: 'MALWARE_DETECTED', requestId: c.get('requestId'), userId: user.id, detail: { signature: err.signature, route: 'evidence_upload' } });
+        }
+        throw err;
+      }
+      const cleaned = sanitizeImageMetadata(sniffed.mimeType, bytes);
+      const stored = cleaned.data;
+      const contentSha256 = createHash('sha256').update(stored).digest('hex');
       const storageKey = newStorageKey();
       const storage = getEvidenceStorage();
 
       // Blob first, row second: the database never references a missing object. A failed insert removes the blob.
-      await storage.put(storageKey, bytes);
+      await storage.put(storageKey, stored, { expectedSha256: contentSha256 });
       let row: EvidenceRow;
       try {
         row = await db.transaction(async (tx) => {
@@ -266,17 +287,17 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
           if (n >= EVIDENCE_MAX_PER_VISIT) throw new HttpError(409, `A visit can have at most ${EVIDENCE_MAX_PER_VISIT} evidence files`, 'EVIDENCE_LIMIT_REACHED');
           const [created] = await tx.insert(schema.evidence).values({
             visitId: visit.id, uploadedById: profileId, type: sniffed.type, fileName: safeDisplayFileName(file.name),
-            mimeType: sniffed.mimeType, sizeBytes: bytes.length, contentSha256, storageKey,
+            mimeType: sniffed.mimeType, sizeBytes: stored.length, contentSha256, storageKey,
             caption: meta.caption ?? null, capturedAt: meta.capturedAt ?? null,
             latitude: meta.latitude ?? null, longitude: meta.longitude ?? null, locationSource: meta.locationSource ?? null,
           }).returning();
           return created!;
         });
       } catch (err) {
-        await storage.delete(storageKey).catch(() => console.error(`[error] orphaned evidence blob ${storageKey}`));
+        await storage.delete(storageKey).catch(() => logger.error('orphaned_evidence_blob', { storageKey }));
         throw err;
       }
-      console.info(`[audit] evidence.upload user=${user.id} visit=${visit.id} evidence=${row.id} bytes=${row.sizeBytes}`);
+      logger.info('audit', { event: 'evidence.upload', user: user.id, visit: visit.id, evidence: row.id, bytes: row.sizeBytes });
       return c.json({ evidence: toEvidenceDto(row) });
     });
 
@@ -285,7 +306,7 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
     const { evidence: e } = await loadEvidenceForActor(c.get('user'), id);
     const bytes = await getEvidenceStorage().get(e.storageKey);
     if (!bytes) {
-      console.error(`[error] evidence blob missing evidence=${e.id}`);
+      logger.error('evidence_blob_missing', { evidence: e.id });
       throw new HttpError(404, 'File not found', 'NOT_FOUND');
     }
     // Always a download, never rendered in the API origin; type comes from the server-detected value.
@@ -313,8 +334,8 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
       if (!row) throw new HttpError(404, 'Not found', 'NOT_FOUND');
     });
     // The record is retained (audit); the bytes are not. Failure here leaves an unreachable blob, never a dangling reference.
-    await getEvidenceStorage().delete(seen.storageKey).catch(() => console.error(`[error] could not delete blob for evidence=${seen.id}`));
-    console.info(`[audit] evidence.delete user=${user.id} role=${user.role} evidence=${seen.id}`);
+    await getEvidenceStorage().delete(seen.storageKey).catch(() => logger.error('evidence_blob_delete_failed', { evidence: seen.id }));
+    logger.info('audit', { event: 'evidence.delete', user: user.id, role: user.role, evidence: seen.id });
     return c.json({ success: true });
   });
 }

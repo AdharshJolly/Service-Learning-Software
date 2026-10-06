@@ -24,6 +24,7 @@ import { canonicalJson } from './canonical';
 import { ReportTooLargeError } from './layout';
 import { readCutoff, readFacultyReportInput, readTeamReportInput, ScopeGoneError } from './read-model';
 import { rendererFor } from './renderers';
+import { logger } from '../observability/logger';
 
 export interface CreateReportRequest {
   reportType: ReportType;
@@ -160,7 +161,7 @@ export async function getReportFile(user: UserRow, reportId: string, format: Rep
   const bytes = await (deps.storage ?? getReportStorage()).get(artifact.storageKey);
   // Missing or altered bytes are an operational fault, reported without detail: the client only learns there is no artifact.
   if (!bytes || bytes.length !== artifact.sizeBytes || sha256(bytes) !== artifact.contentSha256) {
-    console.error(`[error] report artifact unavailable or corrupt report=${head.id} format=${format}`);
+    logger.error('report_artifact_unavailable', { report: head.id, format });
     throw artifactNotFound();
   }
   const scope = asJson<ReportScope>(head.scope);
@@ -227,7 +228,7 @@ export async function createReport(user: UserRow, req: CreateReportRequest, deps
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   } catch (err) {
     if (err instanceof ScopeGoneError) throw scopeInvalid(user); // deleted between authorization and snapshot
-    console.error('[error] report snapshot failed', err instanceof Error ? err.message : 'unknown error');
+    logger.error('report_snapshot_failed', { error: err });
     throw generationFailed();
   }
 
@@ -260,11 +261,11 @@ export async function createReport(user: UserRow, req: CreateReportRequest, deps
     }
     if (err instanceof HttpError) throw err;
     if (err instanceof ReportTooLargeError) throw new HttpError(422, 'The report is too large to generate', 'REPORT_GENERATION_FAILED');
-    console.error(`[error] report generation failed report=${reportId}`, err instanceof Error ? err.message : 'unknown error');
+    logger.error('report_generation_failed', { report: reportId, error: err });
     throw generationFailed();
   }
 
-  console.info(`[audit] report.create user=${user.id} role=${user.role} report=${reportId} type=${snapshot.reportType} scope=${teamId ?? facultyId ?? 'all'} formats=${formats.join(',')}`);
+  logger.info('audit', { event: 'report.create', user: user.id, role: user.role, report: reportId, type: snapshot.reportType, scope: teamId ?? facultyId ?? 'all', formats: formats.join(',') });
   const head = await loadHead(reportId);
   if (!head) throw generationFailed();
   return { report: await toDto(head), replay: false };

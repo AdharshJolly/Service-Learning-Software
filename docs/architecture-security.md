@@ -110,3 +110,11 @@ Every route resolves `resource → project → team` in the database and applies
 
 ## Faculty overview (Milestone H)
 `GET /api/faculty/overview` is FACULTY/ADMIN only (role check first; students get 403 and nothing is read). Scope is derived solely from the session: faculty get the teams assigned to their own faculty profile, admins every team (as `GET /api/teams`). The endpoint takes no query or body input, so a guessed faculty or team id cannot widen the scope; another faculty member's teams do not appear anywhere in the response. It selects weekly update metadata only, never update text, so drafts cannot leak. Read-only, hence no CSRF surface; same CORS/Origin behaviour as every other credentialed GET. Details: [faculty-overview.md](faculty-overview.md).
+
+## Operational hardening (Milestone J)
+Details, policy tables and limitations: [production-readiness.md](production-readiness.md).
+- Login is throttled per IP and per account (hashed email), identically for known and unknown accounts; upload and report generation are throttled per user; all fail closed if Redis is down.
+- Every response carries `X-Request-ID`; logs are structured JSON with key-based secret redaction; security events (login failure, rate limit, CSRF, bad origin, forbidden access, malware) go through a non-throwing sink.
+- Uploads are malware-scanned (ClamAV, mandatory in production) and image metadata (EXIF/GPS) is stripped losslessly. PDF metadata is not rewritten.
+- Env: `STORAGE_PROVIDER`, `S3_*`, `RATE_LIMIT_PROVIDER`, `RATE_LIMIT_<POLICY>`, `REDIS_URL`, `MALWARE_SCANNER`, `MALWARE_SCAN_REQUIRED`, `CLAMAV_HOST/PORT`, `TRUST_PROXY`, `MAX_JSON_BODY_BYTES`, `DB_*`. Production config is validated at startup and the process refuses to start on unsafe values.
+- `TRUST_PROXY=true` is only safe behind a proxy that overwrites `X-Forwarded-For` (the bundled Caddy does).

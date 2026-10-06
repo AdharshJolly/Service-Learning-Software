@@ -51,6 +51,8 @@ Migrations are SQL files in `packages/db/drizzle/` and **are tracked in Git** (n
 - A fresh clone can recreate the schema with `bun install && bun run db:migrate`; the API integration tests do exactly this against an empty `*_test` database on every run.
 - Never edit an applied migration; add a new one. Never change a deployed database by hand.
 - `bun run db:seed` to insert realistic test data, including cycles, teams, projects, communities, and a reporting period.
+- Connection pool (Milestone J): `DB_POOL_MAX` (10), `DB_IDLE_TIMEOUT_SECONDS` (30), `DB_CONNECT_TIMEOUT_SECONDS` (10), `DB_STATEMENT_TIMEOUT_MS` (30000; 0 disables).
+- `apps/api/tests/infra/migrations.test.ts` proves a fresh database builds, a re-run is a no-op, and a database at an older migration with data upgrades. Backups and restore remain an operator task.
 
 ### ServiceLearningCycles
 - `id`: UUID (Primary Key)

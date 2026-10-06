@@ -1,4 +1,5 @@
 import type { Context, Hono, MiddlewareHandler } from 'hono';
+import { rateLimitByUser } from './rate-limit/middleware';
 import { zValidator } from '@hono/zod-validator';
 import { schema, eq, and, inArray, isNull, desc, sql } from '@service-learning/db';
 import { uuidParamSchema } from '@service-learning/validation';
@@ -28,7 +29,7 @@ const RECENT_VISITS = 10;
 const RECENT_ACTIVITY = 15;
 
 export function registerMonitoringRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook }: Deps) {
-  app.get('/api/teams/:id/monitoring', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']),
+  app.get('/api/teams/:id/monitoring', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), rateLimitByUser('expensiveRead'),
     zValidator('param', uuidParamSchema, validationHook), async (c) => {
       const { id: teamId } = c.req.valid('param');
       const user = c.get('user') as UserRow;

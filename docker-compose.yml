@@ -10,12 +10,61 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  # Required for rate limiting (RATE_LIMIT_PROVIDER=redis). Bound to loopback only; no persistence needed
+  # (buckets are short-lived), so nothing is written to a volume.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Optional S3-compatible object storage for STORAGE_PROVIDER=s3. Profiles: s3, full.
+  #   docker compose --profile s3 up -d minio && bun --cwd apps/api storage:init-bucket
+  minio:
+    image: quay.io/minio/minio:RELEASE.2024-01-31T20-20-33Z
+    profiles: ["s3", "full"]
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-minioadmin-local-only}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Optional malware scanner for MALWARE_SCANNER=clamav (clamd on TCP 3310). Profiles: scan, full.
+  # First start downloads signatures and can take a couple of minutes before it is healthy.
+  clamav:
+    image: clamav/clamav:1.4
+    profiles: ["scan", "full"]
+    ports:
+      - "127.0.0.1:3310:3310"
+    volumes:
+      - clamav_db:/var/lib/clamav
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 120s
+
   # Optional local HTTPS reverse proxy for the two-origin setup:
   #   docker compose --profile https up -d caddy
   # Not started by default; a native Caddy install with infra/caddy/Caddyfile works too.
   caddy:
     image: caddy:2-alpine
-    profiles: ["https"]
+    profiles: ["https", "full"]
     environment:
       UPSTREAM_HOST: host.docker.internal
     extra_hosts:
@@ -32,3 +81,5 @@ volumes:
   postgres_data:
   caddy_data:
   caddy_config:
+  minio_data:
+  clamav_db:

@@ -59,6 +59,16 @@ export default defineConfig({
         SESSION_SECRET: process.env.E2E_SESSION_SECRET ?? randomBytes(32).toString('hex'),
         EVIDENCE_STORAGE_DIR: join(tmpdir(), 'sl-evidence-e2e'),
         REPORT_STORAGE_DIR: join(tmpdir(), 'sl-reports-e2e'),
+        // Hermetic: no Redis/ClamAV needed, and limits high enough that repeated test logins never trip them.
+        STORAGE_PROVIDER: 'local',
+        MALWARE_SCANNER: 'none',
+        RATE_LIMIT_PROVIDER: 'memory',
+        RATE_LIMIT_LOGIN_IP: '100000/60',
+        RATE_LIMIT_LOGIN_ACCOUNT: '100000/60',
+        RATE_LIMIT_MUTATION: '100000/60',
+        RATE_LIMIT_UPLOAD: '100000/60',
+        RATE_LIMIT_REPORT: '100000/60',
+        RATE_LIMIT_EXPENSIVE_READ: '100000/60',
       },
     },
     {

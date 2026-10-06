@@ -1,3 +1,4 @@
+import { checkReadiness } from './health';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { cors } from 'hono/cors';
@@ -26,6 +27,11 @@ import { deriveCsrfToken, verifyCsrfToken } from './security/tokens';
 import { checkOrigin, MUTATING_METHODS } from './security/origin';
 import { securityHeaders } from './security/headers';
 import { HttpError } from './errors';
+import { emitSecurityEvent } from './observability/security-events';
+import { rateLimitByIp, rateLimitByUser, rateLimitContext } from './rate-limit/middleware';
+import { enforceRateLimit, accountSubject } from './rate-limit';
+import { bodyLimit } from 'hono/body-limit';
+import { requestContext, clientIp, REQUEST_ID_HEADER } from './observability/request-context';
 import { requireTeamAccess, isRelatedToTeam, isTeamMember, loadProjectForActor, visibleCycleIds } from './access';
 import { canTransition, availableTransitions, canEditProjectMetadata, type ProjectStatus } from './domain/project-workflow';
 import { canWriteCommunity, canRecordFieldWork } from './domain/field-work';
@@ -33,6 +39,7 @@ import { registerFieldWorkRoutes } from './field-work';
 import { registerMonitoringRoutes } from './monitoring';
 import { registerFacultyOverviewRoutes } from './faculty-overview';
 import { registerReportRoutes } from './reports';
+import { logger } from './observability/logger';
 
 /**
  * `__Host-` prefix: browsers only accept the cookie if it is Secure, has Path=/ and has no
@@ -45,6 +52,7 @@ export type Env = {
     user: UserRow;
     session: SessionRow;
     sessionToken: string;
+    requestId: string;
   };
 };
 
@@ -65,13 +73,14 @@ const validationHook = (result: { success: boolean; error?: { issues: { path: Pr
   return c.json({ error: issues[0]?.message ?? 'Validation failed', code: 'VALIDATION_FAILED', issues }, 400);
 };
 
+app.use('*', requestContext());
 app.use('*', securityHeaders({ hsts: config.isProduction }));
 
 // Origin allowlist (defence layer independent of CORS, which only governs what browsers may *read*).
 app.use('*', async (c, next) => {
   const decision = checkOrigin(c.req.method, c.req.header('Origin'), config.allowedOrigins);
   if (!decision.ok) {
-    console.warn(`[security] origin rejected reason=${decision.reason} method=${c.req.method} path=${c.req.path}`);
+    emitSecurityEvent({ type: 'INVALID_ORIGIN', requestId: c.get('requestId'), ip: clientIp(c, config.proxy.trustProxy), detail: { reason: decision.reason, method: c.req.method, route: c.req.path } });
     return c.json({ error: 'Forbidden', code: decision.reason }, 403);
   }
   await next();
@@ -82,7 +91,8 @@ app.use('*', cors({
   origin: (origin) => (config.allowedOrigins.includes(origin) ? origin : null),
   credentials: true,
   allowMethods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-  allowHeaders: ['Content-Type', 'X-CSRF-Token'],
+  allowHeaders: ['Content-Type', 'X-CSRF-Token', REQUEST_ID_HEADER],
+  exposeHeaders: [REQUEST_ID_HEADER, 'Retry-After'],
   maxAge: 600,
 }));
 
@@ -107,10 +117,23 @@ app.use('*', async (c, next) => {
   if (MUTATING_METHODS.has(c.req.method) && c.get('session')) {
     const provided = c.req.header('X-CSRF-Token');
     if (!verifyCsrfToken(provided, c.get('sessionToken'), config.sessionSecret)) {
-      console.warn(`[security] csrf rejected method=${c.req.method} path=${c.req.path} user=${c.get('user').id}`);
+      emitSecurityEvent({ type: 'CSRF_FAILURE', requestId: c.get('requestId'), userId: c.get('user').id, ip: clientIp(c, config.proxy.trustProxy), detail: { method: c.req.method, route: c.req.path } });
       return c.json({ error: 'Forbidden', code: 'CSRF_INVALID' }, 403);
     }
   }
+  await next();
+});
+
+// Body-size cap for JSON endpoints (uploads are multipart and enforce their own, larger cap).
+const jsonBodyLimit = bodyLimit({ maxSize: config.limits.maxJsonBodyBytes, onError: (c) => c.json({ error: 'Request body is too large', code: 'BODY_TOO_LARGE' }, 413) });
+app.use('*', async (c, next) => {
+  if (MUTATING_METHODS.has(c.req.method) && !(c.req.header('Content-Type') ?? '').toLowerCase().startsWith('multipart/')) return jsonBodyLimit(c, next);
+  await next();
+});
+
+// General abuse ceiling for authenticated state changes (per user). Fails open if the limiter backend is down.
+app.use('*', async (c, next) => {
+  if (MUTATING_METHODS.has(c.req.method) && c.get('user')) await enforceRateLimit('mutation', `user:${c.get('user').id}`, rateLimitContext(c as never));
   await next();
 });
 
@@ -122,6 +145,7 @@ const authMiddleware: MiddlewareHandler<Env> = async (c, next) => {
 const roleMiddleware = (allowedRoles: string[]): MiddlewareHandler<Env> => async (c, next) => {
   const user = c.get('user');
   if (!user || !allowedRoles.includes(user.role)) {
+    emitSecurityEvent({ type: 'FORBIDDEN_ACCESS', requestId: c.get('requestId'), userId: user?.id, ip: clientIp(c, config.proxy.trustProxy), detail: { route: c.req.path, reason: 'role' } });
     return c.json({ error: 'Forbidden', code: 'FORBIDDEN' }, 403);
   }
   await next();
@@ -129,6 +153,10 @@ const roleMiddleware = (allowedRoles: string[]): MiddlewareHandler<Env> => async
 
 app.onError((err, c) => {
   if (err instanceof HttpError) {
+    if (err.status === 403) {
+      emitSecurityEvent({ type: 'FORBIDDEN_ACCESS', requestId: c.get('requestId'), userId: c.get('user')?.id, ip: clientIp(c, config.proxy.trustProxy), detail: { route: c.req.path, code: err.code } });
+    }
+    for (const [k, v] of Object.entries(err.headers ?? {})) c.header(k, v);
     return c.json({ error: err.message, ...(err.code ? { code: err.code } : {}) }, err.status);
   }
   // A body the JSON parser rejects is the client's mistake, not a server fault.
@@ -146,24 +174,29 @@ app.onError((err, c) => {
   }
   if (pgCode === '23503') return c.json({ error: 'Referenced resource does not exist', code: 'REFERENCE_NOT_FOUND' }, 400);
   if (pgCode === '22P02') return c.json({ error: 'Invalid identifier', code: 'VALIDATION_FAILED' }, 400);
-  console.error(`[error] ${c.req.method} ${c.req.path}`, err instanceof Error ? err.message : 'unknown error');
-  return c.json({ error: 'Internal server error', code: 'INTERNAL' }, 500);
+  logger.error('unhandled_error', { requestId: c.get('requestId'), method: c.req.method, route: c.req.routePath, error: err });
+  return c.json({ error: 'Internal server error', code: 'INTERNAL', requestId: c.get('requestId') }, 500);
 });
 
 app
-  .post('/api/auth/login', zValidator('json', loginSchema, validationHook), async (c) => {
+  .post('/api/auth/login', rateLimitByIp('loginIp', true), zValidator('json', loginSchema, validationHook), async (c) => {
     const { email, password } = c.req.valid('json');
+    // Keyed by the submitted login (hashed), whether or not the account exists: identical behaviour, no enumeration.
+    await enforceRateLimit('loginAccount', accountSubject(email), rateLimitContext(c as never, true));
     const [user] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
 
     // One generic failure for unknown email, bad password and inactive account.
+    const loginFailed = (reason: 'unknown_user' | 'bad_password' | 'inactive', userId?: string) => {
+      emitSecurityEvent({ type: 'LOGIN_FAILURE', requestId: c.get('requestId'), userId, ip: clientIp(c, config.proxy.trustProxy), detail: { reason } });
+      return c.json({ error: 'Invalid credentials' }, 401);
+    };
     if (!user) {
       await verifyAgainstDummy(password);
-      return c.json({ error: 'Invalid credentials' }, 401);
+      return loginFailed('unknown_user');
     }
     const isValid = await verifyPassword(user.passwordHash, password);
-    if (!isValid || user.status !== 'ACTIVE') {
-      return c.json({ error: 'Invalid credentials' }, 401);
-    }
+    if (!isValid) return loginFailed('bad_password', user.id);
+    if (user.status !== 'ACTIVE') return loginFailed('inactive', user.id);
 
     const { token, session } = await createSession(user.id, config.sessionTtlMs);
     setCookie(c, SESSION_COOKIE, token, {
@@ -172,7 +205,7 @@ app
       sameSite: 'Lax',
       expires: session.expiresAt,
     });
-    console.info(`[auth] login user=${user.id}`);
+    emitSecurityEvent({ type: 'LOGIN_SUCCESS', requestId: c.get('requestId'), userId: user.id, ip: clientIp(c, config.proxy.trustProxy) });
     return c.json({
       user: { id: user.id, email: user.email, role: user.role },
       csrfToken: deriveCsrfToken(token, config.sessionSecret),
@@ -182,7 +215,8 @@ app
     const session = c.get('session');
     if (session) {
       await revokeSession(session.id);
-      console.info(`[auth] logout user=${session.userId}`);
+      emitSecurityEvent({ type: 'LOGOUT', requestId: c.get('requestId'), userId: session.userId, ip: clientIp(c, config.proxy.trustProxy) });
+      emitSecurityEvent({ type: 'SESSION_REVOKED', requestId: c.get('requestId'), userId: session.userId, detail: { reason: 'logout' } });
     }
     deleteCookie(c, SESSION_COOKIE, { prefix: 'host', secure: true, path: '/' });
     return c.json({ success: true });
@@ -406,7 +440,7 @@ app
         });
         return created;
       });
-      console.info(`[audit] project.create user=${user.id} project=${project.id} team=${project.teamId}`);
+      logger.info('audit', { event: 'project.create', user: user.id, project: project.id, team: project.teamId });
       return c.json({ project });
     })
   // Workflow transition. `status` is never writable through the metadata PATCH below.
@@ -423,7 +457,7 @@ app
       comment: feedback,
     });
     if (!decision.ok) {
-      console.warn(`[audit] project.transition denied user=${user.id} role=${user.role} project=${project.id} from=${project.status} to=${targetStatus} code=${decision.code}`);
+      logger.warn('audit', { event: 'project.transition.denied', user: user.id, role: user.role, project: project.id, from: project.status, to: targetStatus, code: decision.code });
       throw new HttpError(decision.http, decision.message, decision.code);
     }
 
@@ -441,10 +475,10 @@ app
       });
       return row;
     }).catch((err) => {
-      if (err instanceof HttpError) console.warn(`[audit] project.transition conflict user=${user.id} project=${project.id} from=${project.status} to=${targetStatus}`);
+      if (err instanceof HttpError) logger.warn('audit', { event: 'project.transition.conflict', user: user.id, project: project.id, from: project.status, to: targetStatus });
       throw err;
     });
-    console.info(`[audit] project.transition user=${user.id} role=${user.role} project=${project.id} from=${project.status} to=${targetStatus}`);
+    logger.info('audit', { event: 'project.transition', user: user.id, role: user.role, project: project.id, from: project.status, to: targetStatus });
     return c.json({ project: updated });
   })
   // Editable metadata only (title/description). Does not touch status; resubmission is a transition.
@@ -464,7 +498,7 @@ app
       .where(and(eq(schema.projects.id, project.id), eq(schema.projects.status, project.status)))
       .returning();
     if (!updatedProject) throw new HttpError(409, 'Project state changed; reload and try again', 'PROJECT_STATE_CONFLICT');
-    console.info(`[audit] project.edit user=${user.id} project=${project.id}`);
+    logger.info('audit', { event: 'project.edit', user: user.id, project: project.id });
     return c.json({ project: updatedProject });
   })
   .get('/api/students', authMiddleware, roleMiddleware(['ADMIN']), async (c) => {
@@ -567,7 +601,7 @@ app
       if (!row) throw new HttpError(409, 'Weekly update changed; reload and try again', 'WEEKLY_UPDATE_CONFLICT');
       return row;
     });
-    console.info(`[audit] weekly-update.${body.action === 'SUBMIT' ? 'submit' : 'save'} user=${user.id} team=${body.teamId} update=${update.id}`);
+    logger.info('audit', { event: `weekly-update.${body.action === 'SUBMIT' ? 'submit' : 'save'}`, user: user.id, team: body.teamId, update: update.id });
     return c.json({ update });
   })
   .post('/api/weekly-updates/:id/review', authMiddleware, roleMiddleware(['FACULTY']), zValidator('json', facultyReviewSchema, validationHook), async (c) => {
@@ -594,7 +628,7 @@ app
       }).returning();
       return created;
     });
-    console.info(`[audit] weekly-update.review user=${user.id} update=${updateId} status=${body.status}`);
+    logger.info('audit', { event: 'weekly-update.review', user: user.id, update: updateId, status: body.status });
     return c.json({ review });
   })
   .get('/api/users', authMiddleware, roleMiddleware(['ADMIN']), async (c) => {
@@ -642,10 +676,21 @@ app
           : [];
         return { user, revokedSessions: revoked.length };
       });
-      console.info(`[audit] user.status actor=${actor.id} target=${targetId} status=${status} revokedSessions=${result.revokedSessions}`);
+      if (result.revokedSessions > 0) emitSecurityEvent({ type: 'SESSION_REVOKED', requestId: c.get('requestId'), userId: targetId, detail: { reason: 'user_status', actor: actor.id, count: result.revokedSessions } });
+      logger.info('audit', { event: 'user.status', actor: actor.id, target: targetId, status: status, revokedSessions: result.revokedSessions });
       return c.json(result);
     })
-  .get('/health', (c) => c.json({ status: 'ok' }));
+  // Liveness: the process is up and serving. Touches no dependency.
+  .get('/health', (c) => c.json({ status: 'ok' }))
+  .get('/health/live', (c) => c.json({ status: 'ok' }))
+  // Readiness: dependencies required by the selected config. Public body is deliberately minimal;
+  // per-check detail goes to the logs, never to unauthenticated clients.
+  .get('/health/ready', async (c) => {
+    const checks = await checkReadiness();
+    const ready = Object.values(checks).every((v) => v === 'ok');
+    c.header('Cache-Control', 'no-store');
+    return c.json({ status: ready ? 'ready' : 'unavailable' }, ready ? 200 : 503);
+  });
 
 registerFieldWorkRoutes(app, { authMiddleware, roleMiddleware, validationHook });
 registerMonitoringRoutes(app, { authMiddleware, roleMiddleware, validationHook });
