@@ -47,6 +47,15 @@ describe('InMemoryRateLimiter', () => {
     expect((await l.consume({ key: 'a', policy: p })).allowed).toBe(true);
     expect((await l.consume({ key: 'a', policy: p })).allowed).toBe(false);
   });
+  it('reset makes a spent bucket full again and leaves other keys alone', async () => {
+    const l = new InMemoryRateLimiter(() => 0);
+    for (let i = 0; i < 3; i++) await l.consume({ key: 'r', policy: p });
+    await l.consume({ key: 'other', policy: p });
+    expect((await l.consume({ key: 'r', policy: p })).allowed).toBe(false);
+    await l.reset('r');
+    expect(await l.consume({ key: 'r', policy: p })).toEqual({ allowed: true, remaining: 2, retryAfterSeconds: 0 });
+    expect((await l.consume({ key: 'other', policy: p })).remaining).toBe(1);
+  });
   it('does not over-consume under concurrency', async () => {
     const l = new InMemoryRateLimiter(() => 0);
     const rs = await Promise.all(Array.from({ length: 100 }, () => l.consume({ key: 'c', policy: p })));

@@ -29,7 +29,7 @@ import { securityHeaders } from './security/headers';
 import { HttpError } from './errors';
 import { emitSecurityEvent } from './observability/security-events';
 import { rateLimitByIp, rateLimitByUser, rateLimitContext } from './rate-limit/middleware';
-import { enforceRateLimit, accountSubject } from './rate-limit';
+import { enforceRateLimit, resetRateLimit, accountSubject } from './rate-limit';
 import { bodyLimit } from 'hono/body-limit';
 import { requestContext, clientIp, REQUEST_ID_HEADER } from './observability/request-context';
 import { requireTeamAccess, isRelatedToTeam, isTeamMember, loadProjectForActor, visibleCycleIds } from './access';
@@ -181,22 +181,27 @@ app.onError((err, c) => {
 app
   .post('/api/auth/login', rateLimitByIp('loginIp', true), zValidator('json', loginSchema, validationHook), async (c) => {
     const { email, password } = c.req.valid('json');
-    // Keyed by the submitted login (hashed), whether or not the account exists: identical behaviour, no enumeration.
-    await enforceRateLimit('loginAccount', accountSubject(email), rateLimitContext(c as never, true));
+    // The account bucket is keyed by the submitted login (hashed), whether or not the account exists, and is consumed only
+    // by FAILED attempts: a correct password always succeeds (spamming a victim's address cannot lock them out) and
+    // success clears the bucket. The per-IP bucket above still throttles every attempt, fail-closed.
+    const accountKey = accountSubject(email);
     const [user] = await db.select().from(schema.users).where(eq(schema.users.email, email)).limit(1);
 
     // One generic failure for unknown email, bad password and inactive account.
-    const loginFailed = (reason: 'unknown_user' | 'bad_password' | 'inactive', userId?: string) => {
+    const loginFailed = async (reason: 'unknown_user' | 'bad_password' | 'inactive', userId?: string) => {
       emitSecurityEvent({ type: 'LOGIN_FAILURE', requestId: c.get('requestId'), userId, ip: clientIp(c, config.proxy.trustProxy), detail: { reason } });
+      // Identical for unknown, wrong-password and inactive: the same bucket and the same 429 once it is spent.
+      await enforceRateLimit('loginAccount', accountKey, rateLimitContext(c as never, true));
       return c.json({ error: 'Invalid credentials' }, 401);
     };
     if (!user) {
       await verifyAgainstDummy(password);
-      return loginFailed('unknown_user');
+      return await loginFailed('unknown_user');
     }
     const isValid = await verifyPassword(user.passwordHash, password);
-    if (!isValid) return loginFailed('bad_password', user.id);
-    if (user.status !== 'ACTIVE') return loginFailed('inactive', user.id);
+    if (!isValid) return await loginFailed('bad_password', user.id);
+    if (user.status !== 'ACTIVE') return await loginFailed('inactive', user.id);
+    await resetRateLimit('loginAccount', accountKey, rateLimitContext(c as never, true));
 
     const { token, session } = await createSession(user.id, config.sessionTtlMs);
     setCookie(c, SESSION_COOKIE, token, {
