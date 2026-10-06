@@ -42,9 +42,9 @@ One scope query (teams + cycle), then five concurrent queries keyed by the scope
 **Pending review counting**: one per SUBMITTED weekly update (one WEEKLY_UPDATE_UNREVIEWED item). Other attention reasons are not review obligations and add nothing, so a team with several reasons is never double counted. A revision the team has not resubmitted is follow-up, not a pending review. Reviewing through `POST /api/weekly-updates/:id/review` changes the counts on the next load.
 
 ## Notification boundary
-`domain/notifications.ts` is a pure mapping from attention items to `NotificationEvent`s: WEEKLY_REVIEW_PENDING (faculty), PROJECT_DECISION_REQUIRED (faculty), REVISION_REQUESTED (team). Each has a dedupe key (`kind:teamId:updateId|periodId|project`) that is stable for the same condition. Nothing persists, sends or calls these events yet.
+`domain/notifications.ts` is a pure mapping from attention items to `NotificationEvent`s: WEEKLY_REVIEW_PENDING (faculty), PROJECT_DECISION_REQUIRED (faculty), REVISION_REQUESTED (team). Each has a dedupe key (`kind:teamId:updateId|periodId|project`) that is stable for the same condition. Milestone K builds persisted, delivered in-app notifications separately (see [notifications.md](notifications.md)); this mapping remains a pure, unused boundary.
 
-Deliberately deferred: a notifications table, delivery (email, push, WebSockets), queues and schedulers, preferences and digests, read/unread inbox UI. Add them when a delivery channel exists; the events above are the input. Conditions without a mapping (missing update, missing community, awaiting start) are not notifiable yet.
+Still deferred after Milestone K: email/push, queues and schedulers, preferences and digests, and notifications for attention conditions (as opposed to actions). Add them when a delivery channel exists; the events above are the input. Conditions without a mapping (missing update, missing community, awaiting start) are not notifiable yet.
 
 ## Limitations
 - Admins see all teams on the faculty dashboard; there is no per-faculty filter for admins.

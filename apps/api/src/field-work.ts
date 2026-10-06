@@ -1,7 +1,7 @@
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { rateLimitByUser } from './rate-limit/middleware';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { zValidator } from '@hono/zod-validator';
 import { schema, eq, and, inArray, isNull, sql } from '@service-learning/db';
 import {
@@ -20,6 +20,7 @@ import { getConfig } from './config';
 import { emitSecurityEvent } from './observability/security-events';
 import { logger } from './observability/logger';
 import { getEvidenceStorage, newStorageKey } from './storage';
+import { transactionWithEvents } from './notifications/recorder';
 
 /**
  * Field visits, evidence and the project's community (Milestone F; docs/field-visits-evidence.md).
@@ -122,7 +123,7 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
       const { project: seen, related } = await loadProjectForActor(user, projectId);
       if (user.role !== 'ADMIN' && !related) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 
-      const community = await db.transaction(async (tx) => {
+      const community = await transactionWithEvents(async (tx, emit) => {
         const project = await lockProject(tx, seen.id);
         const [existing] = await tx.select().from(schema.communities).where(eq(schema.communities.projectId, project.id)).for('update');
         const decision = canWriteCommunity(user, project.status, !!existing);
@@ -131,9 +132,18 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
         if (existing) {
           const [row] = await tx.update(schema.communities).set({ ...values, updatedAt: new Date() })
             .where(eq(schema.communities.id, existing.id)).returning();
+          await emit({
+            type: 'COMMUNITY_UPDATED', actorUserId: user.id, teamId: project.teamId, entityType: 'community', entityId: row!.id,
+            // Every edit is its own event: a fresh key per occurrence, so two edits are two notifications and a retry of one is not possible.
+            occurrenceKey: randomUUID(), payload: { projectId: project.id, projectTitle: project.title, communityName: row!.name },
+          });
           return row!;
         }
         const [row] = await tx.insert(schema.communities).values({ projectId: project.id, ...values }).returning();
+        await emit({
+          type: 'COMMUNITY_ADDED', actorUserId: user.id, teamId: project.teamId, entityType: 'community', entityId: row!.id,
+          occurrenceKey: row!.id, payload: { projectId: project.id, projectTitle: project.title, communityName: row!.name },
+        });
         return row!;
       });
       logger.info('audit', { event: 'community.write', user: user.id, role: user.role, project: projectId, community: community.id });
@@ -161,7 +171,7 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
       if (!related) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
       const profileId = await studentProfileId(user);
 
-      const visit = await db.transaction(async (tx) => {
+      const visit = await transactionWithEvents(async (tx, emit) => {
         const project = await lockProject(tx, seen.id);
         assertFieldWorkAllowed(project);
         const [community] = await tx.select({ id: schema.communities.id }).from(schema.communities).where(eq(schema.communities.projectId, project.id)).limit(1);
@@ -169,6 +179,10 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
         const [row] = await tx.insert(schema.fieldVisits).values({
           projectId: project.id, createdById: profileId, visitedAt: body.visitedAt, title: body.title, purpose: body.purpose, outcome: body.outcome,
         }).returning();
+        await emit({
+          type: 'FIELD_VISIT_RECORDED', actorUserId: user.id, teamId: project.teamId, entityType: 'field_visit', entityId: row!.id,
+          occurrenceKey: row!.id, payload: { projectId: project.id, projectTitle: project.title, visitId: row!.id, visitTitle: row!.title },
+        });
         return row!;
       });
       logger.info('audit', { event: 'field-visit.create', user: user.id, project: projectId, visit: visit.id });
@@ -277,7 +291,7 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
       await storage.put(storageKey, stored, { expectedSha256: contentSha256 });
       let row: EvidenceRow;
       try {
-        row = await db.transaction(async (tx) => {
+        row = await transactionWithEvents(async (tx, emit) => {
           const lockedProject = await lockProject(tx, visit.projectId);
           assertFieldWorkAllowed(lockedProject);
           // Row lock on the visit serializes concurrent uploads so the per-visit cap cannot be overshot.
@@ -291,6 +305,10 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
             caption: meta.caption ?? null, capturedAt: meta.capturedAt ?? null,
             latitude: meta.latitude ?? null, longitude: meta.longitude ?? null, locationSource: meta.locationSource ?? null,
           }).returning();
+          await emit({
+            type: 'EVIDENCE_UPLOADED', actorUserId: user.id, teamId: lockedProject.teamId, entityType: 'evidence', entityId: created!.id,
+            occurrenceKey: created!.id, payload: { projectId: lockedProject.id, projectTitle: lockedProject.title, visitId: visit.id, visitTitle: visit.title, evidenceId: created!.id },
+          });
           return created!;
         });
       } catch (err) {
@@ -326,12 +344,16 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
     // Students: only their own upload, only while field work is open. Admins: moderation at any time.
     if (user.role === 'STUDENT' && seen.uploadedById !== (await studentProfileId(user))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 
-    await db.transaction(async (tx) => {
+    await transactionWithEvents(async (tx, emit) => {
       const project = await lockProject(tx, seenProject.id);
       if (user.role === 'STUDENT') assertFieldWorkAllowed(project);
       const [row] = await tx.update(schema.evidence).set({ deletedAt: new Date(), deletedByUserId: user.id })
         .where(and(eq(schema.evidence.id, seen.id), isNull(schema.evidence.deletedAt))).returning({ id: schema.evidence.id });
       if (!row) throw new HttpError(404, 'Not found', 'NOT_FOUND');
+      await emit({
+        type: 'EVIDENCE_DELETED', actorUserId: user.id, teamId: project.teamId, entityType: 'evidence', entityId: seen.id,
+        occurrenceKey: seen.id, payload: { projectId: project.id, projectTitle: project.title, evidenceId: seen.id },
+      });
     });
     // The record is retained (audit); the bytes are not. Failure here leaves an unreachable blob, never a dangling reference.
     await getEvidenceStorage().delete(seen.storageKey).catch(() => logger.error('evidence_blob_delete_failed', { evidence: seen.id }));

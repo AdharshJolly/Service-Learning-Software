@@ -118,3 +118,8 @@ Details, policy tables and limitations: [production-readiness.md](production-rea
 - Uploads are malware-scanned (ClamAV, mandatory in production) and image metadata (EXIF/GPS) is stripped losslessly. PDF metadata is not rewritten.
 - Env: `STORAGE_PROVIDER`, `S3_*`, `RATE_LIMIT_PROVIDER`, `RATE_LIMIT_<POLICY>`, `REDIS_URL`, `MALWARE_SCANNER`, `MALWARE_SCAN_REQUIRED`, `CLAMAV_HOST/PORT`, `TRUST_PROXY`, `MAX_JSON_BODY_BYTES`, `DB_*`. Production config is validated at startup and the process refuses to start on unsafe values.
 - `TRUST_PROXY=true` is only safe behind a proxy that overwrites `X-Forwarded-For` (the bundled Caddy does).
+
+## Notifications and WebSocket (Milestone K)
+- The stream upgrade requires an allowlisted `Origin` (blocks cross-site WebSocket hijacking) and a valid `__Host-sl_session` cookie; otherwise 403/401 before any upgrade. A socket only ever receives its own user's notifications.
+- REST reads and writes are scoped to the session user; another user's, missing or malformed id returns the same 404 (no IDOR oracle). Mutations keep the CSRF check.
+- Notification text carries no secrets or free-text user content beyond team and project names. Push happens only after commit. The hub is in process (single instance); see [notifications.md](notifications.md).

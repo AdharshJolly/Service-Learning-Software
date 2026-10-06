@@ -18,7 +18,7 @@ Scope: make the platform safe to run for real **without** any cloud dependency. 
 | P2 | Uploaded image metadata (EXIF/GPS) stored verbatim | Lossless sanitizer for JPEG/PNG/WebP before persisting |
 | P2 | DB/blob divergence invisible | `storage:reconcile` (report-only) |
 | P2 | Proxy: no body/timeout limits; client IP unspecified | Caddy limits and timeouts; `TRUST_PROXY` + last-`X-Forwarded-For` rule |
-| P3 (deferred) | Async report generation, notification delivery, retention/lifecycle policies, PDF metadata rewriting | See "Known limitations" |
+| P3 (deferred) | Async report generation, email/push notification delivery (in-app notifications shipped in Milestone K; single-instance hub), retention/lifecycle policies, PDF metadata rewriting | See "Known limitations" |
 
 Report generation (stays synchronous): output is bounded (`maxPages: 400` raises `ReportTooLargeError`), idempotent per user and key, written blob-first, and now limited to 10 reports per 5 minutes per user. There is no wall-clock timeout around rendering; Caddy's 30 s `response_header_timeout` is the outer bound.
 

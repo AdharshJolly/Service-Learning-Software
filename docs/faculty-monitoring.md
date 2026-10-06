@@ -82,7 +82,7 @@ No scoring, no ranking, no AI. Each item is produced by one rule from structured
 
 **Deliberately absent: any field-visit rule.** The domain does not say a visit is required per week (or at all), so "no visit this week" is not flagged. Add a rule only when the product defines one.
 
-## Notifications: not in this milestone
+## Notifications: not in this milestone (action-based in-app notifications arrived in Milestone K, see [notifications.md](notifications.md))
 
 Boundary: nothing here generates, stores or delivers notifications. The monitoring view is pull-based. When notifications are built, the events are the ones
 the recent-activity list already names (update submitted, review completed, visit recorded, evidence uploaded, project status changed); event

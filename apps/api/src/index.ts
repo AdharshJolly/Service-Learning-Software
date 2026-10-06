@@ -2,6 +2,7 @@ import { app } from './app';
 import { getConfig } from './config';
 import { checkReadiness } from './health';
 import { logger } from './observability/logger';
+import { handleStreamRequest, websocketHandler, type SocketData } from './notifications/ws';
 
 // Importing ./app validates configuration (fail-fast) before the server starts listening.
 const config = getConfig();
@@ -24,5 +25,9 @@ await verifyDependencies();
 
 export default {
   port: config.port,
-  fetch: app.fetch,
+  async fetch(req: Request, server: { upgrade(req: Request, opts: { data: SocketData }): boolean }) {
+    // The notification stream is the only WebSocket endpoint; everything else is the ordinary Hono app.
+    return (await handleStreamRequest(req, server)) ?? app.fetch(req, server);
+  },
+  websocket: websocketHandler,
 };

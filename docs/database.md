@@ -119,3 +119,8 @@ Migrations are SQL files in `packages/db/drizzle/` and **are tracked in Git** (n
 - Unique constraints on `roll_number`, `employee_id`, and `email`.
 - Indexes on `role`, `team_id`, `project_id` for quick lookups.
 - Cascading deletes restricted where audit trails must be preserved (e.g., softly detach users instead of hard delete).
+
+## Notifications (Milestone K, migration 0009)
+- `domain_events`: one row per business event (type enum `domain_event_type`, actor, team, entity, occurrence key, payload). Immutable: a trigger rejects UPDATE and DELETE. Index `domain_events_team_idx`.
+- `notifications`: one row per recipient (title, body, payload, `read_at`, `source_event_id`). A trigger rejects DELETE and allows `read_at` to change once (NULL to a timestamp). Indexes: `notifications_recipient_dedupe_unique` (recipient + dedupe key), `notifications_recipient_chrono_idx` (keyset pagination), `notifications_recipient_unread_idx` (partial, unread count), `notifications_source_event_idx`.
+- `TRUNCATE` bypasses row triggers; tests rely on that to reset. See [notifications.md](notifications.md).

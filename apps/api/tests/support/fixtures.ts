@@ -39,7 +39,7 @@ export async function resetAndSeed(databaseUrl: string): Promise<void> {
   assertTestDatabase(databaseUrl);
   const { db, close } = createDb(databaseUrl, { max: 1 });
   try {
-    await db.execute(sql`TRUNCATE TABLE sessions, report_artifacts, reports, evidence, field_visits, project_status_history, faculty_reviews, weekly_updates, reporting_periods, communities, projects, faculty_assignments, team_members, teams, service_learning_cycles, faculty_profiles, student_profiles, users CASCADE`);
+    await db.execute(sql`TRUNCATE TABLE sessions, notifications, domain_events, report_artifacts, reports, evidence, field_visits, project_status_history, faculty_reviews, weekly_updates, reporting_periods, communities, projects, faculty_assignments, team_members, teams, service_learning_cycles, faculty_profiles, student_profiles, users CASCADE`);
     const passwordHash = await hashPassword(TEST_PASSWORD);
 
     await db.insert(schema.users).values([

@@ -58,7 +58,7 @@ describe('migrations', () => {
   it('apply cleanly to a fresh database and create the expected schema', async () => {
     await migrate(MIGRATIONS);
     const { tables, indexes } = await inspect();
-    for (const t of ['users', 'sessions', 'evidence', 'reports', 'report_artifacts', 'field_visits']) expect(tables).toContain(t);
+    for (const t of ['users', 'sessions', 'evidence', 'reports', 'report_artifacts', 'field_visits', 'notifications', 'domain_events']) expect(tables).toContain(t);
     expect(indexes).toEqual(expect.arrayContaining(['evidence_storage_key_unique', 'report_artifacts_storage_key_unique']));
   });
 

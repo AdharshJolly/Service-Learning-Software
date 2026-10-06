@@ -260,3 +260,54 @@ export const reportArtifacts = pgTable('report_artifacts', {
   storageKeyUnique: uniqueIndex('report_artifacts_storage_key_unique').on(t.storageKey),
   sizeValid: check('report_artifacts_size_valid', sql`${t.sizeBytes} > 0`),
 }));
+
+export const domainEventTypeEnum = pgEnum('domain_event_type', [
+  'PROJECT_SUBMITTED', 'PROJECT_APPROVED', 'PROJECT_REJECTED', 'PROJECT_STARTED',
+  'WEEKLY_UPDATE_SUBMITTED', 'WEEKLY_UPDATE_REVIEWED', 'WEEKLY_UPDATE_REVISION_REQUESTED', 'WEEKLY_UPDATE_RESUBMITTED',
+  'FIELD_VISIT_RECORDED', 'EVIDENCE_UPLOADED', 'EVIDENCE_DELETED', 'COMMUNITY_ADDED', 'COMMUNITY_UPDATED',
+]);
+
+// Milestone K (docs/notifications.md, ADR 25). The authoritative record that a workflow mutation happened: inserted by the
+// mutation's own transaction, so it exists if and only if the mutation committed. Immutable (trigger in migration 0009).
+// NOT the recent-activity read model, which is derived and can be rebuilt; this is written once, at the source.
+export const domainEvents = pgTable('domain_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  type: domainEventTypeEnum('type').notNull(),
+  // No cascade: history outlives accounts being deactivated. The display name is a snapshot taken at event time.
+  actorUserId: uuid('actor_user_id').references(() => users.id).notNull(),
+  actorDisplayName: varchar('actor_display_name', { length: 255 }).notNull(),
+  teamId: uuid('team_id').references(() => teams.id).notNull(),
+  entityType: varchar('entity_type', { length: 40 }).notNull(),
+  entityId: uuid('entity_id').notNull(),
+  payload: jsonb('payload').notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => ({
+  teamIdx: index('domain_events_team_idx').on(t.teamId, t.createdAt),
+}));
+
+// One row per (event, recipient). Immutable except `read_at`, which can only move from NULL to a value (trigger in 0009).
+// PostgreSQL is the source of truth; WebSocket delivery is a best-effort courtesy on top of these rows.
+export const notifications = pgTable('notifications', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  recipientUserId: uuid('recipient_user_id').references(() => users.id).notNull(),
+  type: domainEventTypeEnum('type').notNull(),
+  title: varchar('title', { length: 255 }).notNull(),
+  body: text('body').notNull(),
+  actorUserId: uuid('actor_user_id').references(() => users.id).notNull(),
+  actorDisplayName: varchar('actor_display_name', { length: 255 }).notNull(),
+  entityType: varchar('entity_type', { length: 40 }).notNull(),
+  entityId: uuid('entity_id').notNull(),
+  metadata: jsonb('metadata').notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  readAt: timestamp('read_at', { withTimezone: true }),
+  sourceEventId: uuid('source_event_id').references(() => domainEvents.id).notNull(),
+  // Identity of the *occurrence* (e.g. the review id for a revision request), unique per recipient.
+  dedupeKey: varchar('dedupe_key', { length: 255 }).notNull(),
+}, (t) => ({
+  dedupeUnique: uniqueIndex('notifications_recipient_dedupe_unique').on(t.recipientUserId, t.dedupeKey),
+  // Newest-first retrieval and keyset pagination.
+  recipientChronoIdx: index('notifications_recipient_chrono_idx').on(t.recipientUserId, t.createdAt, t.id),
+  // Partial index (hand-written in 0009: drizzle-kit 0.20 drops predicates) so the unread badge stays an index-only count.
+  recipientUnreadIdx: index('notifications_recipient_unread_idx').on(t.recipientUserId).where(sql`${t.readAt} IS NULL`),
+  sourceEventIdx: index('notifications_source_event_idx').on(t.sourceEventId),
+}));
