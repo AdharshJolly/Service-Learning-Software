@@ -1,10 +1,11 @@
-import type { Context, Hono, MiddlewareHandler } from 'hono';
+import type { Hono, MiddlewareHandler } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { schema, eq, and, isNull, sql, desc, count } from '@service-learning/db';
 import { notificationListQuerySchema } from '@service-learning/validation';
 import { db } from '../db';
 import { HttpError } from '../errors';
-import type { Env } from '../app';
+import type { Env } from '../shared/env';
+import type { ValidationHook } from '../shared/validation-hook';
 import { notificationHub } from './hub';
 import { toNotificationDto } from './recorder';
 
@@ -16,7 +17,7 @@ import { toNotificationDto } from './recorder';
 type Deps = {
   authMiddleware: MiddlewareHandler<Env>;
   roleMiddleware: (roles: string[]) => MiddlewareHandler<Env>;
-  validationHook: (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, c: Context) => Response | undefined;
+  validationHook: ValidationHook;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

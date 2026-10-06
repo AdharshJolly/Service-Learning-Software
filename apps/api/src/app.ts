@@ -1,5 +1,5 @@
 import { checkReadiness } from './health';
-import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { cors } from 'hono/cors';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
@@ -44,21 +44,9 @@ import { registerMonitoringRoutes } from './monitoring';
 import { registerFacultyOverviewRoutes } from './faculty-overview';
 import { registerReportRoutes } from './reports';
 import { logger } from './observability/logger';
-
-/**
- * `__Host-` prefix: browsers only accept the cookie if it is Secure, has Path=/ and has no
- * Domain attribute — i.e. it is host-only and cannot be set/overwritten by sibling subdomains.
- */
-const SESSION_COOKIE = 'sl_session'; // emitted as __Host-sl_session
-
-export type Env = {
-  Variables: {
-    user: UserRow;
-    session: SessionRow;
-    sessionToken: string;
-    requestId: string;
-  };
-};
+import type { Env } from './shared/env';
+import { SESSION_COOKIE } from './shared/session-cookie';
+import { validationHook } from './shared/validation-hook';
 
 /** Roll numbers that match no student are rejected rather than silently dropped. */
 function assertAllStudentsFound(found: { rollNumber: string }[], requested: string[]) {
@@ -77,13 +65,6 @@ const PROJECT_TRANSITION_EVENTS: Partial<Record<string, DomainEventType>> = {
 };
 
 const app = new Hono<Env>();
-
-/** Every JSON body is validated at the boundary; failures share one client-safe shape. */
-const validationHook = (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, c: Context) => {
-  if (result.success) return;
-  const issues = (result.error?.issues ?? []).map((i) => ({ path: i.path.map(String).join('.'), message: i.message }));
-  return c.json({ error: issues[0]?.message ?? 'Validation failed', code: 'VALIDATION_FAILED', issues }, 400);
-};
 
 app.use('*', requestContext());
 app.use('*', securityHeaders({ hsts: config.isProduction }));

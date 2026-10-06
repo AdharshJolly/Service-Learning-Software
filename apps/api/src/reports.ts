@@ -1,11 +1,12 @@
-import type { Context, Hono, MiddlewareHandler } from 'hono';
+import type { Hono, MiddlewareHandler } from 'hono';
 import { rateLimitByUser } from './rate-limit/middleware';
 import { zValidator } from '@hono/zod-validator';
 import { createReportSchema, uuidParamSchema, REPORT_FORMATS, type ReportFormat } from '@service-learning/validation';
 import { HttpError } from './errors';
 import type { UserRow } from './sessions';
 import { createReport, getReport, getReportFile } from './reporting/service';
-import type { Env } from './app';
+import type { Env } from './shared/env';
+import type { ValidationHook } from './shared/validation-hook';
 import { logger } from './observability/logger';
 
 /**
@@ -20,7 +21,7 @@ import { logger } from './observability/logger';
 type Deps = {
   authMiddleware: MiddlewareHandler<Env>;
   roleMiddleware: (roles: string[]) => MiddlewareHandler<Env>;
-  validationHook: (result: { success: boolean; error?: { issues: { path: PropertyKey[]; message: string }[] } }, c: Context) => Response | undefined;
+  validationHook: ValidationHook;
 };
 
 const dto = (r: Awaited<ReturnType<typeof getReport>>) => ({ report: r });

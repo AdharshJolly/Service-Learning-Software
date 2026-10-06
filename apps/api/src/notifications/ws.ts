@@ -1,6 +1,7 @@
 import { resolveSession } from '../sessions';
 import { getConfig } from '../config';
 import { logger } from '../observability/logger';
+import { SESSION_COOKIE_WIRE_NAME } from '../shared/session-cookie';
 import { notificationHub, type HubConnection } from './hub';
 
 /**
@@ -12,7 +13,6 @@ import { notificationHub, type HubConnection } from './hub';
  */
 export const NOTIFICATION_STREAM_PATH = '/api/notifications/stream';
 
-const COOKIE_NAME = '__Host-sl_session';
 
 export interface SocketData {
   userId: string;
@@ -35,7 +35,7 @@ export function readSessionCookie(header: string | null): string | null {
   for (const part of header.split(';')) {
     const i = part.indexOf('=');
     if (i < 0) continue;
-    if (part.slice(0, i).trim() !== COOKIE_NAME) continue;
+    if (part.slice(0, i).trim() !== SESSION_COOKIE_WIRE_NAME) continue;
     const value = part.slice(i + 1).trim();
     try {
       return decodeURIComponent(value) || null;

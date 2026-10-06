@@ -4,7 +4,7 @@ import { schema, eq, inArray, sql } from '@service-learning/db';
 import { db } from './db';
 import type { UserRow } from './sessions';
 import { byAttention, summarizeOverview, summarizeTeam } from './domain/faculty-overview';
-import type { Env } from './app';
+import type { Env } from './shared/env';
 
 /**
  * Faculty-wide overview (Milestone H; docs/faculty-overview.md, ADR 18). ONE read-only endpoint; the dashboard never
