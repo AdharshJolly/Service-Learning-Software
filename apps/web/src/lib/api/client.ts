@@ -1,5 +1,5 @@
 import type {
-  CreateCycleInput, CreateTeamInput, UpdateTeamInput, WeeklyUpdateInput,
+  CreateCycleInput, CreateReportingPeriodInput, CreateTeamInput, UpdateTeamInput, WeeklyUpdateInput,
   FacultyReviewInput, CreateProjectInput, UpdateProjectInput, UpdateProjectStatusInput, UpdateUserStatusInput, LoginInput,
   UpsertCommunityInput, CreateFieldVisitInput, UpdateFieldVisitInput, CreateReportInput,
 } from '@service-learning/validation';
@@ -135,6 +135,7 @@ export const api = {
   getFaculty: () => request<{ faculty: FacultyProfile[] }>('GET', '/api/faculty'),
 
   getReportingPeriods: () => request<{ periods: ReportingPeriod[] }>('GET', '/api/reporting-periods'),
+  createReportingPeriod: (body: CreateReportingPeriodInput) => request<{ period: ReportingPeriod }>('POST', '/api/reporting-periods', body),
   getWeeklyUpdates: (teamId: string) =>
     request<{ updates: WeeklyUpdate[]; reviews: FacultyReview[] }>('GET', `/api/teams/${encodeURIComponent(teamId)}/weekly-updates`),
   saveWeeklyUpdate: (body: WeeklyUpdateInput) => request<{ update: WeeklyUpdate }>('POST', '/api/weekly-updates', body),

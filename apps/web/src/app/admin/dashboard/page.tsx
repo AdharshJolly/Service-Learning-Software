@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Users, BookOpen, Layers, Briefcase, Plus, ShieldCheck } from 'lucide-react';
+import { Users, BookOpen, Layers, Briefcase, Plus, ShieldCheck, CalendarPlus } from 'lucide-react';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { LoadingState, ErrorState } from '@/components/ui/states';
@@ -21,6 +21,8 @@ export default function AdminDashboard() {
   const [error, setError] = useState('');
   
   const [creatingCycle, setCreatingCycle] = useState(false);
+  const [creatingPeriod, setCreatingPeriod] = useState(false);
+  const [periodMessage, setPeriodMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -73,6 +75,28 @@ export default function AdminDashboard() {
       alert('Failed to create cycle: ' + err.message);
     } finally {
       setCreatingCycle(false);
+    }
+  }
+
+  async function handleCreatePeriod(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setCreatingPeriod(true);
+    setPeriodMessage(null);
+    try {
+      const fd = new FormData(form);
+      const { period } = await api.createReportingPeriod({
+        cycleId: fd.get('cycleId') as string,
+        weekNumber: (fd.get('weekNumber') as string).trim(),
+        startDate: new Date(fd.get('startDate') as string).toISOString(),
+        endDate: new Date(fd.get('endDate') as string).toISOString(),
+      });
+      form.reset();
+      setPeriodMessage({ ok: true, text: `Week ${period.weekNumber} is now open.` });
+    } catch (err: unknown) {
+      setPeriodMessage({ ok: false, text: err instanceof Error ? err.message : 'Could not open the reporting period' });
+    } finally {
+      setCreatingPeriod(false);
     }
   }
 
@@ -138,6 +162,51 @@ export default function AdminDashboard() {
                   </div>
                   <Button type="submit" disabled={creatingCycle} className="w-full">
                     {creatingCycle ? 'Creating...' : 'Create Cycle'}
+                  </Button>
+                </form>
+              </div>
+
+              <div>
+                <h4 className="text-lg font-semibold mb-4 flex items-center text-foreground">
+                  <CalendarPlus className="w-5 h-5 mr-2 text-primary" />
+                  Open Reporting Period
+                </h4>
+                <form onSubmit={handleCreatePeriod} data-testid="reporting-period-form" className="space-y-5 bg-secondary/20 p-5 rounded-lg border border-border/60">
+                  <p className="text-sm text-muted-foreground">Students can submit weekly progress only while a period is open for their cycle.</p>
+                  <div className="space-y-2">
+                    <Label htmlFor="period-cycle" className="text-foreground/80">Cycle</Label>
+                    <select
+                      id="period-cycle"
+                      name="cycleId"
+                      required
+                      defaultValue=""
+                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <option value="" disabled>Select a cycle...</option>
+                      {(data?.cycles ?? []).filter(c => c.status !== 'COMPLETED').map(c => (
+                        <option key={c.id} value={c.id}>{c.name} ({c.academicYear})</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="period-week" className="text-foreground/80">Week</Label>
+                    <Input id="period-week" name="weekNumber" placeholder="e.g. 1" required maxLength={50} className="bg-background" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-5">
+                    <div className="space-y-2">
+                      <Label htmlFor="period-start" className="text-foreground/80">Start Date</Label>
+                      <Input id="period-start" type="date" name="startDate" required className="bg-background text-foreground" />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="period-end" className="text-foreground/80">End Date</Label>
+                      <Input id="period-end" type="date" name="endDate" required className="bg-background text-foreground" />
+                    </div>
+                  </div>
+                  {periodMessage && (
+                    <p role={periodMessage.ok ? 'status' : 'alert'} className={`text-sm ${periodMessage.ok ? 'text-success' : 'text-destructive'}`}>{periodMessage.text}</p>
+                  )}
+                  <Button type="submit" disabled={creatingPeriod} className="w-full">
+                    {creatingPeriod ? 'Opening...' : 'Open Period'}
                   </Button>
                 </form>
               </div>

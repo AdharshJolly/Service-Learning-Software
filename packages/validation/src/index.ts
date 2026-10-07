@@ -103,7 +103,8 @@ export const uuidParamSchema = z.object({ id: z.string().uuid() });
 // Browser-safe request contract types (input side of each schema, i.e. what a client sends).
 export type LoginInput = z.input<typeof loginSchema>;
 export type CreateCycleInput = z.input<typeof createCycleSchema>;
-export type CreateTeamInput = z.input<typeof createTeamSchema>;
+export type CreateReportingPeriodInput = z.input<typeof createReportingPeriodSchema>;
+export type CreateTeamInput =z.input<typeof createTeamSchema>;
 export type UpdateTeamInput = z.input<typeof updateTeamSchema>;
 export type WeeklyUpdateInput = z.input<typeof weeklyUpdateSchema>;
 export type FacultyReviewInput = z.input<typeof facultyReviewSchema>;
