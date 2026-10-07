@@ -21,6 +21,7 @@ export default function AdminDashboard() {
   const [error, setError] = useState('');
   
   const [creatingCycle, setCreatingCycle] = useState(false);
+  const [cycleError, setCycleError] = useState<string | null>(null);
   const [creatingPeriod, setCreatingPeriod] = useState(false);
   const [periodMessage, setPeriodMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -59,9 +60,11 @@ export default function AdminDashboard() {
 
   async function handleCreateCycle(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const form = e.currentTarget;
     setCreatingCycle(true);
+    setCycleError(null);
     try {
-      const fd = new FormData(e.currentTarget);
+      const fd = new FormData(form);
       await api.createCycle({
         name: fd.get('name') as string,
         academicYear: fd.get('academicYear') as string,
@@ -69,10 +72,10 @@ export default function AdminDashboard() {
         startDate: new Date(fd.get('startDate') as string).toISOString(),
         endDate: new Date(fd.get('endDate') as string).toISOString(),
       });
-      (e.target as HTMLFormElement).reset();
+      form.reset();
       await load();
-    } catch (err: any) {
-      alert('Failed to create cycle: ' + err.message);
+    } catch (err: unknown) {
+      setCycleError(err instanceof Error ? err.message : 'Could not create the cycle');
     } finally {
       setCreatingCycle(false);
     }
@@ -117,7 +120,7 @@ export default function AdminDashboard() {
       </PageHeader>
       
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard title="Active Cycles" value={data?.cycles.length.toString() || '0'} icon={Layers} />
+        <StatCard title="Cycles" value={(data?.cycles.length ?? 0).toString()} icon={Layers} />
         <StatCard title="Total Teams" value={data?.teams.length.toString() || '0'} icon={Users} />
         <StatCard title="Students Enrolled" value={data?.students.length.toString() || '0'} icon={BookOpen} />
         <StatCard title="Faculty Members" value={data?.faculty.length.toString() || '0'} icon={Briefcase} />
@@ -135,7 +138,7 @@ export default function AdminDashboard() {
                   <Plus className="w-5 h-5 mr-2 text-primary" />
                   Create New Cycle
                 </h4>
-                <form onSubmit={handleCreateCycle} className="space-y-5 bg-secondary/20 p-5 rounded-lg border border-border/60">
+                <form onSubmit={handleCreateCycle} data-testid="cycle-form" className="space-y-5 bg-secondary/20 p-5 rounded-lg border border-border/60">
                   <div className="grid grid-cols-2 gap-5">
                     <div className="space-y-2">
                       <Label className="text-foreground/80">Cycle Name</Label>
@@ -160,6 +163,7 @@ export default function AdminDashboard() {
                       <Input type="date" name="endDate" required className="bg-background text-foreground" />
                     </div>
                   </div>
+                  {cycleError && <p role="alert" className="text-sm text-destructive">{cycleError}</p>}
                   <Button type="submit" disabled={creatingCycle} className="w-full">
                     {creatingCycle ? 'Creating...' : 'Create Cycle'}
                   </Button>
@@ -256,7 +260,8 @@ export default function AdminDashboard() {
                           <p className="font-semibold text-foreground text-sm tracking-tight hover:underline">{t.name}</p>
                           <p className="text-xs text-muted-foreground mt-1">{cycle?.name || 'Unknown Cycle'}</p>
                         </div>
-                        <StatusBadge status="ACTIVE" showIcon={false} />
+                        {/* A team has no status of its own; it follows its cycle (DRAFT / ACTIVE / COMPLETED). */}
+                        {cycle && <StatusBadge status={cycle.status} showIcon={false} data-testid="team-cycle-status" />}
                       </div>
                     );
                   })}

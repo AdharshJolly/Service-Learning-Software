@@ -122,7 +122,8 @@ Role changes and user creation are still not exposed by the API (P2).
 
 * P2: reporting-period week numbers are free text and not unique per cycle; period dates are not required to lie inside the cycle's dates (seed data does not satisfy that either).
 * Admins open reporting periods from the dashboard ("Open Reporting Period" → `POST /api/reporting-periods`, covered by `e2e/admin-reporting-period.spec.ts`); a UI-created cycle otherwise leaves students on "No Open Reporting Periods".
-* P2: no API to close reporting periods or complete cycles, and no UI to edit or close a period or change a cycle's status; admin screens still report some failures with `alert()` and show a fixed "Active" badge on team rows (release polish); creating teams/periods in a `DRAFT`/`COMPLETED` cycle is only partly restricted.
+* Several periods may be `OPEN` at once (nothing closes them). The student progress page renders one report per open period, newest first, and the dashboard summarises each; the admin team row badge shows its cycle's status (a team has no status of its own). Admin screens report failures inline (`role="alert"`); no user-facing `alert()` remains. Covered by `e2e/product-polish.spec.ts`.
+* P2: no API to close reporting periods or complete cycles, and no UI to edit or close a period or change a cycle's status; creating teams/periods in a `DRAFT`/`COMPLETED` cycle is only partly restricted.
 * P2: weekly-update edits are last-write-wins within `DRAFT` (no client-supplied version); first-save races return 409 instead of merging.
 * P2: if per-cycle (rather than global) team membership is wanted, replace the unique index (ADR 12).
 * P2: no user creation / role change / password reset endpoints; deactivation is not audit-persisted beyond the `[audit] user.status` log line.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { Card, CardContent } from '@/components/ui/card';
@@ -17,7 +17,8 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  
+  const [saveError, setSaveError] = useState<string | null>(null);
+
   const [cycles, setCycles] = useState<any[]>([]);
   const [faculty, setFaculty] = useState<any[]>([]);
 
@@ -26,7 +27,8 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
   const [facultyId, setFacultyId] = useState('');
   const [students, setStudents] = useState<{name: string, regNo: string}[]>(Array(6).fill({name: '', regNo: ''}));
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    setError('');
     try {
       const [tData, cData, fData] = await Promise.all([
         api.getTeam(params.id),
@@ -57,15 +59,16 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
     } finally {
       setLoading(false);
     }
-  };
+  }, [params.id]);
 
   useEffect(() => {
     load();
-  }, [params.id]);
+  }, [load]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
+    setSaveError(null);
     try {
       const rolls = students.map(s => s.regNo.trim()).filter(r => r.length > 0);
       
@@ -77,8 +80,8 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
       });
 
       router.push('/admin/dashboard');
-    } catch (err: any) {
-      alert("Error: " + err.message);
+    } catch (err: unknown) {
+      setSaveError(err instanceof Error ? err.message : 'Could not save the team');
     } finally {
       setSaving(false);
     }
@@ -155,7 +158,7 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
                 <div className="space-y-2 flex-grow flex flex-col">
                   <Label>Enrolled Students</Label>
                   <p className="text-xs text-muted-foreground mb-4">
-                    Enter the names and registration numbers of the students. Any duplicate Reg No matching another team will block saving.
+                    Members are identified by registration number; names come from the student account. A Reg No already used by another team will block saving.
                   </p>
                   
                   <div className="space-y-3 flex-grow">
@@ -166,14 +169,11 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
                     {students.map((student, i) => (
                       <div key={i} className="grid grid-cols-2 gap-3">
                         <Input 
-                          placeholder={`Student ${i+1} Name`}
+                          placeholder="Name (from registration no.)"
                           value={student.name}
-                          onChange={e => {
-                            const newStudents = [...students];
-                            newStudents[i] = { ...newStudents[i], name: e.target.value };
-                            setStudents(newStudents);
-                          }}
-                          className="bg-background"
+                          readOnly
+                          aria-label={`Student ${i+1} name`}
+                          className="bg-muted/40"
                         />
                         <Input 
                           placeholder={`Student ${i+1} Reg No`}
@@ -189,6 +189,7 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
                     ))}
                   </div>
                 </div>
+                {saveError && <p role="alert" className="text-sm text-destructive mt-4">{saveError}</p>}
                 <Button type="submit" disabled={saving} className="w-full mt-6">
                   <Save className="w-4 h-4 mr-2" />
                   {saving ? 'Saving...' : 'Save Changes'}

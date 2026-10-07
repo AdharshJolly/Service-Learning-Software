@@ -26,6 +26,7 @@ export default function BulkCreateTeamsPage() {
   const [selectedCycleId, setSelectedCycleId] = useState('');
   const [selectedFacultyId, setSelectedFacultyId] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     async function load() {
@@ -33,8 +34,9 @@ export default function BulkCreateTeamsPage() {
         const [cData, fData] = await Promise.all([api.getCycles(), api.getFaculty()]);
         setCycles(cData.cycles);
         setFaculty(fData.faculty);
-      } catch {
-        // leave the selectors empty; submission is blocked until a cycle/faculty is chosen
+      } catch (err: unknown) {
+        // Submission stays blocked until a cycle/faculty is chosen, so say why the selectors are empty.
+        setFormError(err instanceof Error ? `Could not load cycles and faculty: ${err.message}` : 'Could not load cycles and faculty.');
       }
     }
     load();
@@ -79,14 +81,16 @@ export default function BulkCreateTeamsPage() {
 
   const handleSubmit = async () => {
     if (!selectedCycleId || !selectedFacultyId) {
-      alert("Please select both a Cycle and a Faculty member.");
+      setFormError('Please select both a Cycle and a Faculty member.');
       return;
     }
     setSubmitting(true);
-    
+    setFormError(null);
+
     // Filter out rows without a team name
     const validRows = grid.filter(row => row[0].trim() !== '');
-    
+    const created: string[][] = [];
+
     try {
       for (const row of validRows) {
         const teamName = row[0].trim();
@@ -107,10 +111,18 @@ export default function BulkCreateTeamsPage() {
           facultyId: selectedFacultyId,
           studentRollNumbers: studentRollNumbers.length > 0 ? studentRollNumbers : undefined,
         });
+        created.push(row);
       }
       router.push('/admin/dashboard');
-    } catch (err: any) {
-      alert("Failed to create some teams: " + err.message);
+    } catch (err: unknown) {
+      const failed = validRows[created.length]?.[0].trim();
+      const reason = err instanceof Error ? err.message : 'Request failed';
+      // Teams are created one by one. Drop the rows that already exist so a retry cannot create them twice.
+      if (created.length > 0) setGrid(grid.filter(row => !created.includes(row)));
+      setFormError(
+        `${created.length} of ${validRows.length} teams were created. Could not create "${failed}": ${reason}` +
+        (created.length > 0 ? ' The created teams were removed from the grid; fix the problem and submit again.' : ''),
+      );
       setSubmitting(false);
     }
   };
@@ -215,6 +227,8 @@ export default function BulkCreateTeamsPage() {
                   ))}
                 </select>
               </div>
+
+              {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
 
               <div className="pt-4 flex justify-end space-x-3">
                 <Button variant="outline" onClick={() => setShowModal(false)} disabled={submitting}>
