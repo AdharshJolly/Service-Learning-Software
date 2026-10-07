@@ -22,6 +22,7 @@ export default function StudentDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
+  const [proposeError, setProposeError] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -64,6 +65,7 @@ export default function StudentDashboard() {
   async function handleCreateProject(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setProposing(true);
+    setProposeError(null);
     try {
       const fd = new FormData(e.currentTarget);
       const payload = {
@@ -83,8 +85,8 @@ export default function StudentDashboard() {
       }
 
       await load();
-    } catch (err: any) {
-      alert(err.message);
+    } catch (err: unknown) {
+      setProposeError(err instanceof Error ? err.message : 'Could not submit the proposal');
     } finally {
       setProposing(false);
     }
@@ -109,9 +111,17 @@ export default function StudentDashboard() {
     );
   }
 
-  const activePeriod = data.periods.find((p: any) => p.status === 'OPEN');
-  const existingUpdate = activePeriod ? data.updates.find((u: any) => u.reportingPeriodId === activePeriod.id) : null;
-  const teamMembersCount = 4; // Mock or calculate from data if available, for stats
+  // Several periods can be open at once; the newest is the "current" one and the rest are listed in the Weekly Action card.
+  const openPeriods = data.periods
+    .filter((p: any) => p.status === 'OPEN')
+    .sort((a: any, b: any) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
+  const activePeriod = openPeriods[0];
+  const updateFor = (periodId: string) => data.updates.find((u: any) => u.reportingPeriodId === periodId);
+  const existingUpdate = activePeriod ? updateFor(activePeriod.id) : null;
+  const pendingCount = openPeriods.filter((p: any) => {
+    const u = updateFor(p.id);
+    return !u || u.status === 'DRAFT' || u.status === 'NEEDS_REVISION';
+  }).length;
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
@@ -137,7 +147,9 @@ export default function StudentDashboard() {
           title="Current Week" 
           value={activePeriod ? `Week ${activePeriod.weekNumber}` : 'N/A'} 
           icon={CalendarDays}
-          description={existingUpdate ? `Update ${existingUpdate.status}` : (activePeriod ? 'Update pending' : 'No active reporting period')}
+          description={!activePeriod ? 'No active reporting period'
+            : openPeriods.length > 1 ? `${openPeriods.length} periods open, ${pendingCount} need an update`
+            : existingUpdate ? `Update ${existingUpdate.status}` : 'Update pending'}
         />
       </div>
 
@@ -169,6 +181,7 @@ export default function StudentDashboard() {
                     </div>
                   )}
                   <form onSubmit={handleCreateProject} className="space-y-5">
+                    {proposeError && <p role="alert" className="text-sm text-destructive">{proposeError}</p>}
                     <div className="space-y-2">
                       <Label htmlFor="title" className="text-foreground/80 font-semibold">Project Title</Label>
                       <Input 
@@ -261,26 +274,37 @@ export default function StudentDashboard() {
                 ) : (
                   <div className="space-y-5">
                     <div className="bg-secondary/40 p-4 rounded-lg text-center border border-border/50">
-                      <p className="text-sm text-muted-foreground font-semibold uppercase tracking-wider mb-1">Current Period</p>
-                      <p className="text-xl font-bold text-foreground">Week {activePeriod.weekNumber}</p>
+                      <p className="text-sm text-muted-foreground font-semibold uppercase tracking-wider mb-1">
+                        {openPeriods.length > 1 ? 'Open Periods' : 'Current Period'}
+                      </p>
+                      {openPeriods.length > 1
+                        ? <p className="text-xl font-bold text-foreground">{openPeriods.length} weeks open</p>
+                        : <p className="text-xl font-bold text-foreground">Week {activePeriod.weekNumber}</p>}
                     </div>
-                    
-                    <div className="flex items-center justify-between border-b border-border/50 pb-4">
-                      <span className="text-sm font-medium text-foreground/80">Status</span>
-                      {existingUpdate ? (
-                        <StatusBadge status={existingUpdate.status as StatusType} />
-                      ) : (
-                        <Badge variant="outline" className="text-muted-foreground">Pending Update</Badge>
-                      )}
+
+                    <div className="space-y-3 border-b border-border/50 pb-4">
+                      {openPeriods.map((p: any) => {
+                        const u = updateFor(p.id);
+                        return (
+                          <div key={p.id} className="flex items-center justify-between">
+                            <span className="text-sm font-medium text-foreground/80">{openPeriods.length > 1 ? `Week ${p.weekNumber}` : 'Status'}</span>
+                            {u ? (
+                              <StatusBadge status={u.status as StatusType} />
+                            ) : (
+                              <Badge variant="outline" className="text-muted-foreground">Pending Update</Badge>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
-                    
-                    <Button 
+
+                    <Button
                       className="w-full group"
-                      variant={existingUpdate ? "outline" : "default"}
+                      variant={pendingCount === 0 ? "outline" : "default"}
                       onClick={() => router.push('/student/progress')}
                     >
                       <FileEdit className="w-4 h-4 mr-2" />
-                      {existingUpdate ? 'View Progress Form' : 'Fill Weekly Update'}
+                      {pendingCount === 0 ? 'View Progress Form' : 'Fill Weekly Update'}
                       <ChevronRight className="w-4 h-4 ml-auto group-hover:translate-x-1 transition-transform" />
                     </Button>
                   </div>
