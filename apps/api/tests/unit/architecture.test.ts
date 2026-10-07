@@ -26,14 +26,14 @@ function walk(dir: string): string[] {
   });
 }
 
-const TRANSPORT_TOPLEVEL = new Set(['field-work.ts', 'monitoring.ts', 'faculty-overview.ts', 'reports.ts']);
+const TRANSPORT_TOPLEVEL = new Set(['monitoring.ts', 'faculty-overview.ts', 'reports.ts']);
 const INFRA_DIRS = ['storage/', 'malware/', 'observability/'];
 
 function layerOf(rel: string): Layer {
   if (rel === 'app.ts' || rel === 'index.ts') return 'composition';
   if (rel.endsWith('/routes.ts') || TRANSPORT_TOPLEVEL.has(rel) || rel === 'notifications/ws.ts') return 'transport';
   if (rel === 'rate-limit/middleware.ts' || rel === 'observability/request-context.ts') return 'middleware';
-  if (/^modules\/[^/]+\/service\.ts$/.test(rel) || rel === 'reporting/service.ts') return 'application';
+  if (/^modules\/[^/]+\/service\.ts$/.test(rel) || rel === 'reporting/service.ts' || rel === 'notifications/inbox.ts') return 'application';
   if (rel.startsWith('domain/')) return 'domain';
   if (rel.startsWith('queries/')) return 'query';
   if (rel === 'db.ts' || INFRA_DIRS.some((d) => rel.startsWith(d)) || (rel.startsWith('rate-limit/'))) return 'infrastructure';
@@ -104,6 +104,12 @@ describe('backend import boundaries', () => {
 
   it('application services do not import routes or the composition root', () => {
     expect(violations('service -> transport/composition', (e) => e.fromLayer === 'application' && (e.toLayer === 'transport' || e.toLayer === 'composition'))).toEqual([]);
+  });
+
+  it('route modules do not touch the database directly (queries and transactions live in services and query modules)', () => {
+    const offenders = externalImports.filter((i) => layerOf(i.from) === 'transport' && i.spec === '@service-learning/db').map((i) => `${i.from} imports '${i.spec}'`);
+    expect(offenders).toEqual([]);
+    expect(violations('route -> db', (e) => e.fromLayer === 'transport' && e.to === 'db.ts')).toEqual([]);
   });
 
   it('only the entrypoint imports app.ts', () => {

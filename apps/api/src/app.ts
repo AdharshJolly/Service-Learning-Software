@@ -20,7 +20,7 @@ import { registerProjectRoutes } from './modules/projects/routes';
 import { registerWeeklyUpdateRoutes } from './modules/weekly-updates/routes';
 import { registerUserRoutes } from './modules/users/routes';
 import { registerHealthRoutes } from './modules/health/routes';
-import { registerFieldWorkRoutes } from './field-work';
+import { registerFieldWorkRoutes } from './modules/field-work/routes';
 import { registerMonitoringRoutes } from './monitoring';
 import { registerFacultyOverviewRoutes } from './faculty-overview';
 import { registerReportRoutes } from './reports';
@@ -152,7 +152,7 @@ export function createApp(ctx: AppContext): Hono<Env> {
   registerWeeklyUpdateRoutes(app, { authMiddleware, roleMiddleware, validationHook });
   registerUserRoutes(app, { authMiddleware, roleMiddleware, validationHook, ctx });
   registerHealthRoutes(app);
-  registerFieldWorkRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+  registerFieldWorkRoutes(app, { authMiddleware, roleMiddleware, validationHook, ctx });
   registerMonitoringRoutes(app, { authMiddleware, roleMiddleware, validationHook });
   registerFacultyOverviewRoutes(app, { authMiddleware, roleMiddleware });
   registerReportRoutes(app, { authMiddleware, roleMiddleware, validationHook });
