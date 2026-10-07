@@ -1,7 +1,7 @@
 # Community/NGO, Field Visits & Evidence (Milestone F)
 
 This is the F0 design decision record plus the reference for what was built. Source of truth for behaviour is the code
-(`apps/api/src/field-work.ts`, `apps/api/src/domain/field-work.ts`, `apps/api/src/domain/evidence-files.ts`,
+(`apps/api/src/modules/field-work/routes.ts` (transport), `apps/api/src/modules/field-work/service.ts` (authorization, locking, transactions, evidence pipeline), `apps/api/src/domain/field-work.ts`, `apps/api/src/domain/evidence-files.ts`,
 `apps/api/src/storage/`) and its tests; the PRD names Field Visit and Evidence only as MVP features
 ("record visits, upload evidence", "geotagged"), so the model below is a **design decision**, not a PRD quote.
 
