@@ -28,8 +28,14 @@ export default function RootLayout({
         >
           <TooltipProvider>
           <div className="min-h-screen flex flex-col bg-background text-foreground">
+            <a
+              href="#main"
+              className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-md focus:bg-surface-raised focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-elev-2"
+            >
+              Skip to main content
+            </a>
             <Header />
-            <main className="flex-grow w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+            <main id="main" tabIndex={-1} className="focus:outline-none flex-grow w-full max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
               {children}
             </main>
           </div>
