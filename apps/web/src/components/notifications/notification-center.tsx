@@ -60,13 +60,13 @@ export function NotificationCenter({ role }: { role: Role }) {
           aria-haspopup="dialog"
           aria-expanded={open}
           data-testid="notification-bell"
-          className="relative flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="relative flex h-9 w-9 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-hover hover:text-foreground"
         >
-          <Bell className="h-5 w-5" />
+          <Bell className="h-5 w-5" aria-hidden="true" />
           {unreadCount > 0 && (
             <span
               data-testid="notification-badge"
-              className="absolute -right-0.5 -top-0.5 flex min-h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground"
+              className="absolute -right-0.5 -top-0.5 flex min-h-[1.1rem] min-w-[1.1rem] items-center justify-center rounded-full bg-danger-solid px-1 text-label-sm leading-none text-danger-solid-foreground"
             >
               {badge}
             </span>
@@ -78,12 +78,12 @@ export function NotificationCenter({ role }: { role: Role }) {
             role="dialog"
             aria-label="Notifications"
             data-testid="notification-panel"
-            className="absolute right-0 z-50 mt-2 w-[min(94vw,24rem)] overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-xl"
+            className="absolute right-0 z-50 mt-2 w-[min(94vw,24rem)] overflow-hidden rounded-lg border border-border bg-surface-raised text-foreground shadow-elev-2"
           >
             <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
               <div>
                 <h2 className="text-sm font-semibold">Notifications</h2>
-                <p className="text-[11px] text-muted-foreground" data-testid="notification-connection">
+                <p className="text-caption text-foreground-muted" data-testid="notification-connection">
                   {state.connection === 'live' ? 'Live' : state.connection === 'closed' ? 'Offline' : 'Reconnecting…'}
                 </p>
               </div>
@@ -92,9 +92,9 @@ export function NotificationCenter({ role }: { role: Role }) {
                 onClick={() => void notificationStore.markAllRead()}
                 disabled={unreadCount === 0}
                 data-testid="notification-mark-all"
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary hover:bg-secondary disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary-text hover:bg-hover disabled:cursor-not-allowed disabled:text-foreground-muted disabled:hover:bg-transparent"
               >
-                <CheckCheck className="h-3.5 w-3.5" /> Mark all as read
+                <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> Mark all as read
               </button>
             </div>
             <PanelBody state={state} onOpen={openItem} />
@@ -119,18 +119,18 @@ function PanelBody({ state, onOpen }: { state: ReturnType<typeof useNotification
   }, [state.nextCursor, state.moreError, state.items.length, loadMore]);
 
   if (state.load === 'idle' || state.load === 'loading') {
-    return <p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="notification-loading">Loading notifications…</p>;
+    return <p className="px-4 py-8 text-center text-sm text-foreground-muted" data-testid="notification-loading">Loading notifications…</p>;
   }
   if (state.load === 'error') {
     return (
       <div className="px-4 py-8 text-center" role="alert" data-testid="notification-error">
         <p className="text-sm text-danger-text">Could not load notifications.</p>
-        <button type="button" onClick={() => notificationStore.retry()} className="mt-2 rounded-md border border-border px-3 py-1 text-sm hover:bg-secondary">Retry</button>
+        <button type="button" onClick={() => notificationStore.retry()} className="mt-2 rounded-md border border-border px-3 py-1 text-sm hover:bg-hover">Retry</button>
       </div>
     );
   }
   if (state.items.length === 0) {
-    return <p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="notification-empty">You&apos;re all caught up. No notifications yet.</p>;
+    return <p className="px-4 py-8 text-center text-sm text-foreground-muted" data-testid="notification-empty">You&apos;re all caught up. No notifications yet.</p>;
   }
   return (
     <ul className="max-h-[26rem] divide-y divide-border overflow-y-auto" data-testid="notification-list">
@@ -141,15 +141,15 @@ function PanelBody({ state, onOpen }: { state: ReturnType<typeof useNotification
             <button
               type="button"
               onClick={() => onOpen(n)}
-              className={`flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-secondary/60 focus:outline-none focus-visible:bg-secondary/60 ${unread ? 'bg-primary/5' : ''}`}
+              className={`flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-hover focus:outline-none focus-visible:bg-hover ${unread ? 'bg-selected' : ''}`}
             >
               <span aria-hidden="true" className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${unread ? 'bg-primary' : 'bg-transparent'}`} />
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className={`truncate text-sm ${unread ? 'font-semibold' : 'font-medium text-muted-foreground'}`}>{n.title}</span>
-                  <time dateTime={n.createdAt} className="shrink-0 text-[11px] text-muted-foreground">{timeAgo(n.createdAt)}</time>
+                  <span className={`truncate text-sm ${unread ? 'font-semibold' : 'font-medium text-foreground-muted'}`}>{n.title}</span>
+                  <time dateTime={n.createdAt} className="shrink-0 text-caption text-foreground-muted">{timeAgo(n.createdAt)}</time>
                 </span>
-                <span className="mt-0.5 block text-sm text-muted-foreground">{n.body}</span>
+                <span className="mt-0.5 block text-sm text-foreground-muted">{n.body}</span>
                 <span className="sr-only">{unread ? 'Unread' : 'Read'}</span>
               </span>
             </button>
@@ -159,9 +159,9 @@ function PanelBody({ state, onOpen }: { state: ReturnType<typeof useNotification
       {state.nextCursor && (
         <li ref={sentinel as never} className="px-4 py-3 text-center">
           {state.moreError ? (
-            <button type="button" onClick={loadMore} className="rounded-md border border-border px-3 py-1 text-sm hover:bg-secondary">Could not load more. Retry</button>
+            <button type="button" onClick={loadMore} className="rounded-md border border-border px-3 py-1 text-sm hover:bg-hover">Could not load more. Retry</button>
           ) : (
-            <button type="button" onClick={loadMore} disabled={state.loadingMore} data-testid="notification-load-more" className="text-sm text-primary hover:underline disabled:text-muted-foreground">
+            <button type="button" onClick={loadMore} disabled={state.loadingMore} data-testid="notification-load-more" className="text-sm text-primary hover:underline disabled:text-foreground-muted">
               {state.loadingMore ? 'Loading…' : 'Load more'}
             </button>
           )}
