@@ -2,16 +2,23 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { api, type Role } from '@/lib/api';
-import { LogOut, User as UserIcon, Activity, Users, Settings, Home, Menu, MapPinned } from 'lucide-react';
 import Link from 'next/link';
+import { LogOut, Menu } from 'lucide-react';
+import { api, type Role } from '@/lib/api';
+import { NAV, isActive } from '@/lib/nav';
+import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationCenter } from '@/components/notifications/notification-center';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/ui/dialog';
+
+const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Student', FACULTY: 'Faculty', ADMIN: 'Admin' };
 
 export function Header() {
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     if (pathname !== '/login') {
@@ -27,91 +34,106 @@ export function Header() {
     }
   }, [pathname]);
 
+  useEffect(() => setMenuOpen(false), [pathname]);
+
   const handleLogout = async () => {
     try {
       await api.logout();
     } finally {
       setUser(null);
+      setMenuOpen(false);
       router.push('/login');
     }
   };
 
   if (pathname === '/login') return null;
 
+  const role = user?.role as Role | undefined;
+  const items = role ? NAV[role] ?? [] : [];
+
   return (
-    <header className="sticky top-0 z-40 w-full bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b border-border shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex h-16 items-center justify-between">
-          <div className="flex items-center gap-8">
-            <Link href="/" className="flex items-center gap-3 group transition-opacity hover:opacity-90">
-              <div className="w-9 h-9 bg-primary text-primary-foreground rounded flex items-center justify-center font-bold text-lg shadow-sm">
-                C
-              </div>
-              <div className="hidden sm:flex flex-col">
-                <h1 className="text-base font-semibold leading-tight tracking-tight text-foreground">CHRIST University</h1>
-                <p className="text-[11px] text-muted-foreground font-medium tracking-wider uppercase">Service Learning</p>
-              </div>
+    <header className="sticky top-0 z-40 w-full border-b border-border bg-surface">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="flex h-14 items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-6">
+            <Link href="/" className="flex items-center gap-3 rounded-md">
+              <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-base font-semibold text-primary-foreground">C</span>
+              <span className="hidden flex-col sm:flex">
+                <span className="text-sm font-semibold leading-tight text-foreground">CHRIST University</span>
+                <span className="text-caption leading-tight text-foreground-muted">Service Learning</span>
+              </span>
             </Link>
-            
-            {user && (
-              <nav className="hidden md:flex items-center gap-1">
-                {user.role === 'ADMIN' && (
-                  <Link href="/admin/dashboard" className={`px-3 py-2 rounded-md text-sm font-medium transition-all ${pathname.startsWith('/admin') ? 'bg-secondary text-secondary-foreground shadow-sm' : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground'}`}>
-                    <div className="flex items-center gap-2"><Settings className="w-4 h-4" /><span>Admin</span></div>
-                  </Link>
-                )}
-                {user.role === 'FACULTY' && (
-                  <Link href="/faculty/dashboard" className={`px-3 py-2 rounded-md text-sm font-medium transition-all ${pathname.startsWith('/faculty') ? 'bg-secondary text-secondary-foreground shadow-sm' : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground'}`}>
-                    <div className="flex items-center gap-2"><Users className="w-4 h-4" /><span>My Teams</span></div>
-                  </Link>
-                )}
-                {user.role === 'STUDENT' && (
-                  <>
-                    <Link href="/student/dashboard" className={`px-3 py-2 rounded-md text-sm font-medium transition-all ${pathname === '/student/dashboard' ? 'bg-secondary text-secondary-foreground shadow-sm' : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground'}`}>
-                      <div className="flex items-center gap-2"><Home className="w-4 h-4" /><span>Dashboard</span></div>
+
+            {items.length > 0 && (
+              <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+                {items.map((item) => {
+                  const active = isActive(item, pathname);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? 'page' : undefined}
+                      className={cn(
+                        'inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors duration-fast',
+                        active ? 'bg-selected text-primary-text' : 'text-foreground-muted hover:bg-hover hover:text-foreground'
+                      )}
+                    >
+                      <item.icon className="h-4 w-4" aria-hidden="true" />
+                      <span>{item.label}</span>
                     </Link>
-                    <Link href="/student/progress" className={`px-3 py-2 rounded-md text-sm font-medium transition-all ${pathname.startsWith('/student/progress') ? 'bg-secondary text-secondary-foreground shadow-sm' : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground'}`}>
-                      <div className="flex items-center gap-2"><Activity className="w-4 h-4" /><span>Progress</span></div>
-                    </Link>
-                    <Link href="/student/visits" className={`px-3 py-2 rounded-md text-sm font-medium transition-all ${pathname.startsWith('/student/visits') ? 'bg-secondary text-secondary-foreground shadow-sm' : 'text-muted-foreground hover:bg-secondary/50 hover:text-foreground'}`}>
-                      <div className="flex items-center gap-2"><MapPinned className="w-4 h-4" /><span>Field Visits</span></div>
-                    </Link>
-                  </>
-                )}
+                  );
+                })}
               </nav>
             )}
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1 sm:gap-2">
             <ThemeToggle />
-            {user && <NotificationCenter role={user.role as Role} />}
-            
+            {user && role && <NotificationCenter role={role} />}
+
             {user && (
-              <div className="flex items-center gap-4 border-l border-border pl-4">
-                <div className="hidden sm:flex flex-col text-right">
-                  <span className="text-sm font-medium text-foreground">{user.email}</span>
-                  <span className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">{user.role}</span>
+              <>
+                <div className="ml-2 hidden border-l border-border pl-4 text-right sm:block">
+                  <p className="text-sm font-medium leading-tight text-foreground">{user.email}</p>
+                  <p className="text-caption leading-tight text-foreground-muted">{ROLE_LABEL[role as Role] ?? user.role}</p>
                 </div>
-                <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center text-secondary-foreground border border-border">
-                  <UserIcon className="w-4 h-4" />
-                </div>
-                
-                <button 
-                  onClick={handleLogout}
-                  className="text-muted-foreground hover:text-danger-text flex items-center justify-center w-8 h-8 rounded-md transition-colors hover:bg-destructive/10"
-                  title="Logout"
-                >
-                  <LogOut className="w-4 h-4" />
-                  <span className="sr-only">Logout</span>
-                </button>
-              </div>
-            )}
-            
-            {/* Mobile menu fallback for later */}
-            {user && (
-              <button className="md:hidden p-2 text-muted-foreground hover:bg-secondary rounded-md">
-                <Menu className="w-5 h-5" />
-              </button>
+                <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Logout" title="Logout" className="max-md:hidden">
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                </Button>
+
+                <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
+                  <DialogTrigger asChild>
+                    <Button variant="ghost" size="icon" aria-label="Open menu" className="md:hidden">
+                      <Menu className="h-5 w-5" aria-hidden="true" />
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent title="Menu" description={`${user.email} · ${ROLE_LABEL[role as Role] ?? user.role}`} size="sm">
+                    <nav aria-label="Primary mobile" className="flex flex-col gap-1">
+                      {items.map((item) => {
+                        const active = isActive(item, pathname);
+                        return (
+                          <DialogClose asChild key={item.href}>
+                            <Link
+                              href={item.href}
+                              aria-current={active ? 'page' : undefined}
+                              className={cn(
+                                'inline-flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium',
+                                active ? 'bg-selected text-primary-text' : 'text-foreground hover:bg-hover'
+                              )}
+                            >
+                              <item.icon className="h-4 w-4" aria-hidden="true" />
+                              {item.label}
+                            </Link>
+                          </DialogClose>
+                        );
+                      })}
+                    </nav>
+                    <Button variant="outline" onClick={handleLogout} className="mt-4 w-full">
+                      <LogOut className="h-4 w-4" aria-hidden="true" /> Sign out
+                    </Button>
+                  </DialogContent>
+                </Dialog>
+              </>
             )}
           </div>
         </div>
