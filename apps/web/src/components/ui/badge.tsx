@@ -1,26 +1,43 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 
-export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?: 'default' | 'secondary' | 'destructive' | 'outline' | 'success' | 'warning' | 'info';
+export type BadgeVariant =
+  | 'neutral'
+  | 'info'
+  | 'success'
+  | 'warning'
+  | 'danger'
+  | 'outline'
+  // legacy aliases kept for existing call sites
+  | 'default'
+  | 'secondary'
+  | 'destructive';
+
+export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+  variant?: BadgeVariant;
 }
 
-function Badge({ className, variant = 'default', ...props }: BadgeProps) {
+const tones = {
+  neutral: 'border-border-strong/60 bg-surface-sunken text-foreground',
+  info: 'border-info-border/60 bg-info-subtle text-info-text',
+  success: 'border-success-border/60 bg-success-subtle text-success-text',
+  warning: 'border-warning-border/60 bg-warning-subtle text-warning-text',
+  danger: 'border-danger-border/60 bg-danger-subtle text-danger-text',
+  outline: 'border-border-strong/60 bg-transparent text-foreground',
+};
+
+const alias: Record<'default' | 'secondary' | 'destructive', keyof typeof tones> = {
+  default: 'info',
+  secondary: 'neutral',
+  destructive: 'danger',
+};
+
+/** Non-interactive label. Use StatusBadge for domain statuses. */
+function Badge({ className, variant = 'neutral', ...props }: BadgeProps) {
+  const tone = variant === 'default' || variant === 'secondary' || variant === 'destructive' ? alias[variant] : variant;
   return (
-    <div
-      className={cn(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors duration-fast ease-standard',
-        {
-          'border-transparent bg-primary text-primary-foreground': variant === 'default',
-          'border-transparent bg-secondary text-secondary-foreground': variant === 'secondary',
-          'border-danger-border bg-danger-subtle text-danger-text': variant === 'destructive',
-          'border-success-border bg-success-subtle text-success-text': variant === 'success',
-          'border-warning-border bg-warning-subtle text-warning-text': variant === 'warning',
-          'border-info-border bg-info-subtle text-info-text': variant === 'info',
-          'text-foreground border-border': variant === 'outline',
-        },
-        className
-      )}
+    <span
+      className={cn('inline-flex h-5 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 text-label-sm', tones[tone], className)}
       {...props}
     />
   );

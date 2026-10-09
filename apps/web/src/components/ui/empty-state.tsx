@@ -1,33 +1,31 @@
 import * as React from 'react';
+import { FileX2, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { LucideIcon, FileX2 } from 'lucide-react';
 
-interface EmptyStateProps extends React.HTMLAttributes<HTMLDivElement> {
+interface EmptyStateProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
   icon?: LucideIcon;
   title: string;
   description: string;
   action?: React.ReactNode;
+  /** Page-level empties get a dashed container; list empties can be plain. */
+  bordered?: boolean;
+  headingLevel?: 'h2' | 'h3' | 'h4';
 }
 
-export function EmptyState({ icon: Icon = FileX2, title, description, action, className, ...props }: EmptyStateProps) {
+export function EmptyState({ icon: Icon = FileX2, title, description, action, bordered = true, headingLevel: Heading = 'h3', className, ...props }: EmptyStateProps) {
   return (
-    <div 
+    <div
       className={cn(
-        "flex flex-col items-center justify-center p-12 text-center rounded-xl border border-dashed border-border bg-secondary/20",
+        'flex flex-col items-center justify-center px-4 py-12 text-center',
+        bordered && 'rounded-lg border border-dashed border-border-strong/50',
         className
       )}
       {...props}
     >
-      <div className="w-16 h-16 rounded-2xl bg-secondary/50 flex items-center justify-center mb-6 text-muted-foreground">
-        <Icon className="w-8 h-8" />
-      </div>
-      <h3 className="text-xl font-semibold text-foreground tracking-tight mb-2">{title}</h3>
-      <p className="text-muted-foreground max-w-md mx-auto mb-6 leading-relaxed">
-        {description}
-      </p>
-      {action && (
-        <div>{action}</div>
-      )}
+      <Icon className="mb-3 h-5 w-5 text-foreground-muted" aria-hidden="true" />
+      <Heading className="text-h3 text-foreground">{title}</Heading>
+      <p className="mx-auto mt-1 max-w-md text-sm text-foreground-muted">{description}</p>
+      {action ? <div className="mt-4">{action}</div> : null}
     </div>
   );
 }

@@ -1,36 +1,60 @@
 import * as React from 'react';
+import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
+export type ButtonVariant = 'primary' | 'default' | 'secondary' | 'outline' | 'ghost' | 'destructive' | 'link';
+export type ButtonSize = 'sm' | 'md' | 'default' | 'lg' | 'icon';
+
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link';
-  size?: 'default' | 'sm' | 'lg' | 'icon';
+  /** `default` is an alias of `primary` kept for existing call sites. */
+  variant?: ButtonVariant;
+  /** `default` is an alias of `md` kept for existing call sites. */
+  size?: ButtonSize;
+  /** Shows a spinner, ignores clicks, keeps focus. */
+  loading?: boolean;
+}
+
+export function buttonClasses(variant: ButtonVariant = 'primary', size: ButtonSize = 'md') {
+  return cn(
+    'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium',
+    'transition-colors duration-fast ease-standard',
+    'disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-foreground',
+    'aria-disabled:cursor-not-allowed',
+    {
+      'bg-primary text-primary-foreground hover:bg-primary/90 active:bg-primary/80': variant === 'primary' || variant === 'default',
+      'border border-border bg-secondary text-secondary-foreground hover:bg-hover': variant === 'secondary',
+      'border border-border-strong bg-surface text-foreground hover:bg-hover': variant === 'outline',
+      'bg-transparent text-foreground hover:bg-hover': variant === 'ghost',
+      'bg-danger-solid text-danger-solid-foreground hover:bg-danger-solid/90 active:bg-danger-solid/80': variant === 'destructive',
+      'h-auto px-0 text-primary-text underline-offset-4 hover:underline': variant === 'link',
+    },
+    variant === 'link'
+      ? null
+      : {
+          'h-9 px-4': size === 'md' || size === 'default',
+          'h-8 px-3': size === 'sm',
+          'h-10 px-5': size === 'lg',
+          'h-9 w-9 px-0': size === 'icon',
+        }
+  );
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = 'default', size = 'default', ...props }, ref) => {
+  ({ className, variant = 'primary', size = 'md', loading = false, disabled, onClick, children, type = 'button', ...props }, ref) => {
     return (
       <button
         ref={ref}
-        className={cn(
-          'inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
-          {
-            'bg-primary text-primary-foreground shadow hover:bg-primary/90': variant === 'default',
-            'bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90': variant === 'destructive',
-            'border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground': variant === 'outline',
-            'bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80': variant === 'secondary',
-            'hover:bg-accent hover:text-accent-foreground': variant === 'ghost',
-            'text-primary underline-offset-4 hover:underline': variant === 'link',
-          },
-          {
-            'h-9 px-4 py-2': size === 'default',
-            'h-8 rounded-md px-3 text-xs': size === 'sm',
-            'h-10 rounded-md px-8': size === 'lg',
-            'h-9 w-9': size === 'icon',
-          },
-          className
-        )}
+        type={type}
+        className={cn(buttonClasses(variant, size), className)}
+        disabled={disabled}
+        aria-busy={loading || undefined}
+        aria-disabled={loading || undefined}
+        onClick={loading ? (e) => e.preventDefault() : onClick}
         {...props}
-      />
+      >
+        {loading ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : null}
+        {children}
+      </button>
     );
   }
 );

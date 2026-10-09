@@ -1,63 +1,53 @@
 import * as React from 'react';
-import { cn } from '@/lib/utils';
-import { Badge } from '@/components/ui/badge';
-import { CheckCircle2, Clock, AlertCircle, PlayCircle, XCircle, FileText, CheckCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleDot, CircleSlash, Clock, FileEdit, FileText, Lock, Send, XCircle, type LucideIcon } from 'lucide-react';
+import { Badge, type BadgeVariant } from '@/components/ui/badge';
 
-export type StatusType = 
-  // Project
-  | 'PROPOSED' | 'APPROVED' | 'IN_PROGRESS' | 'COMPLETED'
-  // Weekly Update
-  | 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION'
-  // Cycle
-  | 'ACTIVE' | 'PENDING'
-  // General
-  | 'UNKNOWN';
+export type StatusType =
+  | 'DRAFT' | 'PROPOSED' | 'PENDING' | 'SUBMITTED' | 'IN_PROGRESS' | 'ACTIVE'
+  | 'NEEDS_REVISION' | 'APPROVED' | 'REVIEWED' | 'COMPLETED' | 'REJECTED'
+  | 'OPEN' | 'CLOSED' | 'INACTIVE';
 
-interface StatusBadgeProps extends React.HTMLAttributes<HTMLDivElement> {
-  status: StatusType | string;
+interface StatusEntry {
+  label: string;
+  tone: BadgeVariant;
+  icon: LucideIcon;
+}
+
+/** One registry: domain status -> label, tone, icon. The text label is always rendered. */
+export const STATUS_REGISTRY: Record<StatusType, StatusEntry> = {
+  DRAFT: { label: 'Draft', tone: 'neutral', icon: FileEdit },
+  PROPOSED: { label: 'Proposed', tone: 'neutral', icon: Clock },
+  PENDING: { label: 'Pending', tone: 'neutral', icon: Clock },
+  SUBMITTED: { label: 'Submitted', tone: 'info', icon: Send },
+  IN_PROGRESS: { label: 'In progress', tone: 'info', icon: CircleDot },
+  ACTIVE: { label: 'Active', tone: 'info', icon: CircleDot },
+  OPEN: { label: 'Open', tone: 'info', icon: CircleDot },
+  NEEDS_REVISION: { label: 'Needs revision', tone: 'warning', icon: AlertTriangle },
+  APPROVED: { label: 'Approved', tone: 'success', icon: CheckCircle2 },
+  REVIEWED: { label: 'Reviewed', tone: 'success', icon: CheckCircle2 },
+  COMPLETED: { label: 'Completed', tone: 'success', icon: CheckCircle2 },
+  REJECTED: { label: 'Rejected', tone: 'danger', icon: XCircle },
+  CLOSED: { label: 'Closed', tone: 'neutral', icon: Lock },
+  INACTIVE: { label: 'Inactive', tone: 'neutral', icon: CircleSlash },
+};
+
+function humanize(raw: string) {
+  const s = raw.replace(/_/g, ' ').toLowerCase();
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+interface StatusBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+  status: StatusType | (string & {});
   showIcon?: boolean;
 }
 
-export function StatusBadge({ status, showIcon = true, className, ...props }: StatusBadgeProps) {
-  let variant: 'default' | 'secondary' | 'destructive' | 'outline' | 'success' | 'warning' | 'info' = 'default';
-  let Icon = FileText;
-  let label = status;
-
-  switch (status.toUpperCase()) {
-    case 'PROPOSED':
-    case 'PENDING':
-    case 'DRAFT':
-      variant = 'secondary';
-      Icon = Clock;
-      break;
-    case 'SUBMITTED':
-    case 'IN_PROGRESS':
-    case 'ACTIVE':
-      variant = 'info';
-      Icon = PlayCircle;
-      break;
-    case 'APPROVED':
-    case 'COMPLETED':
-    case 'REVIEWED':
-      variant = 'success';
-      Icon = CheckCircle2;
-      break;
-    case 'NEEDS_REVISION':
-      variant = 'warning';
-      Icon = AlertCircle;
-      break;
-    default:
-      variant = 'outline';
-      Icon = FileText;
-  }
-
-  // Format label: PROPOSED -> Proposed, NEEDS_REVISION -> Needs Revision
-  label = status.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ');
-
+export function StatusBadge({ status, showIcon = true, ...props }: StatusBadgeProps) {
+  const entry = (STATUS_REGISTRY as Record<string, StatusEntry | undefined>)[status.toUpperCase()];
+  const Icon = entry?.icon ?? FileText;
   return (
-    <Badge variant={variant} className={cn('gap-1 px-2.5 py-0.5 font-medium', className)} {...props}>
-      {showIcon && <Icon className="w-3.5 h-3.5" />}
-      <span>{label}</span>
+    <Badge variant={entry?.tone ?? 'neutral'} {...props}>
+      {showIcon ? <Icon className="h-3 w-3 shrink-0" aria-hidden="true" /> : null}
+      <span>{entry?.label ?? humanize(status)}</span>
     </Badge>
   );
 }
