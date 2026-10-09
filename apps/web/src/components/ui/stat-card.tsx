@@ -1,9 +1,8 @@
 import * as React from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
-import { LucideIcon } from 'lucide-react';
 
-interface StatCardProps extends React.HTMLAttributes<HTMLDivElement> {
+interface StatCardProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
   title: string;
   value: string | React.ReactNode;
   icon?: LucideIcon;
@@ -12,21 +11,15 @@ interface StatCardProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export function StatCard({ title, value, icon: Icon, description, className, ...props }: StatCardProps) {
   return (
-    <Card className={cn("overflow-hidden border-border/60 shadow-sm", className)} {...props}>
-      <CardContent className="p-6">
-        <div className="flex items-center justify-between space-x-4">
+    <Card className={className} {...props}>
+      <CardContent className="p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-4">
           <div className="space-y-1 text-left">
-            <p className="text-sm font-medium text-muted-foreground leading-none">{title}</p>
-            <div className="text-2xl font-bold tracking-tight text-foreground">{value}</div>
-            {description && (
-              <p className="text-xs text-muted-foreground mt-1">{description}</p>
-            )}
+            <p className="text-sm font-medium text-foreground-muted">{title}</p>
+            <div className="text-data-lg tabular text-foreground">{value}</div>
+            {description ? <p className="text-xs text-foreground-muted">{description}</p> : null}
           </div>
-          {Icon && (
-            <div className="p-3 bg-secondary/50 rounded-lg shrink-0">
-              <Icon className="w-5 h-5 text-secondary-foreground/70" />
-            </div>
-          )}
+          {Icon ? <Icon className="h-5 w-5 shrink-0 text-foreground-muted" aria-hidden="true" /> : null}
         </div>
       </CardContent>
     </Card>
