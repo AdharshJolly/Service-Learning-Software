@@ -51,7 +51,6 @@ const PickerTrigger = React.forwardRef<HTMLButtonElement, TriggerProps & React.B
       aria-haspopup="dialog"
       aria-expanded={expanded}
       aria-describedby={describedBy}
-      aria-invalid={invalid ? true : undefined}
       className={cn(controlBase, controlBorder(invalid), 'flex w-full items-center justify-between gap-2 text-left max-sm:h-11', className)}
       {...rest}
     >
