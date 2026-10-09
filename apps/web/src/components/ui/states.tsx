@@ -29,7 +29,7 @@ interface ErrorStateProps extends React.HTMLAttributes<HTMLDivElement> {
 export function ErrorState({ title = "Something went wrong", message, onRetry, minHeight = "min-h-[400px]", className, ...props }: ErrorStateProps) {
   return (
     <div className={cn(`flex flex-col items-center justify-center ${minHeight} text-center px-4`, className)} {...props}>
-      <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-6 text-destructive">
+      <div className="w-16 h-16 rounded-full bg-destructive/10 flex items-center justify-center mb-6 text-danger-text">
         <AlertCircle className="w-8 h-8" />
       </div>
       <h3 className="text-xl font-semibold text-foreground tracking-tight mb-2">{title}</h3>

@@ -189,7 +189,7 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
                     ))}
                   </div>
                 </div>
-                {saveError && <p role="alert" className="text-sm text-destructive mt-4">{saveError}</p>}
+                {saveError && <p role="alert" className="text-sm text-danger-text mt-4">{saveError}</p>}
                 <Button type="submit" disabled={saving} className="w-full mt-6">
                   <Save className="w-4 h-4 mr-2" />
                   {saving ? 'Saving...' : 'Save Changes'}

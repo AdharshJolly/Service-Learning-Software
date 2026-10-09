@@ -85,7 +85,7 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
         </div>
 
         {phase === 'failed' && error && (
-          <div className="flex items-start gap-2 text-sm text-destructive" role="alert" data-testid="report-error">
+          <div className="flex items-start gap-2 text-sm text-danger-text" role="alert" data-testid="report-error">
             <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" /><span>{error}</span>
           </div>
         )}
@@ -104,7 +104,7 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
                 </Button>
               ))}
             </div>
-            {downloadError && <p className="text-sm text-destructive" role="alert" data-testid="report-download-error">{downloadError}</p>}
+            {downloadError && <p className="text-sm text-danger-text" role="alert" data-testid="report-download-error">{downloadError}</p>}
           </div>
         )}
       </CardContent>

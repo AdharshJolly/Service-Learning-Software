@@ -228,7 +228,7 @@ export default function BulkCreateTeamsPage() {
                 </select>
               </div>
 
-              {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+              {formError && <p role="alert" className="text-sm text-danger-text">{formError}</p>}
 
               <div className="pt-4 flex justify-end space-x-3">
                 <Button variant="outline" onClick={() => setShowModal(false)} disabled={submitting}>

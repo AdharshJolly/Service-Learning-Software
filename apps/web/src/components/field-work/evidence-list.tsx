@@ -92,7 +92,7 @@ function EvidenceRow({ item, canDelete, onDelete }: { item: EvidenceItem; canDel
         // eslint-disable-next-line @next/next/no-img-element
         <img src={previewUrl} alt={item.caption || item.fileName} className="max-h-72 rounded-md border border-border/60" />
       )}
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
     </li>
   );
 }

@@ -75,7 +75,7 @@ export default function LoginPage() {
 
           <form onSubmit={handleLogin} className="space-y-6 mt-8">
             {error && (
-              <div className="bg-destructive/10 border border-destructive/20 text-destructive p-4 rounded-lg text-sm flex items-start space-x-3">
+              <div className="bg-danger-subtle border border-danger-border text-danger-text p-4 rounded-lg text-sm flex items-start space-x-3">
                 <AlertCircle className="w-5 h-5 mt-0.5 flex-shrink-0" />
                 <span className="font-medium leading-relaxed">{error}</span>
               </div>

@@ -9,14 +9,14 @@ function Badge({ className, variant = 'default', ...props }: BadgeProps) {
   return (
     <div
       className={cn(
-        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+        'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors duration-fast ease-standard',
         {
           'border-transparent bg-primary text-primary-foreground': variant === 'default',
           'border-transparent bg-secondary text-secondary-foreground': variant === 'secondary',
-          'border-destructive/20 bg-destructive/10 text-destructive': variant === 'destructive',
-          'border-success/20 bg-success/10 text-success': variant === 'success',
-          'border-warning/30 bg-warning/20 text-warning-foreground': variant === 'warning',
-          'border-info/20 bg-info/10 text-info': variant === 'info',
+          'border-danger-border bg-danger-subtle text-danger-text': variant === 'destructive',
+          'border-success-border bg-success-subtle text-success-text': variant === 'success',
+          'border-warning-border bg-warning-subtle text-warning-text': variant === 'warning',
+          'border-info-border bg-info-subtle text-info-text': variant === 'info',
           'text-foreground border-border': variant === 'outline',
         },
         className

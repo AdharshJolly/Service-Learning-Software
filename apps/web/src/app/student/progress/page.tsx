@@ -183,7 +183,7 @@ export default function StudentProgressPage() {
                           </p>
                           {review && (
                             <div className="mt-3 bg-info/5 p-3 rounded-lg border border-info/20">
-                              <div className="flex items-center font-bold mb-1.5 text-[10px] uppercase tracking-widest text-info-foreground/80">
+                              <div className="flex items-center font-bold mb-1.5 text-[10px] uppercase tracking-widest text-info-text/80">
                                 <MessageSquare className="w-3.5 h-3.5 mr-1.5" />
                                 Faculty Feedback
                               </div>
@@ -239,10 +239,10 @@ function PeriodReport({ period, update, busy, submitting, notice, onSubmit }: {
             onSubmit={(e) => { e.preventDefault(); onSubmit(e.currentTarget, 'SUBMIT'); }}
           >
             <input type="hidden" name="reportingPeriodId" value={period.id} />
-            {notice && <p role="alert" className="text-sm text-destructive">{notice}</p>}
+            {notice && <p role="alert" className="text-sm text-danger-text">{notice}</p>}
 
             {isLocked && (
-              <div className="bg-success/10 border border-success/30 text-success-foreground p-4 rounded-lg flex items-start space-x-3 mb-6">
+              <div className="bg-success-subtle border border-success-border text-success-text p-4 rounded-lg flex items-start space-x-3 mb-6">
                 <AlertCircle className="w-5 h-5 text-success flex-shrink-0 mt-0.5" />
                 <div>
                   <p className="font-semibold text-sm text-success">Update Locked</p>

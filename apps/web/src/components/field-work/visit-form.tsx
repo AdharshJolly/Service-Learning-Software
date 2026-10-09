@@ -66,7 +66,7 @@ export function VisitForm({ initial, submitLabel, onSubmit, onCancel }: {
         <Label htmlFor="visit-outcome">Notes / outcome (optional)</Label>
         <Textarea id="visit-outcome" name="outcome" rows={3} maxLength={5000} defaultValue={initial?.outcome ?? ''} disabled={busy} placeholder="What happened, what was agreed?" className="bg-background resize-none" />
       </div>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>{busy ? 'Saving...' : submitLabel}</Button>
         {onCancel && <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>}

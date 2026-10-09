@@ -98,7 +98,7 @@ export function Header() {
                 
                 <button 
                   onClick={handleLogout}
-                  className="text-muted-foreground hover:text-destructive flex items-center justify-center w-8 h-8 rounded-md transition-colors hover:bg-destructive/10"
+                  className="text-muted-foreground hover:text-danger-text flex items-center justify-center w-8 h-8 rounded-md transition-colors hover:bg-destructive/10"
                   title="Logout"
                 >
                   <LogOut className="w-4 h-4" />

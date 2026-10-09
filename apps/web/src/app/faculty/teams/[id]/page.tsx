@@ -123,7 +123,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
       <Card className="border-border shadow-sm" data-testid="attention-panel">
         <CardHeader className="pb-3">
           <CardTitle className="text-lg flex items-center">
-            {data.attention.length > 0 ? <AlertTriangle className="w-5 h-5 mr-2 text-warning-foreground" /> : <CheckCircle2 className="w-5 h-5 mr-2 text-success" />}
+            {data.attention.length > 0 ? <AlertTriangle className="w-5 h-5 mr-2 text-warning-icon" /> : <CheckCircle2 className="w-5 h-5 mr-2 text-success" />}
             Needs attention
           </CardTitle>
         </CardHeader>
@@ -194,7 +194,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                     {project.feedback && project.status === 'REJECTED' && (
                       <p className="text-sm text-muted-foreground border-l-2 border-destructive/40 pl-3">{project.feedback}</p>
                     )}
-                    {projectError && <p role="alert" className="text-sm text-destructive">{projectError}</p>}
+                    {projectError && <p role="alert" className="text-sm text-danger-text">{projectError}</p>}
                     {rejectingProject && (
                       <div className="mt-4 p-4 border border-border/60 rounded-lg bg-secondary/10 space-y-3">
                         <Label>Reason for Rejection</Label>
@@ -386,7 +386,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                                 className="bg-background resize-none"
                               />
                             </div>
-                            {reviewError && <p role="alert" className="text-sm text-destructive">{reviewError}</p>}
+                            {reviewError && <p role="alert" className="text-sm text-danger-text">{reviewError}</p>}
                             <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
                               <select
                                 name="status"
