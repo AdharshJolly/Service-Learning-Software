@@ -81,7 +81,7 @@ export default function FacultyDashboard() {
           <Card className="border-border shadow-sm" data-testid="overview-attention">
             <CardHeader>
               <CardTitle className="flex items-center text-lg">
-                {attention.length > 0 ? <AlertTriangle className="w-5 h-5 mr-2 text-warning-foreground" /> : <CheckCircle2 className="w-5 h-5 mr-2 text-success" />}
+                {attention.length > 0 ? <AlertTriangle className="w-5 h-5 mr-2 text-warning-icon" /> : <CheckCircle2 className="w-5 h-5 mr-2 text-success" />}
                 Needs attention
               </CardTitle>
             </CardHeader>
@@ -119,7 +119,7 @@ export default function FacultyDashboard() {
                           <h3 className="text-lg font-bold tracking-tight text-foreground">{t.name}</h3>
                           {t.project ? <StatusBadge status={t.project.status} showIcon={false} className="h-6" /> : <span className="text-sm text-muted-foreground">No project yet</span>}
                           {t.attention.length > 0 && (
-                            <span data-testid="team-attention-count" className="text-xs font-medium rounded-full bg-warning/20 text-warning-foreground px-2 py-0.5">
+                            <span data-testid="team-attention-count" className="text-xs font-medium rounded-full bg-warning-subtle border border-warning-border text-warning-text px-2 py-0.5">
                               {t.attention.length} {t.attention.length === 1 ? 'item needs' : 'items need'} attention
                             </span>
                           )}

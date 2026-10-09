@@ -124,7 +124,7 @@ function PanelBody({ state, onOpen }: { state: ReturnType<typeof useNotification
   if (state.load === 'error') {
     return (
       <div className="px-4 py-8 text-center" role="alert" data-testid="notification-error">
-        <p className="text-sm text-destructive">Could not load notifications.</p>
+        <p className="text-sm text-danger-text">Could not load notifications.</p>
         <button type="button" onClick={() => notificationStore.retry()} className="mt-2 rounded-md border border-border px-3 py-1 text-sm hover:bg-secondary">Retry</button>
       </div>
     );

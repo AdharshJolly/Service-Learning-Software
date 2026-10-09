@@ -62,7 +62,7 @@ export function CommunityCard({ projectId, community, canEdit, onSaved }: {
               <Label htmlFor="community-location">Location (optional)</Label>
               <Input id="community-location" name="location" maxLength={500} defaultValue={community?.location ?? ''} disabled={busy} className="bg-background" />
             </div>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
             <div className="flex gap-2">
               <Button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save community'}</Button>
               {community && <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>}

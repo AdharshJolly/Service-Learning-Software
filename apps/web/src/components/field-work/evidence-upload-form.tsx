@@ -105,7 +105,7 @@ export function EvidenceUploadForm({ visitId, onUploaded }: { visitId: string; o
         <p className="text-xs text-muted-foreground">Location is reported by your device or typed by you and is stored as such. It is not verified and does not prove where the photo was taken.</p>
       </fieldset>
 
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
       <Button type="submit" disabled={busy}>{busy ? 'Uploading...' : 'Attach evidence'}</Button>
     </form>
   );

@@ -175,13 +175,13 @@ export default function StudentDashboard() {
                 </CardHeader>
                 <CardContent className="pt-6">
                   {data.project?.status === 'REJECTED' && data.project?.feedback && (
-                    <div className="bg-destructive/10 border border-destructive/20 p-4 mb-6 rounded-lg text-sm text-destructive-foreground">
+                    <div className="bg-danger-subtle border border-danger-border p-4 mb-6 rounded-lg text-sm text-danger-text">
                       <strong className="block mb-1">Faculty Feedback:</strong>
                       {data.project.feedback}
                     </div>
                   )}
                   <form onSubmit={handleCreateProject} className="space-y-5">
-                    {proposeError && <p role="alert" className="text-sm text-destructive">{proposeError}</p>}
+                    {proposeError && <p role="alert" className="text-sm text-danger-text">{proposeError}</p>}
                     <div className="space-y-2">
                       <Label htmlFor="title" className="text-foreground/80 font-semibold">Project Title</Label>
                       <Input 
@@ -228,8 +228,8 @@ export default function StudentDashboard() {
                     <div className="bg-info/10 border border-info/20 p-4 mb-6 rounded-lg flex items-start space-x-3">
                       <Clock className="w-5 h-5 text-info mt-0.5 flex-shrink-0" />
                       <div>
-                        <p className="font-semibold text-info-foreground">Proposal Under Review</p>
-                        <p className="text-sm mt-1 text-info-foreground/80 leading-relaxed">
+                        <p className="font-semibold text-info-text">Proposal Under Review</p>
+                        <p className="text-sm mt-1 text-info-text/80 leading-relaxed">
                           Your project proposal has been submitted. You can begin submitting weekly updates once approved.
                         </p>
                       </div>

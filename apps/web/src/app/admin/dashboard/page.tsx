@@ -163,7 +163,7 @@ export default function AdminDashboard() {
                       <Input type="date" name="endDate" required className="bg-background text-foreground" />
                     </div>
                   </div>
-                  {cycleError && <p role="alert" className="text-sm text-destructive">{cycleError}</p>}
+                  {cycleError && <p role="alert" className="text-sm text-danger-text">{cycleError}</p>}
                   <Button type="submit" disabled={creatingCycle} className="w-full">
                     {creatingCycle ? 'Creating...' : 'Create Cycle'}
                   </Button>
@@ -207,7 +207,7 @@ export default function AdminDashboard() {
                     </div>
                   </div>
                   {periodMessage && (
-                    <p role={periodMessage.ok ? 'status' : 'alert'} className={`text-sm ${periodMessage.ok ? 'text-success' : 'text-destructive'}`}>{periodMessage.text}</p>
+                    <p role={periodMessage.ok ? 'status' : 'alert'} className={`text-sm ${periodMessage.ok ? 'text-success' : 'text-danger-text'}`}>{periodMessage.text}</p>
                   )}
                   <Button type="submit" disabled={creatingPeriod} className="w-full">
                     {creatingPeriod ? 'Opening...' : 'Open Period'}
