@@ -120,21 +120,21 @@ function ToastCard({ toast, exiting, role }: { toast: ToastItem; exiting: boolea
         if (exiting) reportExit();
         else markEntered();
       }}
-      className={`pointer-events-auto relative overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-lg ${exiting ? 'animate-toast-out' : 'animate-toast-in'}`}
+      className={`pointer-events-auto relative overflow-hidden rounded-lg border border-border bg-surface-raised text-foreground shadow-elev-2 ${exiting ? 'animate-toast-out' : 'animate-toast-in'}`}
     >
-      <button type="button" onClick={open} className="block w-full px-4 py-3 pr-10 text-left hover:bg-secondary/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <button type="button" onClick={open} className="block w-full px-4 py-3 pr-10 text-left hover:bg-hover">
         <p className="text-sm font-semibold leading-tight">{toast.title}</p>
-        <p className="mt-1 text-sm text-muted-foreground">{toast.body}</p>
+        <p className="mt-1 text-sm text-foreground-muted">{toast.body}</p>
       </button>
       <button
         type="button"
         aria-label="Dismiss notification"
         onClick={() => notificationStore.dismissToast()}
-        className="absolute right-2 top-2 rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute right-2 top-2 rounded p-1 text-foreground-muted hover:bg-hover hover:text-foreground"
       >
-        <X className="h-4 w-4" />
+        <X className="h-4 w-4" aria-hidden="true" />
       </button>
-      <div className="h-1 w-full bg-secondary" aria-hidden="true">
+      <div className="h-1 w-full bg-surface-sunken" aria-hidden="true">
         <div
           data-testid="toast-progress"
           className="h-full origin-left bg-primary"
