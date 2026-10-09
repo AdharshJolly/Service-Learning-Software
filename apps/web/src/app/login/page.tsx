@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { LogIn, AlertCircle } from 'lucide-react';
+import { LogIn } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { dashboardFor } from '@/lib/routes';
 
@@ -22,7 +23,7 @@ export default function LoginPage() {
     api.getMe().then(({ user }) => router.replace(dashboardFor(user.role))).catch(() => undefined);
   }, [router]);
 
-  const handleLogin = async(e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
@@ -43,100 +44,70 @@ export default function LoginPage() {
 
   return (
     <div className="fixed inset-0 z-50 flex bg-background">
-      {/* Left side - Branding (Hidden on mobile) */}
-      <div className="hidden lg:flex flex-col justify-between w-1/2 bg-primary text-primary-foreground p-12">
+      {/* Brand panel: hidden below lg. Decorative text only, so it carries no headings. */}
+      <div className="hidden w-1/2 flex-col justify-between bg-primary p-12 text-primary-foreground lg:flex">
         <div>
-          <div className="w-12 h-12 bg-primary-foreground rounded flex items-center justify-center text-primary font-bold text-2xl shadow-sm mb-6">
+          <div aria-hidden="true" className="mb-6 flex h-12 w-12 items-center justify-center rounded bg-primary-foreground text-2xl font-bold text-primary">
             C
           </div>
-          <h1 className="text-4xl font-bold tracking-tight mb-2">CHRIST</h1>
-          <h2 className="text-xl font-medium text-primary-foreground/80">(Deemed to be University)</h2>
+          <p className="text-4xl font-bold tracking-tight">CHRIST</p>
+          <p className="mt-1 text-xl font-medium">(Deemed to be University)</p>
         </div>
-        
+
         <div>
-          <h3 className="text-3xl font-light tracking-tight mb-4">Service Learning<br/>Management Platform</h3>
-          <p className="text-primary-foreground/70 text-lg max-w-md font-medium">
+          <p className="mb-4 text-3xl font-light tracking-tight">Service Learning<br />Management Platform</p>
+          <p className="max-w-md text-lg">
             Bridging academic rigor with meaningful community service to foster holistic student development.
           </p>
         </div>
       </div>
 
-      {/* Right side - Authentication */}
-      <div className="w-full lg:w-1/2 flex flex-col items-center justify-center relative p-8">
-        <div className="absolute top-6 right-6">
+      <div className="relative flex w-full flex-col items-center justify-center overflow-y-auto p-6 sm:p-8 lg:w-1/2">
+        <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
           <ThemeToggle />
         </div>
 
         <div className="w-full max-w-md space-y-8">
           <div className="text-center lg:text-left">
-            <h2 className="text-3xl font-semibold tracking-tight text-foreground">Welcome back</h2>
-            <p className="text-muted-foreground mt-2 font-medium">Sign in to your university account</p>
+            <h1 className="text-h1 text-foreground">Welcome back</h1>
+            <p className="mt-2 text-foreground-muted">Sign in to your university account</p>
           </div>
 
-          <form onSubmit={handleLogin} className="space-y-6 mt-8">
-            {error && (
-              <div className="bg-danger-subtle border border-danger-border text-danger-text p-4 rounded-lg text-sm flex items-start space-x-3">
-                <AlertCircle className="w-5 h-5 mt-0.5 flex-shrink-0" />
-                <span className="font-medium leading-relaxed">{error}</span>
-              </div>
-            )}
+          <form onSubmit={handleLogin} className="space-y-5">
+            {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-            <div className="space-y-2">
-              <Label htmlFor="email" className="text-foreground/80">University Email</Label>
+            <Field label="University Email">
               <Input
-                id="email"
                 type="email"
                 placeholder="name@christuniversity.in"
                 value={email}
-                onChange={e => setEmail(e.target.value)}
+                onChange={(e) => setEmail(e.target.value)}
                 required
                 disabled={loading}
                 autoComplete="email"
-                className="h-12 bg-background"
               />
-            </div>
-            
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password" className="text-foreground/80">Password</Label>
-              </div>
+            </Field>
+
+            <Field label="Password">
               <Input
-                id="password"
                 type="password"
                 value={password}
-                onChange={e => setPassword(e.target.value)}
+                onChange={(e) => setPassword(e.target.value)}
                 required
                 disabled={loading}
                 autoComplete="current-password"
-                className="h-12 bg-background"
               />
-            </div>
+            </Field>
 
-            <Button
-              type="submit"
-              disabled={loading}
-              className="w-full h-12 text-base font-medium shadow-sm"
-            >
-              {loading ? (
-                <div className="flex items-center space-x-2">
-                  <div className="w-4 h-4 border-2 border-primary-foreground border-t-transparent rounded-full animate-spin" />
-                  <span>Authenticating...</span>
-                </div>
-              ) : (
-                <div className="flex items-center space-x-2">
-                  <LogIn className="w-5 h-5" />
-                  <span>Sign In</span>
-                </div>
-              )}
+            <Button type="submit" loading={loading} className="w-full">
+              {loading ? 'Authenticating...' : (<><LogIn className="h-4 w-4" aria-hidden="true" /> Sign In</>)}
             </Button>
           </form>
-          
-          <div className="text-center lg:text-left mt-8">
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              By signing in, you agree to the University&apos;s Acceptable Use Policy for digital platforms.
-              Unauthorized access is prohibited.
-            </p>
-          </div>
+
+          <p className="text-center text-caption text-foreground-muted lg:text-left">
+            By signing in, you agree to the University&apos;s Acceptable Use Policy for digital platforms.
+            Unauthorized access is prohibited.
+          </p>
         </div>
       </div>
     </div>

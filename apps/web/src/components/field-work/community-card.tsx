@@ -5,7 +5,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { InlineAlert } from '@/components/ui/alert';
 import { Building2 } from 'lucide-react';
 import { api, type Community } from '@/lib/api';
 
@@ -42,41 +43,38 @@ export function CommunityCard({ projectId, community, canEdit, onSaved }: {
 
   const showForm = canEdit && (editing || !community);
   return (
-    <Card className="border-border shadow-sm">
-      <CardHeader className="bg-secondary/20 pb-4 border-b border-border/50">
-        <CardTitle className="text-lg flex items-center gap-2"><Building2 className="w-5 h-5 text-primary" />Community / NGO partner</CardTitle>
+    <Card>
+      <CardHeader className="border-b border-border">
+        <CardTitle className="flex items-center gap-2"><Building2 className="h-4 w-4 text-foreground-muted" aria-hidden="true" />Community / NGO partner</CardTitle>
         <CardDescription>The organisation this project serves. Visits are recorded against it.</CardDescription>
       </CardHeader>
-      <CardContent className="pt-6">
+      <CardContent className="pt-5">
         {showForm ? (
           <form onSubmit={handle} className="space-y-4" aria-label="Community details">
-            <div className="space-y-2">
-              <Label htmlFor="community-name">Name</Label>
-              <Input id="community-name" name="name" required maxLength={255} defaultValue={community?.name} disabled={busy} className="bg-background" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="community-contact">Contact details (optional)</Label>
-              <Textarea id="community-contact" name="contactInfo" rows={2} maxLength={2000} defaultValue={community?.contactInfo ?? ''} disabled={busy} className="bg-background resize-none" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="community-location">Location (optional)</Label>
-              <Input id="community-location" name="location" maxLength={500} defaultValue={community?.location ?? ''} disabled={busy} className="bg-background" />
-            </div>
-            {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
+            <Field label="Name">
+              <Input name="name" required maxLength={255} defaultValue={community?.name} disabled={busy} />
+            </Field>
+            <Field label="Contact details" optional>
+              <Textarea name="contactInfo" rows={2} maxLength={2000} defaultValue={community?.contactInfo ?? ''} disabled={busy} />
+            </Field>
+            <Field label="Location" optional>
+              <Input name="location" maxLength={500} defaultValue={community?.location ?? ''} disabled={busy} />
+            </Field>
+            {error && <InlineAlert tone="danger">{error}</InlineAlert>}
             <div className="flex gap-2">
-              <Button type="submit" disabled={busy}>{busy ? 'Saving...' : 'Save community'}</Button>
+              <Button type="submit" loading={busy}>{busy ? 'Saving...' : 'Save community'}</Button>
               {community && <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>}
             </div>
           </form>
         ) : community ? (
           <div className="space-y-3">
-            <p className="font-semibold text-foreground" data-testid="community-name">{community.name}</p>
-            {community.location && <p className="text-sm text-muted-foreground">{community.location}</p>}
-            {community.contactInfo && <p className="text-sm text-foreground/80 whitespace-pre-wrap">{community.contactInfo}</p>}
+            <p className="text-h3 text-foreground" data-testid="community-name">{community.name}</p>
+            {community.location && <p className="text-sm text-foreground-muted">{community.location}</p>}
+            {community.contactInfo && <p className="whitespace-pre-wrap text-sm text-foreground">{community.contactInfo}</p>}
             {canEdit && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>}
           </div>
         ) : (
-          <p className="text-sm text-muted-foreground">No community has been registered for this project yet.</p>
+          <p className="text-sm text-foreground-muted">No community has been registered for this project yet.</p>
         )}
       </CardContent>
     </Card>
