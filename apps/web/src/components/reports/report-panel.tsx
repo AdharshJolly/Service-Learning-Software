@@ -67,7 +67,7 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
   }
 
   return (
-    <Card className="border-border shadow-sm" data-testid={testId} data-phase={phase}>
+    <Card className="border-border" data-testid={testId} data-phase={phase}>
       <CardHeader className="pb-3">
         <CardTitle className="text-lg flex items-center"><FileText className="w-5 h-5 mr-2 text-primary" />{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
@@ -78,7 +78,7 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
             {phase === 'generating' && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
             {phase === 'generating' ? 'Generating...' : phase === 'failed' ? 'Try again' : phase === 'generated' ? 'Generate a new report' : 'Generate report'}
           </Button>
-          <span className="text-sm text-muted-foreground" data-testid="report-status" role="status" aria-live="polite">
+          <span className="text-sm text-foreground-muted" data-testid="report-status" role="status" aria-live="polite">
             {phase === 'ready' && 'Ready'}
             {phase === 'generating' && 'Generating...'}
           </span>
@@ -93,14 +93,14 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
         {phase === 'generated' && report && (
           <div className="rounded-md border border-border p-4 space-y-3" data-testid="report-result" data-report-id={report.id}>
             <div className="flex items-center gap-2 font-medium"><CheckCircle2 className="w-4 h-4 text-success" />Report generated</div>
-            <p className="text-sm text-muted-foreground" data-testid="report-generated-at">
+            <p className="text-sm text-foreground-muted" data-testid="report-generated-at">
               Generated at {fmtUtc(report.generatedAt)} · data as of {fmtUtc(report.dataCutoff)} · a snapshot: it will not change if the data does.
             </p>
             <div className="flex flex-wrap gap-3">
               {report.artifacts.map((a) => (
                 <Button key={a.format} variant="outline" size="sm" onClick={() => download(a.format)} disabled={downloading !== null} data-testid={`report-download-${a.format.toLowerCase()}`}>
                   {a.format === 'PDF' ? <FileText className="w-4 h-4 mr-2" /> : <Presentation className="w-4 h-4 mr-2" />}
-                  {downloading === a.format ? 'Downloading...' : `Download ${a.format}`} <span className="ml-2 text-muted-foreground">{fmtSize(a.sizeBytes)}</span>
+                  {downloading === a.format ? 'Downloading...' : `Download ${a.format}`} <span className="ml-2 text-foreground-muted">{fmtSize(a.sizeBytes)}</span>
                 </Button>
               ))}
             </div>

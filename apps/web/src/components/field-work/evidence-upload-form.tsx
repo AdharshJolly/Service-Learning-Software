@@ -3,7 +3,9 @@
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { InlineAlert } from '@/components/ui/alert';
+import { DateTimePicker } from '@/components/ui/date-picker';
 import { MapPin } from 'lucide-react';
 import { EVIDENCE_ALLOWED_MIME_TYPES, EVIDENCE_MAX_BYTES } from '@/lib/api/limits';
 import { api, type LocationSource } from '@/lib/api';
@@ -21,6 +23,7 @@ export function EvidenceUploadForm({ visitId, onUploaded }: { visitId: string; o
   const [source, setSource] = useState<LocationSource>('MANUAL');
   const [locating, setLocating] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const [capturedAt, setCapturedAt] = useState<string | null>(null);
 
   function useDeviceLocation() {
     if (!navigator.geolocation) {
@@ -52,18 +55,17 @@ export function EvidenceUploadForm({ visitId, onUploaded }: { visitId: string; o
     if (file.size > EVIDENCE_MAX_BYTES) { setError(`File is larger than ${EVIDENCE_MAX_BYTES / 1024 / 1024} MB.`); return; }
     if (!(EVIDENCE_ALLOWED_MIME_TYPES as readonly string[]).includes(file.type)) { setError('Only JPEG, PNG, WebP or PDF files are accepted.'); return; }
     const hasCoords = lat.trim() !== '' || lng.trim() !== '';
-    const captured = String(fd.get('capturedAt') ?? '');
 
     setBusy(true);
     setError(null);
     try {
       await api.uploadEvidence(visitId, file, {
         caption: String(fd.get('caption') ?? '').trim() || undefined,
-        capturedAt: captured ? new Date(captured).toISOString() : undefined,
+        capturedAt: capturedAt ?? undefined,
         ...(hasCoords ? { latitude: Number(lat), longitude: Number(lng), locationSource: source } : {}),
       });
       formRef.current?.reset();
-      setLat(''); setLng(''); setSource('MANUAL');
+      setLat(''); setLng(''); setSource('MANUAL'); setCapturedAt(null);
       await onUploaded();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed');
@@ -73,40 +75,35 @@ export function EvidenceUploadForm({ visitId, onUploaded }: { visitId: string; o
   }
 
   return (
-    <form ref={formRef} onSubmit={handle} className="space-y-4 rounded-lg border border-border/60 bg-secondary/10 p-4" aria-label="Attach evidence">
+    <form ref={formRef} onSubmit={handle} className="space-y-4 rounded-lg border border-border bg-surface-sunken p-4" aria-label="Attach evidence">
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="evidence-file">File (JPEG, PNG, WebP or PDF, up to {EVIDENCE_MAX_BYTES / 1024 / 1024} MB)</Label>
-          <Input id="evidence-file" name="file" type="file" required accept={EVIDENCE_ALLOWED_MIME_TYPES.join(',')} disabled={busy} className="bg-background" />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="evidence-caption">Caption (optional)</Label>
-          <Input id="evidence-caption" name="caption" maxLength={1000} disabled={busy} placeholder="What does this show?" className="bg-background" />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="evidence-captured">Captured at (optional)</Label>
-          <Input id="evidence-captured" name="capturedAt" type="datetime-local" disabled={busy} className="bg-background" />
-        </div>
+        <Field label={`File (JPEG, PNG, WebP or PDF, up to ${EVIDENCE_MAX_BYTES / 1024 / 1024} MB)`}>
+          <Input name="file" type="file" required accept={EVIDENCE_ALLOWED_MIME_TYPES.join(',')} disabled={busy} />
+        </Field>
+        <Field label="Caption" optional>
+          <Input name="caption" maxLength={1000} disabled={busy} placeholder="What does this show?" />
+        </Field>
+        <Field label="Captured at" optional>
+          <DateTimePicker value={capturedAt} onChange={setCapturedAt} maxInstant={new Date().toISOString()} disabled={busy} />
+        </Field>
       </div>
 
       <fieldset className="space-y-2" disabled={busy}>
-        <legend className="text-sm font-medium text-foreground flex items-center gap-1"><MapPin className="w-4 h-4" />Location (optional)</legend>
+        <legend className="flex items-center gap-1 text-sm font-medium text-foreground"><MapPin className="h-4 w-4" aria-hidden="true" />Location (optional)</legend>
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] items-end">
-          <div className="space-y-1">
-            <Label htmlFor="evidence-lat" className="text-xs">Latitude</Label>
-            <Input id="evidence-lat" inputMode="decimal" value={lat} onChange={(e) => { setLat(e.target.value); setSource('MANUAL'); }} placeholder="12.971600" className="bg-background" />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="evidence-lng" className="text-xs">Longitude</Label>
-            <Input id="evidence-lng" inputMode="decimal" value={lng} onChange={(e) => { setLng(e.target.value); setSource('MANUAL'); }} placeholder="77.594600" className="bg-background" />
-          </div>
+          <Field label="Latitude" optional={false}>
+            <Input inputMode="decimal" value={lat} onChange={(e) => { setLat(e.target.value); setSource('MANUAL'); }} placeholder="12.971600" />
+          </Field>
+          <Field label="Longitude" optional={false}>
+            <Input inputMode="decimal" value={lng} onChange={(e) => { setLng(e.target.value); setSource('MANUAL'); }} placeholder="77.594600" />
+          </Field>
           <Button type="button" variant="outline" onClick={useDeviceLocation} disabled={locating}>{locating ? 'Locating...' : 'Use my location'}</Button>
         </div>
-        <p className="text-xs text-muted-foreground">Location is reported by your device or typed by you and is stored as such. It is not verified and does not prove where the photo was taken.</p>
+        <p className="text-caption text-foreground-muted">Location is reported by your device or typed by you and is stored as such. It is not verified and does not prove where the photo was taken.</p>
       </fieldset>
 
-      {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
-      <Button type="submit" disabled={busy}>{busy ? 'Uploading...' : 'Attach evidence'}</Button>
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+      <Button type="submit" loading={busy}>{busy ? 'Uploading...' : 'Attach evidence'}</Button>
     </form>
   );
 }

@@ -7,8 +7,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
-import { ArrowLeft, Save, Send, MessageSquare, AlertCircle, FileX2 } from 'lucide-react';
+import { Field } from '@/components/ui/field';
+import { InlineAlert } from '@/components/ui/alert';
+import { Breadcrumbs } from '@/components/layout/breadcrumbs';
+import { Save, Send, MessageSquare, FileX2 } from 'lucide-react';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -104,12 +106,9 @@ export default function StudentProgressPage() {
   const multiple = openPeriods.length > 1;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
-      <div className="mb-2">
-        <Button variant="ghost" size="sm" onClick={() => router.push('/student/dashboard')} className="-ml-3 text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back to Dashboard
-        </Button>
+    <div className="space-y-8">
+      <div>
+        <Breadcrumbs items={[{ label: 'Dashboard', href: '/student/dashboard' }, { label: 'Progress' }]} />
       </div>
       <PageHeader
         title="Weekly Progress Tracking"
@@ -120,14 +119,14 @@ export default function StudentProgressPage() {
         {/* Left Form Area: one report per open period */}
         <div className="lg:col-span-2 space-y-8">
           {openPeriods.length === 0 ? (
-            <div>
-              <SectionHeader title="Reporting Closed" />
-              <Card className="border-border shadow-sm">
-                <CardHeader className="bg-secondary/20 pb-4 border-b border-border/50">
-                  <CardTitle className="text-lg">Progress Update</CardTitle>
+            <section aria-labelledby="closed-heading">
+              <SectionHeader title="Reporting Closed" id="closed-heading" />
+              <Card>
+                <CardHeader className="border-b border-border">
+                  <CardTitle>Progress Update</CardTitle>
                   <CardDescription>No active reporting period</CardDescription>
                 </CardHeader>
-                <CardContent className="pt-6">
+                <CardContent className="pt-5">
                   <EmptyState
                     icon={FileX2}
                     title="No Open Reporting Periods"
@@ -135,11 +134,11 @@ export default function StudentProgressPage() {
                   />
                 </CardContent>
               </Card>
-            </div>
+            </section>
           ) : (
             <>
               {multiple && (
-                <p className="text-sm text-muted-foreground" data-testid="multiple-open-periods">
+                <p className="text-sm text-foreground-muted" data-testid="multiple-open-periods">
                   {openPeriods.length} reporting periods are open. Each week has its own report below, newest first.
                 </p>
               )}
@@ -159,45 +158,43 @@ export default function StudentProgressPage() {
         </div>
         {/* Right Sidebar - History */}
         <div className="lg:col-span-1 space-y-8">
-          <div>
-            <SectionHeader title="Submission History" />
-            <Card className="border-border shadow-sm">
+          <section aria-labelledby="history-heading">
+            <SectionHeader title="Submission History" id="history-heading" />
+            <Card>
               <CardContent className="p-0">
                 {(!data?.updates || data.updates.length === 0) ? (
-                  <div className="text-center py-12 text-muted-foreground px-4">
+                  <div className="px-4 py-12 text-center text-foreground-muted">
                     <p className="text-sm">No previous submissions.</p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-border/50">
-                    {[...data.updates].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()).map((u) => {
+                  <ul className="divide-y divide-border">
+                    {[...data.updates].sort((x, y) => new Date(y.updatedAt).getTime() - new Date(x.updatedAt).getTime()).map((u) => {
                       const period = data.periods.find((p) => p.id === u.reportingPeriodId);
                       const review = data.reviews.find((r) => r.weeklyUpdateId === u.id);
                       return (
-                        <div key={u.id} className="p-5 hover:bg-muted/30 transition-colors">
-                          <div className="flex items-center justify-between mb-3">
-                            <div className="font-semibold text-foreground text-sm tracking-tight">Week {period?.weekNumber || '?'}</div>
-                            <StatusBadge status={u.status as StatusType} showIcon={false} className="text-xs" />
+                        <li key={u.id} className="space-y-2 p-4">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-medium text-foreground">Week {period?.weekNumber || '?'}</span>
+                            <StatusBadge status={u.status as StatusType} showIcon={false} />
                           </div>
-                          <p className="text-sm text-muted-foreground line-clamp-2 leading-relaxed mb-3">
-                            {u.summary}
-                          </p>
+                          <p className="line-clamp-2 text-body-sm text-foreground-muted">{u.summary}</p>
                           {review && (
-                            <div className="mt-3 bg-info/5 p-3 rounded-lg border border-info/20">
-                              <div className="flex items-center font-bold mb-1.5 text-[10px] uppercase tracking-widest text-info-text/80">
-                                <MessageSquare className="w-3.5 h-3.5 mr-1.5" />
+                            <div className="rounded-md border border-info-border bg-info-subtle p-3">
+                              <p className="mb-1 flex items-center gap-1.5 text-overline text-foreground">
+                                <MessageSquare className="h-3.5 w-3.5" aria-hidden="true" />
                                 Faculty Feedback
-                              </div>
-                              <p className="text-sm text-foreground/90 italic leading-relaxed">&quot;{review.remarks}&quot;</p>
+                              </p>
+                              <p className="text-sm text-foreground">&quot;{review.remarks}&quot;</p>
                             </div>
                           )}
-                        </div>
-                      )
+                        </li>
+                      );
                     })}
-                  </div>
+                  </ul>
                 )}
               </CardContent>
             </Card>
-          </div>
+          </section>
         </div>
       </div>
     </div>
@@ -217,96 +214,78 @@ function PeriodReport({ period, update, busy, submitting, notice, onSubmit }: {
   const f = (name: string) => `${period.id}-${name}`;
 
   return (
-    <div data-testid={`period-report-${period.weekNumber}`}>
-      <SectionHeader title={`Week ${period.weekNumber} Report`} />
+    <section data-testid={`period-report-${period.weekNumber}`} aria-labelledby={f('heading')}>
+      <SectionHeader title={`Week ${period.weekNumber} Report`} id={f('heading')} />
 
-      <Card className="border-border shadow-sm">
-        <CardHeader className="bg-secondary/20 pb-4 border-b border-border/50">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <Card>
+        <CardHeader className="border-b border-border">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
-              <CardTitle className="text-lg">Progress Update</CardTitle>
+              <CardTitle>Progress Update</CardTitle>
               <CardDescription>Submit your progress for Week {period.weekNumber}</CardDescription>
             </div>
-            {update && (
-              <StatusBadge status={update.status as StatusType} className="self-start sm:self-auto px-3 py-1 text-sm" />
-            )}
+            {update && <StatusBadge status={update.status as StatusType} className="self-start sm:self-auto" />}
           </div>
         </CardHeader>
-        <CardContent className="pt-6">
+        <CardContent className="pt-5">
           <form
             key={`${update?.id ?? 'new'}-${update?.updatedAt ?? ''}`}
-            className="space-y-6"
+            className="space-y-5"
             onSubmit={(e) => { e.preventDefault(); onSubmit(e.currentTarget, 'SUBMIT'); }}
           >
             <input type="hidden" name="reportingPeriodId" value={period.id} />
-            {notice && <p role="alert" className="text-sm text-danger-text">{notice}</p>}
+            {notice && <InlineAlert tone="danger">{notice}</InlineAlert>}
 
             {isLocked && (
-              <div className="bg-success-subtle border border-success-border text-success-text p-4 rounded-lg flex items-start space-x-3 mb-6">
-                <AlertCircle className="w-5 h-5 text-success flex-shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-semibold text-sm text-success">Update Locked</p>
-                  <p className="text-sm mt-1 text-success/80">This update has been submitted and is currently locked for review. You can no longer edit the contents unless revision is requested.</p>
-                </div>
-              </div>
+              <InlineAlert tone="success" title="Update Locked">
+                This update has been submitted and is currently locked for review. You can no longer edit the contents unless revision is requested.
+              </InlineAlert>
             )}
 
-            <div className="space-y-2">
-              <Label htmlFor={f('summary')} className="text-foreground/80 font-semibold">Summary of Progress</Label>
+            <Field label="Summary of Progress">
               <Input
-                id={f('summary')}
                 name="summary"
                 defaultValue={update?.summary || ''}
                 disabled={isLocked || busy}
                 required
                 placeholder="e.g. Conducted first digital literacy workshop with 15 attendees"
-                className="bg-background"
               />
-            </div>
+            </Field>
 
-            <div className="space-y-2">
-              <Label htmlFor={f('workCompleted')} className="text-foreground/80 font-semibold">Work Completed</Label>
+            <Field label="Work Completed">
               <Textarea
-                id={f('workCompleted')}
                 name="workCompleted"
                 defaultValue={update?.workCompleted || ''}
                 disabled={isLocked || busy}
                 required
                 rows={5}
                 placeholder="Detail the specific tasks the team completed this week..."
-                className="bg-background resize-none"
               />
-            </div>
+            </Field>
 
-            <div className="space-y-2">
-              <Label htmlFor={f('challenges')} className="text-foreground/80 font-semibold">Challenges & Blockers <span className="text-muted-foreground font-normal">(Optional)</span></Label>
+            <Field label="Challenges & Blockers" optional>
               <Textarea
-                id={f('challenges')}
                 name="challenges"
                 defaultValue={update?.challenges || ''}
                 disabled={isLocked || busy}
                 rows={3}
                 placeholder="Were there any issues preventing progress?"
-                className="bg-background resize-none"
               />
-            </div>
+            </Field>
 
-            <div className="space-y-2">
-              <Label htmlFor={f('nextSteps')} className="text-foreground/80 font-semibold">Next Steps</Label>
+            <Field label="Next Steps">
               <Textarea
-                id={f('nextSteps')}
                 name="nextSteps"
                 defaultValue={update?.nextSteps || ''}
                 disabled={isLocked || busy}
                 required
                 rows={3}
                 placeholder="What will the team focus on during the upcoming week?"
-                className="bg-background resize-none"
               />
-            </div>
+            </Field>
 
             {!isLocked && (
-              <div className="flex flex-col sm:flex-row sm:items-center space-y-3 sm:space-y-0 sm:space-x-3 pt-6 border-t border-border/50">
+              <div className="flex flex-col gap-3 border-t border-border pt-5 sm:flex-row sm:items-center">
                 <Button
                   type="button"
                   variant="outline"
@@ -317,12 +296,12 @@ function PeriodReport({ period, update, busy, submitting, notice, onSubmit }: {
                   }}
                   className="w-full sm:w-auto"
                 >
-                  <Save className="w-4 h-4 mr-2" />
+                  <Save className="h-4 w-4" aria-hidden="true" />
                   Save Draft
                 </Button>
-                <Button type="submit" disabled={busy} className="w-full sm:w-auto">
+                <Button type="submit" disabled={busy} loading={submitting} className="w-full sm:w-auto">
                   {submitting ? 'Submitting...' : (
-                    <><Send className="w-4 h-4 mr-2" /> Submit for Review</>
+                    <><Send className="h-4 w-4" aria-hidden="true" /> Submit for Review</>
                   )}
                 </Button>
               </div>
@@ -330,6 +309,6 @@ function PeriodReport({ period, update, busy, submitting, notice, onSubmit }: {
           </form>
         </CardContent>
       </Card>
-    </div>
+    </section>
   );
 }

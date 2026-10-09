@@ -5,6 +5,9 @@ import Link from 'next/link';
 import { api, ApiError, type FieldVisit, type TeamDetail } from '@/lib/api';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Breadcrumbs } from '@/components/layout/breadcrumbs';
+import { formatDateTimeLocal } from '@/lib/datetime';
 import { ChevronRight, MapPinned, Paperclip } from 'lucide-react';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
@@ -70,7 +73,8 @@ export default function StudentVisitsPage() {
   }
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
+    <div className="space-y-8">
+      <Breadcrumbs items={[{ label: 'Dashboard', href: '/student/dashboard' }, { label: 'Field visits' }]} />
       <PageHeader title="Field Visits" description={`Project: ${project.title}`}>
         <StatusBadge status={project.status} />
       </PageHeader>
@@ -81,12 +85,12 @@ export default function StudentVisitsPage() {
         </div>
 
         <div className="space-y-8 lg:col-span-2">
-          <div>
-            <SectionHeader title="Record a visit" />
+          <section aria-labelledby="record-heading">
+            <SectionHeader title="Record a visit" id="record-heading" />
             {flags.canRecordVisits ? (
               recording || visits.length === 0 ? (
-                <Card className="border-border shadow-sm">
-                  <CardContent className="pt-6">
+                <Card>
+                  <CardContent className="pt-5">
                     <VisitForm
                       submitLabel="Record visit"
                       onSubmit={async (body) => { await api.createFieldVisit(project.id, body); setRecording(false); await load(); }}
@@ -95,41 +99,43 @@ export default function StudentVisitsPage() {
                   </CardContent>
                 </Card>
               ) : (
-                <button type="button" onClick={() => setRecording(true)} className="text-sm font-medium text-primary hover:underline">+ Record another visit</button>
+                <Button type="button" variant="outline" onClick={() => setRecording(true)}>Record another visit</Button>
               )
             ) : (
-              <Card className="border-dashed shadow-none"><CardContent className="pt-6 text-sm text-muted-foreground" role="status">{blocked}</CardContent></Card>
+              <Card className="border-dashed"><CardContent className="pt-5 text-sm text-foreground-muted" role="status">{blocked}</CardContent></Card>
             )}
-          </div>
+          </section>
 
-          <div>
-            <SectionHeader title="Visit history" description={`${visits.length} visit${visits.length === 1 ? '' : 's'} recorded`} />
+          <section aria-labelledby="history-heading">
+            <SectionHeader id="history-heading" title="Visit history" description={`${visits.length} visit${visits.length === 1 ? '' : 's'} recorded`} />
             {visits.length === 0 ? (
               <EmptyState icon={MapPinned} title="No visits yet" description="Visits you record will appear here, newest first." />
             ) : (
-              <div className="space-y-4">
+              <ul className="space-y-3">
                 {visits.map((v) => (
-                  <Link key={v.id} href={`/student/visits/${v.id}`} className="block group" data-testid="visit-card">
-                    <Card className="border-border shadow-sm transition-colors group-hover:border-primary/50">
-                      <CardHeader className="pb-2">
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <CardTitle className="text-lg">{v.title}</CardTitle>
-                            <CardDescription>{new Date(v.visitedAt).toLocaleString()}{v.createdByName ? ` · recorded by ${v.createdByName}` : ''}</CardDescription>
+                  <li key={v.id}>
+                    <Link href={`/student/visits/${v.id}`} className="group block rounded-lg" data-testid="visit-card">
+                      <Card className="transition-colors duration-fast group-hover:bg-hover">
+                        <CardHeader className="pb-2">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <CardTitle as="h3">{v.title}</CardTitle>
+                              <CardDescription>{formatDateTimeLocal(v.visitedAt)}{v.createdByName ? ` · recorded by ${v.createdByName}` : ''}</CardDescription>
+                            </div>
+                            <ChevronRight className="h-5 w-5 shrink-0 text-foreground-muted" aria-hidden="true" />
                           </div>
-                          <ChevronRight className="w-5 h-5 text-muted-foreground group-hover:translate-x-1 transition-transform" />
-                        </div>
-                      </CardHeader>
-                      <CardContent>
-                        <p className="text-sm text-foreground/80 line-clamp-2">{v.purpose}</p>
-                        <Badge variant="outline" className="mt-3"><Paperclip className="w-3 h-3 mr-1" />{v.evidence.length} evidence file{v.evidence.length === 1 ? '' : 's'}</Badge>
-                      </CardContent>
-                    </Card>
-                  </Link>
+                        </CardHeader>
+                        <CardContent>
+                          <p className="line-clamp-2 text-sm text-foreground">{v.purpose}</p>
+                          <Badge variant="outline" className="mt-3"><Paperclip className="mr-1 h-3 w-3" aria-hidden="true" />{v.evidence.length} evidence file{v.evidence.length === 1 ? '' : 's'}</Badge>
+                        </CardContent>
+                      </Card>
+                    </Link>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-          </div>
+          </section>
         </div>
       </div>
     </div>

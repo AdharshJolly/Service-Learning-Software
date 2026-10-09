@@ -57,7 +57,7 @@ export function Field({ label, optional, description, error, className, children
       <div className={cn('flex flex-col gap-2', className)} {...props}>
         <Label htmlFor={ctx.id}>
           {label}
-          {optional ? <span className="ml-1 font-normal text-foreground-muted">(optional)</span> : null}
+          {optional ? <> <span className="font-normal text-foreground-muted">(optional)</span></> : null}
         </Label>
         {children}
         {description ? (

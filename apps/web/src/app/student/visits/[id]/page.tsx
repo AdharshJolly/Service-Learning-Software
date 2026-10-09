@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { api, ApiError, type FieldVisitDetail } from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { ArrowLeft } from 'lucide-react';
+import { Breadcrumbs } from '@/components/layout/breadcrumbs';
+import { formatDateTimeLocal } from '@/lib/datetime';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -46,59 +46,55 @@ export default function StudentVisitDetailPage({ params }: { params: { id: strin
 
   const { visit, project, community, canRecord } = data;
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
-      <div>
-        <Button variant="ghost" size="sm" onClick={() => router.push('/student/visits')} className="-ml-3 text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="w-4 h-4 mr-2" />Back to visits
-        </Button>
-      </div>
-      <PageHeader title={visit.title} description={`${new Date(visit.visitedAt).toLocaleString()}${community ? ` · ${community.name}` : ''}`}>
+    <div className="space-y-8">
+      <Breadcrumbs items={[{ label: 'Dashboard', href: '/student/dashboard' }, { label: 'Field visits', href: '/student/visits' }, { label: visit.title }]} />
+      <PageHeader title={visit.title} description={`${formatDateTimeLocal(visit.visitedAt)}${community ? ` · ${community.name}` : ''}`}>
         <StatusBadge status={project.status} />
       </PageHeader>
 
       {!canRecord && (
-        <p role="status" className="text-sm text-muted-foreground rounded-lg border border-dashed border-border p-4">
+        <p role="status" className="rounded-lg border border-dashed border-border p-4 text-sm text-foreground-muted">
           This project is {project.status.replace('_', ' ').toLowerCase()}, so the visit and its evidence can no longer be changed.
         </p>
       )}
 
-      <Card className="border-border shadow-sm">
-        <CardHeader className="flex flex-row items-center justify-between bg-secondary/20 border-b border-border/50 pb-4">
-          <CardTitle className="text-lg">Visit details</CardTitle>
+      <Card>
+        <CardHeader className="flex-row items-center justify-between border-b border-border">
+          <CardTitle>Visit details</CardTitle>
           {canRecord && !editing && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>}
         </CardHeader>
-        <CardContent className="pt-6">
+        <CardContent className="pt-5">
           {editing ? (
             <VisitForm initial={visit} submitLabel="Save changes" onCancel={() => setEditing(false)}
               onSubmit={async (body) => { await api.updateFieldVisit(visit.id, body); setEditing(false); await load(); }} />
           ) : (
             <div className="space-y-5">
               <div>
-                <Label className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Purpose</Label>
-                <p className="mt-1 text-foreground/90 whitespace-pre-wrap leading-relaxed">{visit.purpose}</p>
+                <h3 className="text-overline text-foreground-muted">Purpose</h3>
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{visit.purpose}</p>
               </div>
               <div>
-                <Label className="text-xs uppercase tracking-wider text-muted-foreground font-semibold">Notes / outcome</Label>
-                <p className="mt-1 text-foreground/90 whitespace-pre-wrap leading-relaxed">{visit.outcome || 'None recorded.'}</p>
+                <h3 className="text-overline text-foreground-muted">Notes / outcome</h3>
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{visit.outcome || 'None recorded.'}</p>
               </div>
-              <p className="text-xs text-muted-foreground">
-                Recorded {new Date(visit.createdAt).toLocaleString()}{visit.createdByName ? ` by ${visit.createdByName}` : ''}
-                {visit.updatedAt !== visit.createdAt ? ` · last edited ${new Date(visit.updatedAt).toLocaleString()}` : ''}
+              <p className="text-caption text-foreground-muted">
+                Recorded {formatDateTimeLocal(visit.createdAt)}{visit.createdByName ? ` by ${visit.createdByName}` : ''}
+                {visit.updatedAt !== visit.createdAt ? ` · last edited ${formatDateTimeLocal(visit.updatedAt)}` : ''}
               </p>
             </div>
           )}
         </CardContent>
       </Card>
 
-      <div className="space-y-4">
-        <SectionHeader title="Evidence" description="Photos and documents supporting this visit." />
+      <section aria-labelledby="evidence-heading" className="space-y-4">
+        <SectionHeader id="evidence-heading" title="Evidence" description="Photos and documents supporting this visit." />
         <EvidenceList
           evidence={visit.evidence}
           canDelete={(e) => canRecord && e.uploadedById === profileId}
           onDelete={async (id) => { await api.deleteEvidence(id); await load(); }}
         />
         {canRecord && <EvidenceUploadForm visitId={visit.id} onUploaded={load} />}
-      </div>
+      </section>
     </div>
   );
 }

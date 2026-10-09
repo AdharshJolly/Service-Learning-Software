@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { InlineAlert } from '@/components/ui/alert';
+import { DateTimePicker } from '@/components/ui/date-picker';
 import type { CreateFieldVisitInput } from '@service-learning/validation';
 import type { FieldVisit } from '@/lib/api';
 
@@ -23,11 +25,13 @@ export function VisitForm({ initial, submitLabel, onSubmit, onCancel }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [visitedAt, setVisitedAt] = useState<string | null>(() => initial?.visitedAt ?? new Date().toISOString());
 
   async function handle(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
     const fd = new FormData(form);
+    if (!visitedAt) { setError('Choose the date and time of the visit.'); return; }
     setBusy(true);
     setError(null);
     try {
@@ -35,9 +39,9 @@ export function VisitForm({ initial, submitLabel, onSubmit, onCancel }: {
         title: String(fd.get('title') ?? ''),
         purpose: String(fd.get('purpose') ?? ''),
         outcome: String(fd.get('outcome') ?? ''),
-        visitedAt: new Date(String(fd.get('visitedAt'))).toISOString(),
+        visitedAt,
       });
-      if (!initial) form.reset();
+      if (!initial) { form.reset(); setVisitedAt(new Date().toISOString()); }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the visit');
     } finally {
@@ -48,27 +52,22 @@ export function VisitForm({ initial, submitLabel, onSubmit, onCancel }: {
   return (
     <form onSubmit={handle} className="space-y-4" aria-label={initial ? 'Edit field visit' : 'Record field visit'}>
       <div className="grid gap-4 sm:grid-cols-2">
-        <div className="space-y-2">
-          <Label htmlFor="visit-title">Title</Label>
-          <Input id="visit-title" name="title" required maxLength={255} defaultValue={initial?.title} disabled={busy} placeholder="e.g. Baseline survey" className="bg-background" />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="visit-date">Date and time of visit</Label>
-          <Input id="visit-date" name="visitedAt" type="datetime-local" required max={toLocalInput(new Date())}
-            defaultValue={toLocalInput(initial ? new Date(initial.visitedAt) : new Date())} disabled={busy} className="bg-background" />
-        </div>
+        <Field label="Title">
+          <Input name="title" required maxLength={255} defaultValue={initial?.title} disabled={busy} placeholder="e.g. Baseline survey" />
+        </Field>
+        <Field label="Date and time of visit">
+          <DateTimePicker value={visitedAt} onChange={setVisitedAt} maxInstant={new Date().toISOString()} disabled={busy} required />
+        </Field>
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="visit-purpose">Purpose</Label>
-        <Textarea id="visit-purpose" name="purpose" required rows={3} maxLength={2000} defaultValue={initial?.purpose} disabled={busy} placeholder="Why did the team visit?" className="bg-background resize-none" />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor="visit-outcome">Notes / outcome (optional)</Label>
-        <Textarea id="visit-outcome" name="outcome" rows={3} maxLength={5000} defaultValue={initial?.outcome ?? ''} disabled={busy} placeholder="What happened, what was agreed?" className="bg-background resize-none" />
-      </div>
-      {error && <p role="alert" className="text-sm text-danger-text">{error}</p>}
+      <Field label="Purpose">
+        <Textarea name="purpose" required rows={3} maxLength={2000} defaultValue={initial?.purpose} disabled={busy} placeholder="Why did the team visit?" />
+      </Field>
+      <Field label="Notes / outcome" optional>
+        <Textarea name="outcome" rows={3} maxLength={5000} defaultValue={initial?.outcome ?? ''} disabled={busy} placeholder="What happened, what was agreed?" />
+      </Field>
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
       <div className="flex gap-2">
-        <Button type="submit" disabled={busy}>{busy ? 'Saving...' : submitLabel}</Button>
+        <Button type="submit" loading={busy}>{busy ? 'Saving...' : submitLabel}</Button>
         {onCancel && <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>Cancel</Button>}
       </div>
     </form>
