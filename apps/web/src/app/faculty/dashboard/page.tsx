@@ -6,6 +6,7 @@ import { api, ApiError } from '@/lib/api';
 import type { FacultyOverview } from '@/lib/api/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Users, ChevronRight, Activity, AlertTriangle, CheckCircle2, FolderKanban, ShieldAlert } from 'lucide-react';
 import { ReportPanel } from '@/components/reports/report-panel';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
@@ -49,12 +50,12 @@ export default function FacultyDashboard() {
   const { summary, teams, attention } = data;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
+    <div className="space-y-8">
       <PageHeader title="Faculty Dashboard" description="Monitor and evaluate your assigned Service Learning teams." />
 
       <ReportPanel testId="faculty-report-panel" title="Faculty report" description="Generate a PDF and presentation summarising every team in your scope." scope={{ reportType: 'FACULTY' }} />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" data-testid="overview-summary">
+      <section aria-label="Summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="overview-summary">
         <StatCard data-testid="stat-total-teams" title="Total Teams" value={summary.totalTeams.toString()} icon={Users} description="Assigned to you" />
         <StatCard data-testid="stat-active-projects" title="Active Projects" value={summary.activeProjects.toString()} icon={FolderKanban}
           description={summary.teamsWithoutActiveProject > 0 ? `${summary.teamsWithoutActiveProject} without an active project` : 'All teams are underway'} />
@@ -62,10 +63,10 @@ export default function FacultyDashboard() {
           description={summary.pendingReviews === 1 ? 'Weekly update awaiting your feedback' : 'Weekly updates awaiting your feedback'} />
         <StatCard data-testid="stat-needs-attention" title="Needs Attention" value={summary.teamsNeedingAttention.toString()} icon={AlertTriangle}
           description={summary.teamsNeedingAttention === 1 ? 'Team requires action' : 'Teams require action'} />
-      </div>
+      </section>
 
       {teams.length === 0 ? (
-        <Card className="border-border shadow-sm">
+        <Card>
           <CardContent className="p-0">
             <EmptyState
               icon={Users}
@@ -78,27 +79,27 @@ export default function FacultyDashboard() {
         </Card>
       ) : (
         <>
-          <Card className="border-border shadow-sm" data-testid="overview-attention">
+          <Card data-testid="overview-attention" aria-labelledby="attention-heading" role="region">
             <CardHeader>
-              <CardTitle className="flex items-center text-lg">
-                {attention.length > 0 ? <AlertTriangle className="w-5 h-5 mr-2 text-warning-icon" /> : <CheckCircle2 className="w-5 h-5 mr-2 text-success" />}
+              <CardTitle id="attention-heading" className="flex items-center">
+                {attention.length > 0 ? <AlertTriangle className="mr-2 h-4 w-4 text-warning-icon" aria-hidden="true" /> : <CheckCircle2 className="mr-2 h-4 w-4 text-success-icon" aria-hidden="true" />}
                 Needs attention
               </CardTitle>
             </CardHeader>
             <CardContent>
               {attention.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Nothing needs your attention right now.</p>
+                <p className="text-sm text-foreground-muted">Nothing needs your attention right now.</p>
               ) : (
-                <ul className="divide-y divide-border/60">
+                <ul className="divide-y divide-border">
                   {attention.map((a, i) => (
                     <li key={`${a.teamId}-${a.code}-${a.reportingPeriodId ?? i}`} data-testid="overview-attention-item" data-code={a.code} data-team-id={a.teamId}
-                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm">
+                      className="flex flex-col justify-between gap-2 py-3 text-sm sm:flex-row sm:items-center">
                       <div className="space-y-0.5">
-                        <p className="font-medium text-foreground">{a.teamName}{a.projectTitle ? <span className="text-muted-foreground font-normal"> · {a.projectTitle}</span> : null}</p>
-                        <p className="text-muted-foreground">{a.message}{fmt(a.since) ? ` (since ${fmt(a.since)})` : ''}</p>
+                        <p className="font-medium text-foreground">{a.teamName}{a.projectTitle ? <span className="font-normal text-foreground-muted"> · {a.projectTitle}</span> : null}</p>
+                        <p className="text-foreground-muted">{a.message}{fmt(a.since) ? ` (since ${fmt(a.since)})` : ''}</p>
                       </div>
                       <Button variant="outline" size="sm" className="shrink-0" onClick={() => router.push(`/faculty/teams/${a.teamId}`)}>
-                        Open team<ChevronRight className="w-4 h-4 ml-1" />
+                        Open team<ChevronRight className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     </li>
                   ))}
@@ -107,24 +108,24 @@ export default function FacultyDashboard() {
             </CardContent>
           </Card>
 
-          <div className="space-y-6">
-            <SectionHeader title="Your Teams" description="Select a team to review their project proposals and weekly progress." />
-            <Card className="border-border shadow-sm">
+          <section aria-labelledby="teams-heading" className="space-y-4">
+            <SectionHeader id="teams-heading" title="Your Teams" description="Select a team to review their project proposals and weekly progress." />
+            <Card>
               <CardContent className="p-0">
-                <div className="divide-y divide-border/60" data-testid="overview-teams">
+                <div className="divide-y divide-border" data-testid="overview-teams">
                   {teams.map((t) => (
-                    <div key={t.teamId} data-testid="overview-team" data-team-id={t.teamId} className="p-6 hover:bg-muted/30 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div key={t.teamId} data-testid="overview-team" data-team-id={t.teamId} className="flex flex-col justify-between gap-4 p-5 transition-colors duration-fast hover:bg-hover sm:flex-row sm:items-center">
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-3">
-                          <h3 className="text-lg font-bold tracking-tight text-foreground">{t.name}</h3>
-                          {t.project ? <StatusBadge status={t.project.status} showIcon={false} className="h-6" /> : <span className="text-sm text-muted-foreground">No project yet</span>}
+                          <h3 className="text-h3 text-foreground">{t.name}</h3>
+                          {t.project ? <StatusBadge status={t.project.status} showIcon={false} /> : <span className="text-sm text-foreground-muted">No project yet</span>}
                           {t.attention.length > 0 && (
-                            <span data-testid="team-attention-count" className="text-xs font-medium rounded-full bg-warning-subtle border border-warning-border text-warning-text px-2 py-0.5">
+                            <Badge variant="warning" data-testid="team-attention-count">
                               {t.attention.length} {t.attention.length === 1 ? 'item needs' : 'items need'} attention
-                            </span>
+                            </Badge>
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center text-sm text-muted-foreground gap-x-5 gap-y-1">
+                        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-foreground-muted">
                           {t.project && <span>{t.project.title}</span>}
                           <span data-testid="team-community">{t.project ? (t.hasCommunity ? 'Community registered' : 'No community yet') : 'Community: n/a'}</span>
                           <span data-testid="team-weekly">
@@ -136,15 +137,15 @@ export default function FacultyDashboard() {
                           <span>{fmt(t.lastActivityAt) ? `Last activity ${fmt(t.lastActivityAt)}` : 'No activity yet'}</span>
                         </div>
                       </div>
-                      <Button className="w-full sm:w-auto shadow-sm shrink-0" onClick={() => router.push(`/faculty/teams/${t.teamId}`)}>
-                        Review Progress<ChevronRight className="w-4 h-4 ml-1.5" />
+                      <Button className="w-full shrink-0 sm:w-auto" onClick={() => router.push(`/faculty/teams/${t.teamId}`)}>
+                        Review Progress<ChevronRight className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     </div>
                   ))}
                 </div>
               </CardContent>
             </Card>
-          </div>
+          </section>
         </>
       )}
     </div>
