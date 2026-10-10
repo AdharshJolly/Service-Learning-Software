@@ -1,3 +1,4 @@
+import { pickRange } from './support/date-range';
 import { test, expect } from '@playwright/test';
 import { APP, IDS, USERS, resetAccountState, testSql, uiLogin } from './support/fixtures';
 
@@ -28,8 +29,8 @@ test.describe('admin reporting periods', () => {
     const form = page.getByTestId('reporting-period-form');
     await form.getByLabel('Cycle').selectOption(IDS.cycle);
     await form.getByLabel('Week').fill(WEEK);
-    await form.getByLabel('Start Date').fill('2030-01-01');
-    await form.getByLabel('End Date').fill('2030-01-07');
+    await pickRange(page, form, 'Period dates', 8, 14);
+    await expect(form.getByLabel('Period dates')).toContainText(' to ');
     await form.getByRole('button', { name: 'Open Period' }).click();
 
     await expect(form.getByRole('status')).toContainText(`Week ${WEEK} is now open.`);
@@ -43,7 +44,19 @@ test.describe('admin reporting periods', () => {
     }
   });
 
-  test('an end date before the start date is rejected with a visible error', async ({ page }) => {
+  test('clicking the later day first still yields an ordered range', async ({ page }) => {
+    await uiLogin(page, USERS.admin.email);
+    await page.waitForURL(/\/admin\/dashboard/);
+    await page.goto(`${APP}/admin/dashboard`);
+
+    const form = page.getByTestId('reporting-period-form');
+    await pickRange(page, form, 'Period dates', 20, 12);
+    const shown = (await form.getByLabel('Period dates').innerText()).split(' to ');
+    expect(shown).toHaveLength(2);
+    expect(new Date(`${shown[0]} UTC`).getTime()).toBeLessThan(new Date(`${shown[1]} UTC`).getTime());
+  });
+
+  test('submitting without a complete date range shows a visible error and saves nothing', async ({ page }) => {
     await uiLogin(page, USERS.admin.email);
     await page.waitForURL(/\/admin\/dashboard/);
     await page.goto(`${APP}/admin/dashboard`);
@@ -51,8 +64,6 @@ test.describe('admin reporting periods', () => {
     const form = page.getByTestId('reporting-period-form');
     await form.getByLabel('Cycle').selectOption(IDS.cycle);
     await form.getByLabel('Week').fill(WEEK);
-    await form.getByLabel('Start Date').fill('2030-01-07');
-    await form.getByLabel('End Date').fill('2030-01-01');
     await form.getByRole('button', { name: 'Open Period' }).click();
 
     await expect(form.getByRole('alert')).toBeVisible();
