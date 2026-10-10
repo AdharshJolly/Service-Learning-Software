@@ -6,8 +6,12 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
-import { ArrowLeft, Clock, MessageSquare, ClipboardCheck, FolderKanban, MapPinned, AlertTriangle, CheckCircle2, Activity } from 'lucide-react';
+import { Field } from '@/components/ui/field';
+import { Select } from '@/components/ui/select';
+import { InlineAlert } from '@/components/ui/alert';
+import { Breadcrumbs } from '@/components/layout/breadcrumbs';
+import { formatDateOnly, formatDateTimeLocal } from '@/lib/datetime';
+import { Clock, MessageSquare, ClipboardCheck, FolderKanban, MapPinned, AlertTriangle, CheckCircle2, Activity } from 'lucide-react';
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { ReportPanel } from '@/components/reports/report-panel';
@@ -15,12 +19,14 @@ import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
 
-const fmtDate = (d: string) => new Date(d).toLocaleDateString();
-const fmtDateTime = (d: string) => new Date(d).toLocaleString();
+const fmtDate = (d: string) => formatDateOnly(d);
+const fmtDateTime = (d: string) => formatDateTimeLocal(d);
+
+const overline = 'text-overline text-foreground-muted';
 
 /** Weekly progress as faculty read it. SUBMITTED/REVIEWED/NEEDS_REVISION reuse the shared status badge. */
 function ProgressBadge({ progress }: { progress: WeeklyProgress }) {
-  if (progress === 'MISSING') return <Badge variant="destructive">Missing</Badge>;
+  if (progress === 'MISSING') return <Badge variant="danger">Missing</Badge>;
   if (progress === 'NOT_STARTED') return <Badge variant="outline">Not started</Badge>;
   return <StatusBadge status={progress as StatusType} />;
 }
@@ -105,13 +111,8 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
   const periodsWithContent = weekly.periods;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
-      <div className="mb-2">
-        <Button variant="ghost" size="sm" onClick={() => router.push('/faculty/dashboard')} className="-ml-3 text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back to Dashboard
-        </Button>
-      </div>
+    <div className="space-y-8">
+      <Breadcrumbs items={[{ label: 'Dashboard', href: '/faculty/dashboard' }, { label: data.team.name }]} />
       <PageHeader
         title={data.team.name}
         description={`Monitoring${data.team.cycle ? ` · ${data.team.cycle.name} (${data.team.cycle.academicYear})` : ''}`}
@@ -120,22 +121,22 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
       <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId }} />
 
       {/* Attention: every item comes from a documented, deterministic rule (docs/faculty-monitoring.md). */}
-      <Card className="border-border shadow-sm" data-testid="attention-panel">
+      <Card data-testid="attention-panel" role="region" aria-labelledby="team-attention-heading">
         <CardHeader className="pb-3">
-          <CardTitle className="text-lg flex items-center">
-            {data.attention.length > 0 ? <AlertTriangle className="w-5 h-5 mr-2 text-warning-icon" /> : <CheckCircle2 className="w-5 h-5 mr-2 text-success" />}
+          <CardTitle id="team-attention-heading" className="flex items-center">
+            {data.attention.length > 0 ? <AlertTriangle className="mr-2 h-4 w-4 text-warning-icon" aria-hidden="true" /> : <CheckCircle2 className="mr-2 h-4 w-4 text-success-icon" aria-hidden="true" />}
             Needs attention
           </CardTitle>
         </CardHeader>
         <CardContent>
           {data.attention.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nothing needs your attention for this team right now.</p>
+            <p className="text-sm text-foreground-muted">Nothing needs your attention for this team right now.</p>
           ) : (
             <ul className="space-y-2">
               {data.attention.map((a, i) => (
-                <li key={`${a.code}-${a.reportingPeriodId ?? i}`} data-testid="attention-item" data-code={a.code} className="text-sm flex items-start gap-2">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-warning-foreground shrink-0" />
-                  <span>{a.message}{a.since ? <span className="text-muted-foreground"> · since {fmtDate(a.since)}</span> : null}</span>
+                <li key={`${a.code}-${a.reportingPeriodId ?? i}`} data-testid="attention-item" data-code={a.code} className="flex items-start gap-2 text-sm">
+                  <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-warning-solid" />
+                  <span>{a.message}{a.since ? <span className="text-foreground-muted"> · since {fmtDate(a.since)}</span> : null}</span>
                 </li>
               ))}
             </ul>
@@ -143,68 +144,68 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
         </CardContent>
       </Card>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         {/* Left column: project, community, team */}
         <div className="space-y-8 lg:col-span-1">
-          <div>
-            <SectionHeader title="Project Details" />
-            <Card className="border-border shadow-sm">
-              <CardContent className="p-6 space-y-5">
+          <section aria-labelledby="project-heading">
+            <SectionHeader id="project-heading" title="Project Details" />
+            <Card>
+              <CardContent className="space-y-5 p-5">
                 {project ? (
                   <div className="space-y-4">
                     <div>
-                      <Label className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">Title</Label>
-                      <p className="font-semibold text-foreground mt-1 tracking-tight leading-tight">{project.title}</p>
+                      <h3 className={overline}>Title</h3>
+                      <p className="mt-1 text-h3 text-foreground">{project.title}</p>
                     </div>
                     <div>
-                      <Label className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">Description</Label>
-                      <p className="text-sm text-foreground/80 mt-1 leading-relaxed">{project.description}</p>
+                      <h3 className={overline}>Description</h3>
+                      <p className="mt-1 text-sm leading-relaxed text-foreground">{project.description}</p>
                     </div>
                     <div>
-                      <Label className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">Community Partner</Label>
+                      <h3 className={overline}>Community Partner</h3>
                       {community ? (
                         <div className="mt-1 text-sm" data-testid="monitoring-community">
-                          <p className="font-medium text-primary">{community.name}</p>
-                          {community.location && <p className="text-muted-foreground">{community.location}</p>}
-                          {community.contactInfo && <p className="text-muted-foreground whitespace-pre-wrap">{community.contactInfo}</p>}
+                          <p className="font-medium text-foreground">{community.name}</p>
+                          {community.location && <p className="text-foreground-muted">{community.location}</p>}
+                          {community.contactInfo && <p className="whitespace-pre-wrap text-foreground-muted">{community.contactInfo}</p>}
                         </div>
                       ) : (
-                        <p className="text-sm text-muted-foreground mt-1">Not registered yet.</p>
+                        <p className="mt-1 text-sm text-foreground-muted">Not registered yet.</p>
                       )}
                     </div>
-                    <div className="pt-2 flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                       <StatusBadge status={project.status as StatusType} className="w-fit" />
                       {!rejectingProject && (
-                        <div className="flex gap-2 mt-4 sm:mt-0">
+                        <div className="flex flex-wrap gap-2">
                           {transitions.includes('APPROVED') && (
-                            <Button size="sm" variant="default" onClick={() => handleProjectStatus('APPROVED')}>Approve</Button>
+                            <Button size="sm" variant="primary" onClick={() => handleProjectStatus('APPROVED')}>Approve</Button>
                           )}
                           {transitions.includes('REJECTED') && (
                             <Button size="sm" variant="destructive" onClick={() => setRejectingProject(true)}>Reject</Button>
                           )}
                           {transitions.includes('IN_PROGRESS') && (
-                            <Button size="sm" variant="default" onClick={() => handleProjectStatus('IN_PROGRESS')}>Start Project</Button>
+                            <Button size="sm" variant="primary" onClick={() => handleProjectStatus('IN_PROGRESS')}>Start Project</Button>
                           )}
                           {transitions.includes('COMPLETED') && (
-                            <Button size="sm" variant="default" onClick={() => handleProjectStatus('COMPLETED')}>Mark Complete</Button>
+                            <Button size="sm" variant="primary" onClick={() => handleProjectStatus('COMPLETED')}>Mark Complete</Button>
                           )}
                         </div>
                       )}
                     </div>
                     {project.feedback && project.status === 'REJECTED' && (
-                      <p className="text-sm text-muted-foreground border-l-2 border-destructive/40 pl-3">{project.feedback}</p>
+                      <p className="border-l-2 border-danger-border pl-3 text-sm text-foreground-muted">{project.feedback}</p>
                     )}
-                    {projectError && <p role="alert" className="text-sm text-danger-text">{projectError}</p>}
+                    {projectError && <InlineAlert tone="danger">{projectError}</InlineAlert>}
                     {rejectingProject && (
-                      <div className="mt-4 p-4 border border-border/60 rounded-lg bg-secondary/10 space-y-3">
-                        <Label>Reason for Rejection</Label>
-                        <Textarea
-                          value={rejectReason}
-                          onChange={(e) => setRejectReason(e.target.value)}
-                          placeholder="Explain what the team needs to fix..."
-                          className="bg-background resize-none"
-                          rows={3}
-                        />
+                      <div className="mt-4 space-y-3 rounded-lg border border-border bg-surface-sunken p-4">
+                        <Field label="Reason for Rejection">
+                          <Textarea
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            placeholder="Explain what the team needs to fix..."
+                            rows={3}
+                          />
+                        </Field>
                         <div className="flex gap-2 justify-end">
                           <Button size="sm" variant="ghost" onClick={() => { setRejectingProject(false); setRejectReason(''); }}>Cancel</Button>
                           <Button size="sm" variant="destructive" onClick={() => handleProjectStatus('REJECTED')}>Confirm Rejection</Button>
@@ -213,8 +214,8 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                     )}
                     {project.history.length > 0 && (
                       <div className="pt-2" data-testid="project-history">
-                        <Label className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">Status history</Label>
-                        <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+                        <h3 className={overline}>Status history</h3>
+                        <ul className="mt-2 space-y-1 text-caption text-foreground-muted">
                           {project.history.map((h, i) => (
                             <li key={i}>{fmtDate(h.createdAt)} · {h.fromStatus ? `${h.fromStatus} → ${h.toStatus}` : `Created as ${h.toStatus}`}</li>
                           ))}
@@ -223,62 +224,64 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                     )}
                   </div>
                 ) : (
-                  <EmptyState icon={FolderKanban} title="No Project" description="The team has not proposed a project yet." className="p-6 border-none min-h-[200px]" />
+                  <EmptyState icon={FolderKanban} title="No Project" description="The team has not proposed a project yet." className="min-h-[200px] border-none p-6" />
                 )}
               </CardContent>
             </Card>
-          </div>
+          </section>
 
-          <div>
-            <SectionHeader title="Team" />
-            <Card className="border-border shadow-sm">
+          <section aria-labelledby="team-heading">
+            <SectionHeader id="team-heading" title="Team" />
+            <Card>
               <CardContent className="p-0">
-                <div className="divide-y divide-border/60" data-testid="team-members">
-                  {data.members.length === 0 && <p className="p-4 text-sm text-muted-foreground">No members assigned.</p>}
+                <div className="divide-y divide-border" data-testid="team-members">
+                  {data.members.length === 0 && <p className="p-4 text-sm text-foreground-muted">No members assigned.</p>}
                   {data.members.map((m) => (
-                    <div key={m.id} className="flex items-center space-x-3 p-4 hover:bg-muted/30 transition-colors">
-                      <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shadow-sm">{m.name.charAt(0)}</div>
+                    <div key={m.id} className="flex items-center gap-3 p-4 transition-colors duration-fast hover:bg-hover">
+                      <div aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-selected font-semibold text-primary-text">{m.name.charAt(0)}</div>
                       <div className="min-w-0">
-                        <p className="font-semibold text-foreground text-sm tracking-tight">
+                        <p className="text-sm font-semibold text-foreground">
                           {m.name}{m.isLeader && <Badge variant="info" className="ml-2">Leader</Badge>}
                         </p>
-                        <p className="text-xs text-muted-foreground">{m.rollNumber} · {m.programme}</p>
+                        <p className="text-caption text-foreground-muted">{m.rollNumber} · {m.programme}</p>
                       </div>
                     </div>
                   ))}
                 </div>
-                <div className="border-t border-border/60 p-4 text-sm" data-testid="assigned-faculty">
-                  <span className="text-muted-foreground text-xs uppercase tracking-wider font-semibold">Assigned faculty</span>
+                <div className="border-t border-border p-4 text-sm" data-testid="assigned-faculty">
+                  <span className={overline}>Assigned faculty</span>
                   <p className="mt-1">{data.faculty.length > 0 ? data.faculty.map((f) => f.name).join(', ') : 'None'}</p>
                 </div>
               </CardContent>
             </Card>
-          </div>
+          </section>
 
-          <div>
-            <SectionHeader title="Recent Activity" />
-            <Card className="border-border shadow-sm">
+          <section aria-labelledby="activity-heading">
+            <SectionHeader id="activity-heading" title="Recent Activity" />
+            <Card>
               <CardContent className="p-4">
                 {data.recentActivity.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No activity yet.</p>
+                  <p className="text-sm text-foreground-muted">No activity yet.</p>
                 ) : (
                   <ul className="space-y-3" data-testid="recent-activity">
                     {data.recentActivity.map((a, i) => (
-                      <li key={i} className="text-sm flex items-start gap-2">
-                        <Activity className="w-4 h-4 mt-0.5 text-muted-foreground shrink-0" />
-                        <span>{a.label}<span className="block text-xs text-muted-foreground">{fmtDateTime(a.at)}</span></span>
+                      <li key={i} className="flex items-start gap-2 text-sm">
+                        <Activity className="mt-0.5 h-4 w-4 shrink-0 text-foreground-muted" aria-hidden="true" />
+                        <span>{a.label}<span className="block text-caption text-foreground-muted">{fmtDateTime(a.at)}</span></span>
                       </li>
                     ))}
                   </ul>
                 )}
               </CardContent>
             </Card>
-          </div>
+          </section>
         </div>
 
         {/* Right column: weekly progress, field work */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="space-y-8 lg:col-span-2">
+          <section aria-labelledby="visits-heading" className="space-y-4">
           <SectionHeader
+            id="visits-heading"
             title="Field Visits & Evidence"
             description={`${fieldWork.visitCount} visit${fieldWork.visitCount === 1 ? '' : 's'} · ${fieldWork.evidenceCount} evidence file${fieldWork.evidenceCount === 1 ? '' : 's'}${fieldWork.lastVisitAt ? ` · last visit ${fmtDate(fieldWork.lastVisitAt)}` : ''}. Read-only.`}
           />
@@ -287,117 +290,114 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
           ) : (
             <div className="space-y-4">
               {fieldWork.recentVisits.map((v) => (
-                <Card key={v.id} className="border-border shadow-sm" data-testid="faculty-visit">
-                  <CardHeader className="bg-secondary/20 border-b border-border/50 pb-4">
-                    <CardTitle className="text-lg">{v.title}</CardTitle>
+                <Card key={v.id} data-testid="faculty-visit">
+                  <CardHeader className="border-b border-border">
+                    <CardTitle as="h3">{v.title}</CardTitle>
                     <CardDescription>{fmtDateTime(v.visitedAt)}{v.createdByName ? ` · recorded by ${v.createdByName}` : ''}</CardDescription>
                   </CardHeader>
-                  <CardContent className="pt-4 space-y-4">
-                    <p className="text-sm text-foreground/90 whitespace-pre-wrap">{v.purpose}</p>
-                    {v.outcome && <p className="text-sm text-foreground/80 whitespace-pre-wrap border-l-2 border-primary/40 pl-3">{v.outcome}</p>}
+                  <CardContent className="space-y-4 pt-4">
+                    <p className="whitespace-pre-wrap text-sm text-foreground">{v.purpose}</p>
+                    {v.outcome && <p className="whitespace-pre-wrap border-l-2 border-border-strong pl-3 text-sm text-foreground-muted">{v.outcome}</p>}
                     <EvidenceList evidence={v.evidence} />
                   </CardContent>
                 </Card>
               ))}
               {fieldWork.visitCount > fieldWork.recentVisits.length && (
-                <p className="text-xs text-muted-foreground">Showing the {fieldWork.recentVisits.length} most recent of {fieldWork.visitCount} visits.</p>
+                <p className="text-caption text-foreground-muted">Showing the {fieldWork.recentVisits.length} most recent of {fieldWork.visitCount} visits.</p>
               )}
             </div>
           )}
+          </section>
 
+          <section aria-labelledby="weekly-heading" className="space-y-4">
           <SectionHeader
+            id="weekly-heading"
             title="Weekly Progress"
             description={`${weekly.summary.expected} expected · ${weekly.summary.reviewed} reviewed · ${weekly.summary.submitted} awaiting review · ${weekly.summary.needsRevision} need revision · ${weekly.summary.missing} missing`}
           />
           {periodsWithContent.length === 0 ? (
             <EmptyState icon={Clock} title="No Reporting Periods" description="There are no reporting periods for this team's cycle yet." />
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-4">
               {periodsWithContent.map((row: MonitoringWeeklyRow) => {
                 const { update, review, period, progress } = row;
                 return (
-                  <Card key={period.id} data-testid="weekly-row" data-progress={progress} className={`border-border shadow-sm overflow-hidden ${progress === 'SUBMITTED' && !reviewingId ? 'ring-1 ring-primary/50' : ''}`}>
-                    <CardHeader className="flex flex-row items-center justify-between bg-secondary/20 border-b border-border/50 pb-4">
+                  <Card key={period.id} data-testid="weekly-row" data-progress={progress} className={`overflow-hidden ${progress === 'SUBMITTED' && !reviewingId ? 'border-primary' : ''}`}>
+                    <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border">
                       <div className="space-y-1.5">
-                        <CardTitle className="text-lg">Week {period.weekNumber}</CardTitle>
+                        <CardTitle as="h3">Week {period.weekNumber}</CardTitle>
                         <CardDescription>{fmtDate(period.startDate)} – {fmtDate(period.endDate)}{update?.submittedAt ? ` · submitted ${fmtDateTime(update.submittedAt)}` : ''}</CardDescription>
                         <div className="flex items-center"><ProgressBadge progress={progress} /></div>
                       </div>
                       {progress === 'SUBMITTED' && update && !reviewingId && (
-                        <Button onClick={() => { setReviewingId(update.id); setReviewError(null); }} size="sm" className="shadow-sm">
-                          <ClipboardCheck className="w-4 h-4 mr-2" />
+                        <Button onClick={() => { setReviewingId(update.id); setReviewError(null); }} size="sm">
+                          <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
                           Review
                         </Button>
                       )}
                     </CardHeader>
-                    <CardContent className="pt-6 space-y-6">
-                      {progress === 'MISSING' && <p className="text-sm text-muted-foreground">No update was submitted for this period.</p>}
-                      {progress === 'NOT_STARTED' && <p className="text-sm text-muted-foreground">The period is open and the team has not started its update.</p>}
-                      {progress === 'DRAFT' && <p className="text-muted-foreground italic text-sm">The team has a draft that is not marked &quot;Ready for Review&quot; yet.</p>}
+                    <CardContent className="space-y-6 pt-5">
+                      {progress === 'MISSING' && <p className="text-sm text-foreground-muted">No update was submitted for this period.</p>}
+                      {progress === 'NOT_STARTED' && <p className="text-sm text-foreground-muted">The period is open and the team has not started its update.</p>}
+                      {progress === 'DRAFT' && <p className="text-sm text-foreground-muted">The team has a draft that is not marked &quot;Ready for Review&quot; yet.</p>}
                       {update && update.status !== 'DRAFT' && (
                         <div className="grid gap-5">
                           <div>
-                            <Label className="text-foreground/80 font-semibold mb-2 block">Summary</Label>
-                            <div className="p-4 bg-background rounded-md border border-border/60 text-sm leading-relaxed">{update.summary}</div>
+                            <h4 className="mb-2 text-label-sm text-foreground">Summary</h4>
+                            <div className="rounded-md border border-border bg-surface-sunken p-4 text-sm leading-relaxed">{update.summary}</div>
                           </div>
                           <div>
-                            <Label className="text-foreground/80 font-semibold mb-2 block">Work Completed</Label>
-                            <div className="p-4 bg-background rounded-md border border-border/60 text-sm whitespace-pre-wrap leading-relaxed">{update.workCompleted}</div>
+                            <h4 className="mb-2 text-label-sm text-foreground">Work Completed</h4>
+                            <div className="rounded-md border border-border bg-surface-sunken p-4 text-sm whitespace-pre-wrap leading-relaxed">{update.workCompleted}</div>
                           </div>
                           <div>
-                            <Label className="text-foreground/80 font-semibold mb-2 block">Challenges</Label>
-                            <div className="p-4 bg-background rounded-md border border-border/60 text-sm whitespace-pre-wrap leading-relaxed">{update.challenges || 'None reported.'}</div>
+                            <h4 className="mb-2 text-label-sm text-foreground">Challenges</h4>
+                            <div className="rounded-md border border-border bg-surface-sunken p-4 text-sm whitespace-pre-wrap leading-relaxed">{update.challenges || 'None reported.'}</div>
                           </div>
                           <div>
-                            <Label className="text-foreground/80 font-semibold mb-2 block">Next Steps</Label>
-                            <div className="p-4 bg-background rounded-md border border-border/60 text-sm whitespace-pre-wrap leading-relaxed">{update.nextSteps}</div>
+                            <h4 className="mb-2 text-label-sm text-foreground">Next Steps</h4>
+                            <div className="rounded-md border border-border bg-surface-sunken p-4 text-sm whitespace-pre-wrap leading-relaxed">{update.nextSteps}</div>
                           </div>
                         </div>
                       )}
 
                       {review && (
-                        <div className="mt-8 border-t border-border/60 pt-6">
-                          <Label className="flex items-center text-primary mb-3 font-semibold">
-                            <MessageSquare className="w-4 h-4 mr-2" />
+                        <div className="border-t border-border pt-5">
+                          <h4 className="mb-3 flex items-center text-label-sm text-foreground">
+                            <MessageSquare className="mr-2 h-4 w-4 text-foreground-muted" aria-hidden="true" />
                             Faculty Feedback · {review.reviewerName} · {fmtDate(review.reviewedAt)}
-                          </Label>
-                          <div className="bg-primary/5 border-l-4 border-primary p-4 rounded-r-lg">
-                            <p className="text-sm text-foreground/90 italic leading-relaxed">&quot;{review.remarks}&quot;</p>
+                          </h4>
+                          <div className="rounded-r-lg border-l-4 border-primary bg-selected p-4">
+                            <p className="text-sm leading-relaxed text-foreground">&quot;{review.remarks}&quot;</p>
                           </div>
                         </div>
                       )}
 
                       {update && reviewingId === update.id && (
-                        <div className="mt-8 border-t border-border/60 pt-6">
-                          <h4 className="font-semibold text-lg mb-4 flex items-center text-foreground">
-                            <MessageSquare className="w-5 h-5 mr-2 text-primary" />
+                        <div className="border-t border-border pt-5">
+                          <h4 className="mb-4 flex items-center text-h3 text-foreground">
+                            <MessageSquare className="mr-2 h-4 w-4 text-foreground-muted" aria-hidden="true" />
                             Provide Feedback
                           </h4>
-                          <form onSubmit={(e) => handleReviewSubmit(e, update.id)} className="space-y-4 bg-secondary/20 p-5 rounded-xl border border-border/60">
-                            <div className="space-y-2">
-                              <Label htmlFor={`remarks-${update.id}`} className="text-foreground/80 font-semibold">Remarks</Label>
+                          <form onSubmit={(e) => handleReviewSubmit(e, update.id)} className="space-y-4 rounded-lg border border-border bg-surface-sunken p-5">
+                            <Field label="Remarks">
                               <Textarea
-                                id={`remarks-${update.id}`}
                                 name="remarks"
                                 required
                                 disabled={submitting}
                                 rows={4}
                                 placeholder="Provide constructive feedback for the team..."
-                                className="bg-background resize-none"
                               />
-                            </div>
-                            {reviewError && <p role="alert" className="text-sm text-danger-text">{reviewError}</p>}
-                            <div className="flex flex-col sm:flex-row sm:items-center gap-3 pt-2">
-                              <select
-                                name="status"
-                                required
-                                disabled={submitting}
-                                className="flex h-10 w-full sm:w-auto rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                              >
+                            </Field>
+                            <Field label="Decision">
+                              <Select name="status" required disabled={submitting} defaultValue="REVIEWED">
                                 <option value="REVIEWED">Mark as Reviewed (Approved)</option>
                                 <option value="NEEDS_REVISION">Request Revision (Changes Needed)</option>
-                              </select>
-                              <Button type="submit" disabled={submitting} className="w-full sm:w-auto">{submitting ? 'Submitting...' : 'Submit Review'}</Button>
+                              </Select>
+                            </Field>
+                            {reviewError && <InlineAlert tone="danger">{reviewError}</InlineAlert>}
+                            <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">
+                              <Button type="submit" loading={submitting} className="w-full sm:w-auto">{submitting ? 'Submitting...' : 'Submit Review'}</Button>
                               <Button type="button" variant="outline" onClick={() => setReviewingId(null)} className="w-full sm:w-auto">Cancel</Button>
                             </div>
                           </form>
@@ -409,6 +409,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
               })}
             </div>
           )}
+          </section>
         </div>
       </div>
     </div>
