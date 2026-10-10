@@ -6,7 +6,9 @@ import { api } from '@/lib/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { Select } from '@/components/ui/select';
+import { InlineAlert } from '@/components/ui/alert';
 import { ArrowLeft, Save } from 'lucide-react';
 import { ReportPanel } from '@/components/reports/report-panel';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
@@ -91,10 +93,10 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
   if (error) return <ErrorState message={error} onRetry={load} />;
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-500 pb-20">
-      <div className="mb-2">
-        <Button variant="ghost" size="sm" onClick={() => router.push('/admin/dashboard')} className="-ml-3 text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="w-4 h-4 mr-2" />
+    <div className="space-y-6 pb-20">
+      <div>
+        <Button variant="ghost" size="sm" onClick={() => router.push('/admin/dashboard')} className="-ml-3">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to Dashboard
         </Button>
       </div>
@@ -106,65 +108,48 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
       <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId: params.id }} />
 
       <form onSubmit={handleSave}>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          <div className="space-y-6">
-            <SectionHeader title="Team Details" description="Core team information" />
-            <Card className="border-border shadow-sm">
-              <CardContent className="p-6 space-y-5">
-                <div className="space-y-2">
-                  <Label>Team Name</Label>
-                  <Input 
-                    value={teamName} 
-                    onChange={e => setTeamName(e.target.value)} 
-                    required 
-                    className="bg-background"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Service Learning Cycle</Label>
-                  <select 
-                    value={cycleId}
-                    onChange={e => setCycleId(e.target.value)}
-                    required 
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+          <section aria-labelledby="team-details-heading" className="space-y-4">
+            <SectionHeader id="team-details-heading" title="Team Details" description="Core team information" />
+            <Card>
+              <CardContent className="space-y-5 p-6">
+                <Field label="Team Name">
+                  <Input value={teamName} onChange={e => setTeamName(e.target.value)} required />
+                </Field>
+                <Field label="Service Learning Cycle">
+                  <Select value={cycleId} onChange={e => setCycleId(e.target.value)} required>
                     <option value="">Select a cycle...</option>
                     {cycles.map(c => (
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}
-                  </select>
-                </div>
-                <div className="space-y-2">
-                  <Label>Faculty Advisor</Label>
-                  <select 
-                    value={facultyId}
-                    onChange={e => setFacultyId(e.target.value)}
-                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
+                  </Select>
+                </Field>
+                <Field label="Faculty Advisor">
+                  <Select value={facultyId} onChange={e => setFacultyId(e.target.value)}>
                     <option value="">None</option>
                     {faculty.map(f => (
                       <option key={f.id} value={f.id}>{f.name} ({f.department})</option>
                     ))}
-                  </select>
-                </div>
+                  </Select>
+                </Field>
               </CardContent>
             </Card>
-          </div>
+          </section>
 
-          <div className="space-y-6">
-            <SectionHeader title="Student Roster" description="Manage enrolled students by roll number" />
-            <Card className="border-border shadow-sm h-[calc(100%-3rem)]">
-              <CardContent className="p-6 h-full flex flex-col">
-                <div className="space-y-2 flex-grow flex flex-col">
-                  <Label>Enrolled Students</Label>
-                  <p className="text-xs text-muted-foreground mb-4">
+          <section aria-labelledby="roster-heading" className="space-y-4">
+            <SectionHeader id="roster-heading" title="Student Roster" description="Manage enrolled students by roll number" />
+            <Card>
+              <CardContent className="flex h-full flex-col p-6">
+                <div className="flex flex-grow flex-col space-y-2">
+                  <p className="text-sm font-medium text-foreground">Enrolled Students</p>
+                  <p className="mb-4 text-caption text-foreground-muted">
                     Members are identified by registration number; names come from the student account. A Reg No already used by another team will block saving.
                   </p>
                   
-                  <div className="space-y-3 flex-grow">
-                    <div className="grid grid-cols-2 gap-3 mb-1 px-1">
-                      <Label className="text-xs text-muted-foreground uppercase">Student Name</Label>
-                      <Label className="text-xs text-muted-foreground uppercase">Registration No</Label>
+                  <div className="flex-grow space-y-3">
+                    <div className="mb-1 grid grid-cols-2 gap-3 px-1" aria-hidden="true">
+                      <span className="text-caption font-medium uppercase text-foreground-muted">Student Name</span>
+                      <span className="text-caption font-medium uppercase text-foreground-muted">Registration No</span>
                     </div>
                     {students.map((student, i) => (
                       <div key={i} className="grid grid-cols-2 gap-3">
@@ -173,7 +158,7 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
                           value={student.name}
                           readOnly
                           aria-label={`Student ${i+1} name`}
-                          className="bg-muted/40"
+                          className="bg-surface-sunken"
                         />
                         <Input 
                           placeholder={`Student ${i+1} Reg No`}
@@ -183,20 +168,20 @@ export default function AdminEditTeamPage({ params }: { params: { id: string } }
                             newStudents[i] = { ...newStudents[i], regNo: e.target.value };
                             setStudents(newStudents);
                           }}
-                          className="bg-background font-mono"
+                          className="font-mono"
                         />
                       </div>
                     ))}
                   </div>
                 </div>
-                {saveError && <p role="alert" className="text-sm text-danger-text mt-4">{saveError}</p>}
-                <Button type="submit" disabled={saving} className="w-full mt-6">
-                  <Save className="w-4 h-4 mr-2" />
+                {saveError && <InlineAlert tone="danger" className="mt-4">{saveError}</InlineAlert>}
+                <Button type="submit" loading={saving} className="mt-6 w-full">
+                  <Save className="h-4 w-4" aria-hidden="true" />
                   {saving ? 'Saving...' : 'Save Changes'}
                 </Button>
               </CardContent>
             </Card>
-          </div>
+          </section>
         </div>
       </form>
     </div>

@@ -3,10 +3,13 @@
 import { useState, useEffect, ClipboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import { ArrowLeft, Upload, CheckCircle2, X } from 'lucide-react';
+import { Field } from '@/components/ui/field';
+import { Select } from '@/components/ui/select';
+import { InlineAlert } from '@/components/ui/alert';
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
+import { ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 
 const NUM_STUDENTS = 6;
@@ -127,27 +130,30 @@ export default function BulkCreateTeamsPage() {
     }
   };
 
+  const teamCount = grid.filter(r => r[0].trim() !== '').length;
+
   return (
-    <div className="space-y-6 animate-in fade-in duration-500 pb-20">
-      <div className="mb-2">
-        <Button variant="ghost" size="sm" onClick={() => router.push('/admin/dashboard')} className="-ml-3 text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="w-4 h-4 mr-2" />
+    <div className="space-y-6 pb-20">
+      <div>
+        <Button variant="ghost" size="sm" onClick={() => router.push('/admin/dashboard')} className="-ml-3">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to Dashboard
         </Button>
       </div>
-      <PageHeader 
+      <PageHeader
         title="Mass Create Teams"
         description="Copy and paste team and student data from Excel. Each row represents a new team."
       />
 
-      <Card className="border-border shadow-sm overflow-hidden">
-        <div className="overflow-x-auto w-full">
-          <table className="w-full text-sm text-left border-collapse min-w-max">
-            <thead className="text-xs uppercase bg-secondary/50 text-muted-foreground border-b border-border/50">
+      <Card className="overflow-hidden">
+        <div className="w-full overflow-x-auto">
+          <table className="w-full min-w-max border-collapse text-left text-sm">
+            <caption className="sr-only">Teams to create, one row per team</caption>
+            <thead className="border-b border-border bg-surface-sunken text-caption uppercase text-foreground-muted">
               <tr>
-                <th className="px-1 py-3 text-center w-8 border-r border-border/50">#</th>
+                <th scope="col" className="w-8 border-r border-border px-1 py-3 text-center">#</th>
                 {COLS.map((c, i) => (
-                  <th key={i} className="px-4 py-3 font-semibold border-r border-border/50 tracking-wider">
+                  <th key={i} scope="col" className="border-r border-border px-4 py-3 font-semibold tracking-wider">
                     {c}
                   </th>
                 ))}
@@ -155,13 +161,14 @@ export default function BulkCreateTeamsPage() {
             </thead>
             <tbody>
               {grid.map((row, rowIndex) => (
-                <tr key={rowIndex} className="border-b border-border/20 hover:bg-muted/10">
-                  <td className="px-1 py-2 text-center text-muted-foreground border-r border-border/50">{rowIndex + 1}</td>
+                <tr key={rowIndex} className="border-b border-border hover:bg-hover">
+                  <td className="border-r border-border px-1 py-2 text-center text-foreground-muted">{rowIndex + 1}</td>
                   {row.map((cell, colIndex) => (
-                    <td key={colIndex} className="p-0 border-r border-border/50">
+                    <td key={colIndex} className="border-r border-border p-0">
                       <input
                         type="text"
-                        className="w-full h-full min-h-[40px] px-3 py-2 bg-transparent focus:outline-none focus:ring-2 focus:ring-primary/50 focus:bg-background transition-colors"
+                        aria-label={`Row ${rowIndex + 1} ${COLS[colIndex]}`}
+                        className="h-full min-h-[40px] w-full bg-transparent px-3 py-2 transition-colors duration-fast focus:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                         value={cell}
                         onChange={(e) => handleCellChange(rowIndex, colIndex, e.target.value)}
                         onPaste={(e) => handlePaste(e, rowIndex, colIndex)}
@@ -174,74 +181,53 @@ export default function BulkCreateTeamsPage() {
             </tbody>
           </table>
         </div>
-        <div className="p-4 border-t border-border/50 bg-secondary/20 flex items-center justify-between">
+        <div className="flex items-center justify-between border-t border-border bg-surface-sunken p-4">
           <Button variant="outline" size="sm" onClick={addMoreRows}>
             + Add more rows
           </Button>
           <Button onClick={() => setShowModal(true)}>
-            <CheckCircle2 className="w-4 h-4 mr-2" />
+            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             Review & Submit
           </Button>
         </div>
       </Card>
 
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm">
-          <Card className="w-full max-w-lg shadow-xl border-border">
-            <CardHeader className="border-b border-border/50 pb-4 flex flex-row items-center justify-between">
-              <div>
-                <CardTitle>Assign Faculty & Cycle</CardTitle>
-                <CardDescription className="mt-1">
-                  Select the faculty member who will guide these {grid.filter(r => r[0].trim() !== '').length} teams.
-                </CardDescription>
-              </div>
-              <Button variant="ghost" size="icon" onClick={() => setShowModal(false)} className="rounded-full">
-                <X className="w-4 h-4" />
-              </Button>
-            </CardHeader>
-            <CardContent className="space-y-6 pt-6">
-              <div className="space-y-2">
-                <Label className="text-foreground/80 font-semibold">Service Learning Cycle</Label>
-                <select 
-                  value={selectedCycleId}
-                  onChange={e => setSelectedCycleId(e.target.value)}
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <option value="">Select a cycle...</option>
-                  {cycles.map(c => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
-                  ))}
-                </select>
-              </div>
-              
-              <div className="space-y-2">
-                <Label className="text-foreground/80 font-semibold">Faculty Advisor</Label>
-                <select 
-                  value={selectedFacultyId}
-                  onChange={e => setSelectedFacultyId(e.target.value)}
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <option value="">Select a faculty member...</option>
-                  {faculty.map(f => (
-                    <option key={f.id} value={f.id}>{f.name} ({f.department})</option>
-                  ))}
-                </select>
-              </div>
+      <Dialog open={showModal} onOpenChange={(o) => { if (!submitting) setShowModal(o); }}>
+        <DialogContent
+          title="Assign Faculty & Cycle"
+          description={`Select the faculty member who will guide these ${teamCount} teams.`}
+        >
+          <div className="space-y-5">
+            <Field label="Service Learning Cycle">
+              <Select value={selectedCycleId} onChange={e => setSelectedCycleId(e.target.value)}>
+                <option value="">Select a cycle...</option>
+                {cycles.map(c => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </Select>
+            </Field>
 
-              {formError && <p role="alert" className="text-sm text-danger-text">{formError}</p>}
+            <Field label="Faculty Advisor">
+              <Select value={selectedFacultyId} onChange={e => setSelectedFacultyId(e.target.value)}>
+                <option value="">Select a faculty member...</option>
+                {faculty.map(f => (
+                  <option key={f.id} value={f.id}>{f.name} ({f.department})</option>
+                ))}
+              </Select>
+            </Field>
 
-              <div className="pt-4 flex justify-end space-x-3">
-                <Button variant="outline" onClick={() => setShowModal(false)} disabled={submitting}>
-                  Cancel
-                </Button>
-                <Button onClick={handleSubmit} disabled={submitting}>
-                  {submitting ? 'Assigning...' : 'Assign Teams'}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
+            {formError && <InlineAlert tone="danger">{formError}</InlineAlert>}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowModal(false)} disabled={submitting}>
+              Cancel
+            </Button>
+            <Button onClick={handleSubmit} loading={submitting}>
+              {submitting ? 'Assigning...' : 'Assign Teams'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

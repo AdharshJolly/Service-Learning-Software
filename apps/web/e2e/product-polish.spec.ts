@@ -102,8 +102,6 @@ test.describe('product polish', () => {
     await form.getByPlaceholder('e.g. Fall 2026').fill('M11 Bad Cycle');
     await form.getByPlaceholder('e.g. 2026-2027').fill('2030-2031');
     await form.getByPlaceholder('Department of Computer Science').fill('Dept');
-    await form.locator('input[name="startDate"]').fill('2030-02-01');
-    await form.locator('input[name="endDate"]').fill('2030-01-01');
     await form.getByRole('button', { name: 'Create Cycle' }).click();
 
     await expect(form.getByRole('alert')).toBeVisible();

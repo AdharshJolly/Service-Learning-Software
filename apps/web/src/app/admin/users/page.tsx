@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { api, ApiError, type AdminUser } from '@/lib/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { InlineAlert } from '@/components/ui/alert';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
 import { ArrowLeft } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
@@ -49,38 +51,53 @@ export default function AdminUsersPage() {
   if (!users) return <LoadingState message="Loading accounts..." />;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
-      <div className="mb-2">
-        <Button variant="ghost" size="sm" onClick={() => router.push('/admin/dashboard')} className="-ml-3 text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="w-4 h-4 mr-2" />
+    <div className="space-y-8">
+      <div>
+        <Button variant="ghost" size="sm" onClick={() => router.push('/admin/dashboard')} className="-ml-3">
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Back to Dashboard
         </Button>
       </div>
       <PageHeader title="Accounts" description="Deactivate or reactivate user accounts. Deactivation signs the user out immediately and keeps all of their records." />
-      {notice && <p role="status" className="text-sm text-muted-foreground">{notice}</p>}
-      <Card className="border-border shadow-sm">
-        <CardContent className="p-0 divide-y divide-border/60">
-          {users.map((u) => (
-            <div key={u.id} data-testid={`user-row-${u.email}`} className="p-5 flex items-center justify-between gap-4">
-              <div>
-                <p className="font-semibold text-foreground text-sm tracking-tight">{u.name ?? u.email}</p>
-                <p className="text-xs text-muted-foreground mt-1">{u.email} · {u.role}</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <StatusBadge status={u.status === 'ACTIVE' ? 'ACTIVE' : 'PENDING'} showIcon={false} />
-                <span className="sr-only">{u.status}</span>
-                {u.status === 'ACTIVE' ? (
-                  <Button variant="outline" size="sm" disabled={busyId === u.id} onClick={() => change(u, 'INACTIVE')}>
-                    Deactivate
-                  </Button>
-                ) : (
-                  <Button variant="outline" size="sm" disabled={busyId === u.id} onClick={() => change(u, 'ACTIVE')}>
-                    Reactivate
-                  </Button>
-                )}
-              </div>
-            </div>
-          ))}
+      {notice && <InlineAlert tone="info">{notice}</InlineAlert>}
+      <Card>
+        <CardContent className="p-0">
+          <Table label="Accounts">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Account</TableHead>
+                <TableHead>Role</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead><span className="sr-only">Actions</span></TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {users.map((u) => (
+                <TableRow key={u.id} data-testid={`user-row-${u.email}`}>
+                  <TableCell>
+                    <p className="text-sm font-semibold text-foreground">{u.name ?? u.email}</p>
+                    <p className="mt-1 text-caption text-foreground-muted">{u.email}</p>
+                  </TableCell>
+                  <TableCell>{u.role}</TableCell>
+                  <TableCell>
+                    <StatusBadge status={u.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE'} showIcon={false} />
+                    <span className="sr-only">{u.status}</span>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {u.status === 'ACTIVE' ? (
+                      <Button variant="outline" size="sm" disabled={busyId === u.id} onClick={() => change(u, 'INACTIVE')}>
+                        Deactivate
+                      </Button>
+                    ) : (
+                      <Button variant="outline" size="sm" disabled={busyId === u.id} onClick={() => change(u, 'ACTIVE')}>
+                        Reactivate
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </CardContent>
       </Card>
     </div>

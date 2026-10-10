@@ -5,8 +5,13 @@ import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import Link from 'next/link';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field } from '@/components/ui/field';
+import { Select } from '@/components/ui/select';
+import { InlineAlert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { DateRangePicker, type DateRangeValue } from '@/components/ui/date-picker';
 import { Users, BookOpen, Layers, Briefcase, Plus, ShieldCheck, CalendarPlus } from 'lucide-react';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { StatCard } from '@/components/ui/stat-card';
@@ -24,6 +29,8 @@ export default function AdminDashboard() {
   const [cycleError, setCycleError] = useState<string | null>(null);
   const [creatingPeriod, setCreatingPeriod] = useState(false);
   const [periodMessage, setPeriodMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [cycleDates, setCycleDates] = useState<DateRangeValue>({ start: null, end: null });
+  const [periodDates, setPeriodDates] = useState<DateRangeValue>({ start: null, end: null });
 
   const load = async () => {
     setLoading(true);
@@ -61,10 +68,14 @@ export default function AdminDashboard() {
   async function handleCreateCycle(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    setCreatingCycle(true);
     setCycleError(null);
+    const fd = new FormData(form);
+    if (!fd.get('startDate') || !fd.get('endDate')) {
+      setCycleError('Choose the cycle start and end dates.');
+      return;
+    }
+    setCreatingCycle(true);
     try {
-      const fd = new FormData(form);
       await api.createCycle({
         name: fd.get('name') as string,
         academicYear: fd.get('academicYear') as string,
@@ -73,6 +84,7 @@ export default function AdminDashboard() {
         endDate: new Date(fd.get('endDate') as string).toISOString(),
       });
       form.reset();
+      setCycleDates({ start: null, end: null });
       await load();
     } catch (err: unknown) {
       setCycleError(err instanceof Error ? err.message : 'Could not create the cycle');
@@ -84,10 +96,14 @@ export default function AdminDashboard() {
   async function handleCreatePeriod(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    setCreatingPeriod(true);
     setPeriodMessage(null);
+    const fd = new FormData(form);
+    if (!fd.get('startDate') || !fd.get('endDate')) {
+      setPeriodMessage({ ok: false, text: 'Choose the period start and end dates.' });
+      return;
+    }
+    setCreatingPeriod(true);
     try {
-      const fd = new FormData(form);
       const { period } = await api.createReportingPeriod({
         cycleId: fd.get('cycleId') as string,
         weekNumber: (fd.get('weekNumber') as string).trim(),
@@ -95,6 +111,7 @@ export default function AdminDashboard() {
         endDate: new Date(fd.get('endDate') as string).toISOString(),
       });
       form.reset();
+      setPeriodDates({ start: null, end: null });
       setPeriodMessage({ ok: true, text: `Week ${period.weekNumber} is now open.` });
     } catch (err: unknown) {
       setPeriodMessage({ ok: false, text: err instanceof Error ? err.message : 'Could not open the reporting period' });
@@ -107,121 +124,92 @@ export default function AdminDashboard() {
   if (error) return <ErrorState message={error} onRetry={load} />;
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-500">
-      <PageHeader 
-        title="Coordinator Dashboard" 
+    <div className="space-y-8">
+      <PageHeader
+        title="Coordinator Dashboard"
         description="Manage service learning cycles, teams, and institutional data."
       >
-        <div className="flex items-center text-sm font-medium text-primary bg-primary/10 px-3 py-1.5 rounded-full">
-          <ShieldCheck className="w-4 h-4 mr-2" />
-          Admin Access
-        </div>
+        <Badge variant="info"><ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />Admin Access</Badge>
         <Button variant="outline" onClick={() => router.push('/admin/users')}>Manage Accounts</Button>
       </PageHeader>
-      
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+
+      <section aria-label="Summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard title="Cycles" value={(data?.cycles.length ?? 0).toString()} icon={Layers} />
         <StatCard title="Total Teams" value={data?.teams.length.toString() || '0'} icon={Users} />
         <StatCard title="Students Enrolled" value={data?.students.length.toString() || '0'} icon={BookOpen} />
         <StatCard title="Faculty Members" value={data?.faculty.length.toString() || '0'} icon={Briefcase} />
-      </div>
+      </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        <div className="space-y-6">
-          <SectionHeader title="Management Actions" description="Create new entities for the service learning platform" />
-          
-          <Card className="border-border shadow-sm">
-            <CardContent className="p-6 space-y-8">
-              
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+        <section aria-labelledby="actions-heading" className="space-y-4">
+          <SectionHeader id="actions-heading" title="Management Actions" description="Create new entities for the service learning platform" />
+
+          <Card>
+            <CardContent className="space-y-8 p-6">
               <div>
-                <h4 className="text-lg font-semibold mb-4 flex items-center text-foreground">
-                  <Plus className="w-5 h-5 mr-2 text-primary" />
+                <h3 className="mb-4 flex items-center text-h3 text-foreground">
+                  <Plus className="mr-2 h-4 w-4 text-primary" aria-hidden="true" />
                   Create New Cycle
-                </h4>
-                <form onSubmit={handleCreateCycle} data-testid="cycle-form" className="space-y-5 bg-secondary/20 p-5 rounded-lg border border-border/60">
-                  <div className="grid grid-cols-2 gap-5">
-                    <div className="space-y-2">
-                      <Label className="text-foreground/80">Cycle Name</Label>
-                      <Input name="name" placeholder="e.g. Fall 2026" required className="bg-background" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-foreground/80">Academic Year</Label>
-                      <Input name="academicYear" placeholder="e.g. 2026-2027" required className="bg-background" />
-                    </div>
+                </h3>
+                <form onSubmit={handleCreateCycle} data-testid="cycle-form" className="space-y-5 rounded-lg border border-border bg-surface-sunken p-5">
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <Field label="Cycle Name">
+                      <Input name="name" placeholder="e.g. Fall 2026" required />
+                    </Field>
+                    <Field label="Academic Year">
+                      <Input name="academicYear" placeholder="e.g. 2026-2027" required />
+                    </Field>
                   </div>
-                  <div className="space-y-2">
-                    <Label className="text-foreground/80">Department</Label>
-                    <Input name="department" placeholder="Department of Computer Science" required className="bg-background" />
-                  </div>
-                  <div className="grid grid-cols-2 gap-5">
-                    <div className="space-y-2">
-                      <Label className="text-foreground/80">Start Date</Label>
-                      <Input type="date" name="startDate" required className="bg-background text-foreground" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label className="text-foreground/80">End Date</Label>
-                      <Input type="date" name="endDate" required className="bg-background text-foreground" />
-                    </div>
-                  </div>
-                  {cycleError && <p role="alert" className="text-sm text-danger-text">{cycleError}</p>}
-                  <Button type="submit" disabled={creatingCycle} className="w-full">
+                  <Field label="Department">
+                    <Input name="department" placeholder="Department of Computer Science" required />
+                  </Field>
+                  <Field label="Cycle dates">
+                    <DateRangePicker value={cycleDates} onChange={setCycleDates} startName="startDate" endName="endDate" placeholder="Select start and end dates" />
+                  </Field>
+                  {cycleError && <InlineAlert tone="danger">{cycleError}</InlineAlert>}
+                  <Button type="submit" loading={creatingCycle} className="w-full">
                     {creatingCycle ? 'Creating...' : 'Create Cycle'}
                   </Button>
                 </form>
               </div>
 
               <div>
-                <h4 className="text-lg font-semibold mb-4 flex items-center text-foreground">
-                  <CalendarPlus className="w-5 h-5 mr-2 text-primary" />
+                <h3 className="mb-4 flex items-center text-h3 text-foreground">
+                  <CalendarPlus className="mr-2 h-4 w-4 text-primary" aria-hidden="true" />
                   Open Reporting Period
-                </h4>
-                <form onSubmit={handleCreatePeriod} data-testid="reporting-period-form" className="space-y-5 bg-secondary/20 p-5 rounded-lg border border-border/60">
-                  <p className="text-sm text-muted-foreground">Students can submit weekly progress only while a period is open for their cycle.</p>
-                  <div className="space-y-2">
-                    <Label htmlFor="period-cycle" className="text-foreground/80">Cycle</Label>
-                    <select
-                      id="period-cycle"
-                      name="cycleId"
-                      required
-                      defaultValue=""
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
+                </h3>
+                <form onSubmit={handleCreatePeriod} data-testid="reporting-period-form" className="space-y-5 rounded-lg border border-border bg-surface-sunken p-5">
+                  <p className="text-sm text-foreground-muted">Students can submit weekly progress only while a period is open for their cycle.</p>
+                  <Field label="Cycle">
+                    <Select name="cycleId" required defaultValue="">
                       <option value="" disabled>Select a cycle...</option>
                       {(data?.cycles ?? []).filter(c => c.status !== 'COMPLETED').map(c => (
                         <option key={c.id} value={c.id}>{c.name} ({c.academicYear})</option>
                       ))}
-                    </select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="period-week" className="text-foreground/80">Week</Label>
-                    <Input id="period-week" name="weekNumber" placeholder="e.g. 1" required maxLength={50} className="bg-background" />
-                  </div>
-                  <div className="grid grid-cols-2 gap-5">
-                    <div className="space-y-2">
-                      <Label htmlFor="period-start" className="text-foreground/80">Start Date</Label>
-                      <Input id="period-start" type="date" name="startDate" required className="bg-background text-foreground" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="period-end" className="text-foreground/80">End Date</Label>
-                      <Input id="period-end" type="date" name="endDate" required className="bg-background text-foreground" />
-                    </div>
-                  </div>
+                    </Select>
+                  </Field>
+                  <Field label="Week">
+                    <Input name="weekNumber" placeholder="e.g. 1" required maxLength={50} />
+                  </Field>
+                  <Field label="Period dates">
+                    <DateRangePicker value={periodDates} onChange={setPeriodDates} startName="startDate" endName="endDate" placeholder="Select start and end dates" />
+                  </Field>
                   {periodMessage && (
-                    <p role={periodMessage.ok ? 'status' : 'alert'} className={`text-sm ${periodMessage.ok ? 'text-success' : 'text-danger-text'}`}>{periodMessage.text}</p>
+                    <InlineAlert tone={periodMessage.ok ? 'success' : 'danger'}>{periodMessage.text}</InlineAlert>
                   )}
-                  <Button type="submit" disabled={creatingPeriod} className="w-full">
+                  <Button type="submit" loading={creatingPeriod} className="w-full">
                     {creatingPeriod ? 'Opening...' : 'Open Period'}
                   </Button>
                 </form>
               </div>
 
               <div>
-                <h4 className="text-lg font-semibold mb-4 flex items-center text-foreground">
-                  <Users className="w-5 h-5 mr-2 text-primary" />
+                <h3 className="mb-4 flex items-center text-h3 text-foreground">
+                  <Users className="mr-2 h-4 w-4 text-primary" aria-hidden="true" />
                   Team Roster Management
-                </h4>
-                <div className="bg-secondary/20 p-5 rounded-lg border border-border/60 text-center space-y-4">
-                  <p className="text-sm text-muted-foreground text-left">
+                </h3>
+                <div className="space-y-4 rounded-lg border border-border bg-surface-sunken p-5">
+                  <p className="text-sm text-foreground-muted">
                     Use the bulk assignment tool to create teams and assign students and faculty advisors from an Excel spreadsheet.
                   </p>
                   <Button onClick={() => router.push('/admin/teams/create')} className="w-full">
@@ -229,47 +217,47 @@ export default function AdminDashboard() {
                   </Button>
                 </div>
               </div>
-
             </CardContent>
           </Card>
-        </div>
-        
-        <div className="space-y-6">
-          <SectionHeader title="Recent Teams" description="Recently created service learning teams across all cycles" />
-          
-          <Card className="border-border shadow-sm h-[calc(100%-3rem)]">
+        </section>
+
+        <section aria-labelledby="recent-teams-heading" className="space-y-4">
+          <SectionHeader id="recent-teams-heading" title="Recent Teams" description="Recently created service learning teams across all cycles" />
+
+          <Card>
             <CardContent className="p-0">
               {data?.teams.length === 0 ? (
-                <EmptyState 
+                <EmptyState
                   icon={Users}
                   title="No Teams Found"
                   description="No teams have been created yet. Create a cycle and add teams to get started."
-                  className="border-none h-full min-h-[400px]"
+                  className="min-h-[400px] border-none"
                 />
               ) : (
-                <div className="divide-y divide-border/60">
+                <ul className="divide-y divide-border">
                   {data?.teams.map(t => {
                     const cycle = data.cycles.find(c => c.id === t.cycleId);
                     return (
-                      <div 
-                        key={t.id} 
-                        onClick={() => router.push(`/admin/teams/${t.id}`)}
-                        className="p-5 hover:bg-muted/30 transition-colors flex justify-between items-center cursor-pointer"
-                      >
-                        <div>
-                          <p className="font-semibold text-foreground text-sm tracking-tight hover:underline">{t.name}</p>
-                          <p className="text-xs text-muted-foreground mt-1">{cycle?.name || 'Unknown Cycle'}</p>
-                        </div>
-                        {/* A team has no status of its own; it follows its cycle (DRAFT / ACTIVE / COMPLETED). */}
-                        {cycle && <StatusBadge status={cycle.status} showIcon={false} data-testid="team-cycle-status" />}
-                      </div>
+                      <li key={t.id}>
+                        <Link
+                          href={`/admin/teams/${t.id}`}
+                          className="flex items-center justify-between gap-4 p-5 transition-colors duration-fast hover:bg-hover"
+                        >
+                          <div>
+                            <p className="text-sm font-semibold text-foreground">{t.name}</p>
+                            <p className="mt-1 text-caption text-foreground-muted">{cycle?.name || 'Unknown Cycle'}</p>
+                          </div>
+                          {/* A team has no status of its own; it follows its cycle (DRAFT / ACTIVE / COMPLETED). */}
+                          {cycle && <StatusBadge status={cycle.status} showIcon={false} data-testid="team-cycle-status" />}
+                        </Link>
+                      </li>
                     );
                   })}
-                </div>
+                </ul>
               )}
             </CardContent>
           </Card>
-        </div>
+        </section>
       </div>
     </div>
   );
