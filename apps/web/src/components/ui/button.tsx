@@ -31,10 +31,10 @@ export function buttonClasses(variant: ButtonVariant = 'primary', size: ButtonSi
     variant === 'link'
       ? null
       : {
-          'h-9 px-4': size === 'md' || size === 'default',
-          'h-8 px-3': size === 'sm',
-          'h-10 px-5': size === 'lg',
-          'h-9 w-9 px-0': size === 'icon',
+          'h-9 px-4 max-lg:h-11': size === 'md' || size === 'default',
+          'h-8 px-3 max-lg:h-11': size === 'sm',
+          'h-10 px-5 max-lg:h-11': size === 'lg',
+          'h-9 w-9 px-0 max-lg:h-11 max-lg:w-11': size === 'icon',
         }
   );
 }

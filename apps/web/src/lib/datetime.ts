@@ -93,3 +93,9 @@ export function clampInt(raw: string, min: number, max: number): number | null {
   const n = Number(raw);
   return n >= min && n <= max ? n : null;
 }
+
+/** "Week 3" for a stored week label of "3"; a label already written as "Week 3" is not prefixed again. */
+export function formatWeekLabel(weekNumber: string): string {
+  const w = weekNumber.trim();
+  return /^week/i.test(w) ? w : `Week ${w}`;
+}

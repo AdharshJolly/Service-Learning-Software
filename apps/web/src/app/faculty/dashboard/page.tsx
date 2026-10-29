@@ -81,7 +81,7 @@ export default function FacultyDashboard() {
         <>
           <Card data-testid="overview-attention" aria-labelledby="attention-heading" role="region">
             <CardHeader>
-              <CardTitle id="attention-heading" className="flex items-center">
+              <CardTitle as="h2" id="attention-heading" className="flex items-center">
                 {attention.length > 0 ? <AlertTriangle className="mr-2 h-4 w-4 text-warning-icon" aria-hidden="true" /> : <CheckCircle2 className="mr-2 h-4 w-4 text-success-icon" aria-hidden="true" />}
                 Needs attention
               </CardTitle>

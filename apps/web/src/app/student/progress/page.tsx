@@ -15,6 +15,7 @@ import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
+import { formatWeekLabel } from '@/lib/datetime';
 
 interface ProgressData {
   team: Team;
@@ -174,7 +175,7 @@ export default function StudentProgressPage() {
                       return (
                         <li key={u.id} className="space-y-2 p-4">
                           <div className="flex items-center justify-between">
-                            <span className="text-sm font-medium text-foreground">Week {period?.weekNumber || '?'}</span>
+                            <span className="text-sm font-medium text-foreground">{period ? formatWeekLabel(period.weekNumber) : 'Week ?'}</span>
                             <StatusBadge status={u.status as StatusType} showIcon={false} />
                           </div>
                           <p className="line-clamp-2 text-body-sm text-foreground-muted">{u.summary}</p>
@@ -215,14 +216,14 @@ function PeriodReport({ period, update, busy, submitting, notice, onSubmit }: {
 
   return (
     <section data-testid={`period-report-${period.weekNumber}`} aria-labelledby={f('heading')}>
-      <SectionHeader title={`Week ${period.weekNumber} Report`} id={f('heading')} />
+      <SectionHeader title={`${formatWeekLabel(period.weekNumber)} Report`} id={f('heading')} />
 
       <Card>
         <CardHeader className="border-b border-border">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <CardTitle>Progress Update</CardTitle>
-              <CardDescription>Submit your progress for Week {period.weekNumber}</CardDescription>
+              <CardDescription>Submit your progress for {formatWeekLabel(period.weekNumber)}</CardDescription>
             </div>
             {update && <StatusBadge status={update.status as StatusType} className="self-start sm:self-auto" />}
           </div>

@@ -9,11 +9,15 @@ interface LoadingStateProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 export function LoadingState({ message = 'Loading…', minHeight = 'min-h-[240px]', className, ...props }: LoadingStateProps) {
+  // Page-level loading replaces the whole page, so it carries the page's only h1 until content arrives.
   return (
-    <div role="status" aria-live="polite" className={cn('flex flex-col items-center justify-center gap-3', minHeight, className)} {...props}>
-      <Loader2 className="h-6 w-6 animate-spin text-foreground-muted motion-reduce:animate-none" aria-hidden="true" />
-      <p className="text-sm text-foreground-muted">{message}</p>
-    </div>
+    <>
+      <h1 className="sr-only">Loading</h1>
+      <div role="status" aria-live="polite" className={cn('flex flex-col items-center justify-center gap-3', minHeight, className)} {...props}>
+        <Loader2 className="h-6 w-6 animate-spin text-foreground-muted motion-reduce:animate-none" aria-hidden="true" />
+        <p className="text-sm text-foreground-muted">{message}</p>
+      </div>
+    </>
   );
 }
 
@@ -29,7 +33,7 @@ export function ErrorState({ title = 'Something went wrong', message, onRetry, m
     <div className={cn('flex flex-col items-center justify-center px-4 text-center', minHeight, className)} {...props}>
       <div role="alert" className="flex flex-col items-center">
         <AlertTriangle className="mb-3 h-6 w-6 text-danger-icon" aria-hidden="true" />
-        <h3 className="text-h3 text-foreground">{title}</h3>
+        <h1 className="text-h3 text-foreground">{title}</h1>
         <p className="mx-auto mt-1 max-w-md text-sm text-foreground-muted">{message}</p>
       </div>
       {onRetry ? (

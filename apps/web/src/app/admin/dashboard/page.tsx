@@ -18,6 +18,7 @@ import { StatCard } from '@/components/ui/stat-card';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { formatWeekLabel } from '@/lib/datetime';
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -112,7 +113,7 @@ export default function AdminDashboard() {
       });
       form.reset();
       setPeriodDates({ start: null, end: null });
-      setPeriodMessage({ ok: true, text: `Week ${period.weekNumber} is now open.` });
+      setPeriodMessage({ ok: true, text: `${formatWeekLabel(period.weekNumber)} is now open.` });
     } catch (err: unknown) {
       setPeriodMessage({ ok: false, text: err instanceof Error ? err.message : 'Could not open the reporting period' });
     } finally {
