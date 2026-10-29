@@ -45,7 +45,7 @@ export function CommunityCard({ projectId, community, canEdit, onSaved }: {
   return (
     <Card>
       <CardHeader className="border-b border-border">
-        <CardTitle className="flex items-center gap-2"><Building2 className="h-4 w-4 text-foreground-muted" aria-hidden="true" />Community / NGO partner</CardTitle>
+        <CardTitle as="h2" className="flex items-center gap-2"><Building2 className="h-4 w-4 text-foreground-muted" aria-hidden="true" />Community / NGO partner</CardTitle>
         <CardDescription>The organisation this project serves. Visits are recorded against it.</CardDescription>
       </CardHeader>
       <CardContent className="pt-5">

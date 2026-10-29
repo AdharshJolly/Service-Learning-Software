@@ -16,7 +16,7 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
               {last || !c.href ? (
                 <span aria-current={last ? 'page' : undefined} className={last ? 'text-foreground' : undefined}>{c.label}</span>
               ) : (
-                <Link href={c.href} className="rounded-sm hover:text-foreground hover:underline">{c.label}</Link>
+                <Link href={c.href} className="inline-flex min-h-11 items-center rounded-sm px-1 hover:text-foreground hover:underline lg:min-h-0 lg:px-0">{c.label}</Link>
               )}
               {last ? null : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
             </li>

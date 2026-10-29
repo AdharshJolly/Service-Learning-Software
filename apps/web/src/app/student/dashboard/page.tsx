@@ -18,6 +18,7 @@ import { StatusBadge, StatusType } from '@/components/ui/status-badge';
 import { StatRow } from '@/components/data/stat-row';
 import { StepIndicator, type Step } from '@/components/data/step-indicator';
 import { cn } from '@/lib/utils';
+import { formatWeekLabel } from '@/lib/datetime';
 
 const PROJECT_STEPS = ['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED'];
 const PROJECT_STEP_LABELS: Record<string, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed' };
@@ -156,7 +157,7 @@ export default function StudentDashboard() {
           { label: 'Project Status', value: data.project ? data.project.status : 'No Project', hint: data.project ? data.project.title : 'Action required' },
           {
             label: 'Current Week',
-            value: activePeriod ? `Week ${activePeriod.weekNumber}` : 'N/A',
+            value: activePeriod ? formatWeekLabel(activePeriod.weekNumber) : 'N/A',
             hint: !activePeriod ? 'No active reporting period'
               : openPeriods.length > 1 ? `${openPeriods.length} periods open, ${pendingCount} need an update`
               : existingUpdate ? `Update ${existingUpdate.status}` : 'Update pending',
@@ -259,7 +260,7 @@ export default function StudentDashboard() {
                     <div>
                       <p className="text-overline text-foreground-muted">{openPeriods.length > 1 ? 'Open Periods' : 'Current Period'}</p>
                       <p className="text-h3 text-foreground">
-                        {openPeriods.length > 1 ? `${openPeriods.length} weeks open` : `Week ${activePeriod.weekNumber}`}
+                        {openPeriods.length > 1 ? `${openPeriods.length} weeks open` : formatWeekLabel(activePeriod.weekNumber)}
                       </p>
                     </div>
 
@@ -268,7 +269,7 @@ export default function StudentDashboard() {
                         const u = updateFor(p.id);
                         return (
                           <li key={p.id} className="flex items-center justify-between py-2.5">
-                            <span className="text-sm text-foreground">{openPeriods.length > 1 ? `Week ${p.weekNumber}` : 'Status'}</span>
+                            <span className="text-sm text-foreground">{openPeriods.length > 1 ? formatWeekLabel(p.weekNumber) : 'Status'}</span>
                             {u ? <StatusBadge status={u.status as StatusType} /> : <StatusBadge status="PENDING" />}
                           </li>
                         );

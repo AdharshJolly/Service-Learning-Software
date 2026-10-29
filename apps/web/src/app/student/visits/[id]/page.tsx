@@ -60,7 +60,7 @@ export default function StudentVisitDetailPage({ params }: { params: { id: strin
 
       <Card>
         <CardHeader className="flex-row items-center justify-between border-b border-border">
-          <CardTitle>Visit details</CardTitle>
+          <CardTitle as="h2">Visit details</CardTitle>
           {canRecord && !editing && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>}
         </CardHeader>
         <CardContent className="pt-5">

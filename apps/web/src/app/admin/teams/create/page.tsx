@@ -168,7 +168,7 @@ export default function BulkCreateTeamsPage() {
                       <input
                         type="text"
                         aria-label={`Row ${rowIndex + 1} ${COLS[colIndex]}`}
-                        className="h-full min-h-[40px] w-full bg-transparent px-3 py-2 transition-colors duration-fast focus:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        className="h-full min-h-[44px] lg:min-h-[40px] w-full bg-transparent px-3 py-2 transition-colors duration-fast focus:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                         value={cell}
                         onChange={(e) => handleCellChange(rowIndex, colIndex, e.target.value)}
                         onPaste={(e) => handlePaste(e, rowIndex, colIndex)}

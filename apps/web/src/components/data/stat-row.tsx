@@ -13,8 +13,10 @@ export function StatRow({ items, label, className }: { items: StatItem[]; label:
       {items.slice(0, 4).map((s) => (
         <div key={s.label} className="p-4">
           <dt className="text-sm text-foreground-muted">{s.label}</dt>
-          <dd className="tabular mt-1 text-data-lg text-foreground">{s.value}</dd>
-          {s.hint ? <p className="mt-0.5 text-caption text-foreground-muted">{s.hint}</p> : null}
+          <dd className="mt-1">
+            <span className="tabular block text-data-lg text-foreground">{s.value}</span>
+            {s.hint ? <span className="mt-0.5 block text-caption text-foreground-muted">{s.hint}</span> : null}
+          </dd>
         </div>
       ))}
     </dl>

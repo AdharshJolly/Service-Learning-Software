@@ -56,7 +56,7 @@ export function Header() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-14 items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-6">
-            <Link href="/" className="flex items-center gap-3 rounded-md">
+            <Link href="/" aria-label="CHRIST University Service Learning, home" className="flex shrink-0 items-center gap-3 whitespace-nowrap rounded-md max-lg:min-h-11 max-sm:w-11 max-sm:justify-center">
               <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-base font-semibold text-primary-foreground">C</span>
               <span className="hidden flex-col sm:flex">
                 <span className="text-sm font-semibold leading-tight text-foreground">CHRIST University</span>
@@ -65,7 +65,7 @@ export function Header() {
             </Link>
 
             {items.length > 0 && (
-              <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
+              <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
                 {items.map((item) => {
                   const active = isActive(item, pathname);
                   return (
@@ -74,7 +74,7 @@ export function Header() {
                       href={item.href}
                       aria-current={active ? 'page' : undefined}
                       className={cn(
-                        'inline-flex h-9 items-center gap-2 rounded-md px-3 text-sm font-medium transition-colors duration-fast',
+                        'inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-md px-3 lg:h-9 text-sm font-medium transition-colors duration-fast',
                         active ? 'bg-selected text-primary-text' : 'text-foreground-muted hover:bg-hover hover:text-foreground'
                       )}
                     >
@@ -97,13 +97,13 @@ export function Header() {
                   <p className="text-sm font-medium leading-tight text-foreground">{user.email}</p>
                   <p className="text-caption leading-tight text-foreground-muted">{ROLE_LABEL[role as Role] ?? user.role}</p>
                 </div>
-                <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Logout" title="Logout" className="max-md:hidden">
+                <Button variant="ghost" size="icon" onClick={handleLogout} aria-label="Logout" title="Logout" className="max-lg:hidden">
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                 </Button>
 
                 <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
                   <DialogTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label="Open menu" className="md:hidden">
+                    <Button variant="ghost" size="icon" aria-label="Open menu" className="lg:hidden">
                       <Menu className="h-5 w-5" aria-hidden="true" />
                     </Button>
                   </DialogTrigger>

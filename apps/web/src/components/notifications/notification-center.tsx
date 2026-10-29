@@ -60,7 +60,7 @@ export function NotificationCenter({ role }: { role: Role }) {
           aria-haspopup="dialog"
           aria-expanded={open}
           data-testid="notification-bell"
-          className="relative flex h-9 w-9 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-hover hover:text-foreground"
+          className="relative flex h-9 w-9 max-lg:h-11 max-lg:w-11 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-hover hover:text-foreground"
         >
           <Bell className="h-5 w-5" aria-hidden="true" />
           {unreadCount > 0 && (
@@ -78,7 +78,7 @@ export function NotificationCenter({ role }: { role: Role }) {
             role="dialog"
             aria-label="Notifications"
             data-testid="notification-panel"
-            className="absolute right-0 z-50 mt-2 w-[min(94vw,24rem)] overflow-hidden rounded-lg border border-border bg-surface-raised text-foreground shadow-elev-2"
+            className="absolute right-0 z-50 mt-2 w-[min(94vw,24rem)] overflow-hidden max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:mt-0 max-sm:w-auto rounded-lg border border-border bg-surface-raised text-foreground shadow-elev-2"
           >
             <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
               <div>
@@ -92,7 +92,7 @@ export function NotificationCenter({ role }: { role: Role }) {
                 onClick={() => void notificationStore.markAllRead()}
                 disabled={unreadCount === 0}
                 data-testid="notification-mark-all"
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-primary-text hover:bg-hover disabled:cursor-not-allowed disabled:text-foreground-muted disabled:hover:bg-transparent"
+                className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium max-lg:min-h-11 text-primary-text hover:bg-hover disabled:cursor-not-allowed disabled:text-foreground-muted disabled:hover:bg-transparent"
               >
                 <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> Mark all as read
               </button>

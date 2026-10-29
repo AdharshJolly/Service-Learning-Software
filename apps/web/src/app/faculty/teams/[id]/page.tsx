@@ -10,7 +10,7 @@ import { Field } from '@/components/ui/field';
 import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
 import { Breadcrumbs } from '@/components/layout/breadcrumbs';
-import { formatDateOnly, formatDateTimeLocal } from '@/lib/datetime';
+import { formatDateOnly, formatDateTimeLocal, formatWeekLabel } from '@/lib/datetime';
 import { Clock, MessageSquare, ClipboardCheck, FolderKanban, MapPinned, AlertTriangle, CheckCircle2, Activity } from 'lucide-react';
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
@@ -123,7 +123,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
       {/* Attention: every item comes from a documented, deterministic rule (docs/faculty-monitoring.md). */}
       <Card data-testid="attention-panel" role="region" aria-labelledby="team-attention-heading">
         <CardHeader className="pb-3">
-          <CardTitle id="team-attention-heading" className="flex items-center">
+          <CardTitle as="h2" id="team-attention-heading" className="flex items-center">
             {data.attention.length > 0 ? <AlertTriangle className="mr-2 h-4 w-4 text-warning-icon" aria-hidden="true" /> : <CheckCircle2 className="mr-2 h-4 w-4 text-success-icon" aria-hidden="true" />}
             Needs attention
           </CardTitle>
@@ -325,7 +325,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                   <Card key={period.id} data-testid="weekly-row" data-progress={progress} className={`overflow-hidden ${progress === 'SUBMITTED' && !reviewingId ? 'border-primary' : ''}`}>
                     <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border">
                       <div className="space-y-1.5">
-                        <CardTitle as="h3">Week {period.weekNumber}</CardTitle>
+                        <CardTitle as="h3">{formatWeekLabel(period.weekNumber)}</CardTitle>
                         <CardDescription>{fmtDate(period.startDate)} – {fmtDate(period.endDate)}{update?.submittedAt ? ` · submitted ${fmtDateTime(update.submittedAt)}` : ''}</CardDescription>
                         <div className="flex items-center"><ProgressBadge progress={progress} /></div>
                       </div>
