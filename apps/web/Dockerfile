@@ -1,5 +1,6 @@
 # Build context = repo root. NEXT_PUBLIC_* are inlined at build time, so they are build args.
 FROM oven/bun:1 AS build
+COPY --from=node:20-slim /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 COPY package.json bun.lock ./
 COPY apps/api/package.json apps/api/
@@ -13,13 +14,13 @@ ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_APP_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app/apps/web
-RUN bun --bun run next build
+RUN node node_modules/next/dist/bin/next build
 
-FROM oven/bun:1-slim
+FROM node:20-slim
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app /app
-USER bun
+USER node
 WORKDIR /app/apps/web
 EXPOSE 3000
-CMD ["bun", "--bun", "run", "next", "start", "-p", "3000"]
+CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]
