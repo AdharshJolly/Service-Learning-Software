@@ -171,7 +171,6 @@ export const api = {
     return request<{ evidence: EvidenceItem }>('POST', `/api/field-visits/${encodeURIComponent(visitId)}/evidence`, form);
   },
   deleteEvidence: (id: string) => request<{ success: true }>('DELETE', `/api/evidence/${encodeURIComponent(id)}`),
-  createReport: (body: CreateReportInput) => request<{ report: ReportMeta; idempotentReplay: boolean }>('POST', '/api/reports', body),
   createReportJob: (body: CreateReportInput) => request<{ job: ReportJob }>('POST', '/api/reports/jobs', body),
   getReportJob: (id: string) => request<{ job: ReportJob }>('GET', `/api/reports/jobs/${encodeURIComponent(id)}`),
   getReport: (id: string) => request<{ report: ReportMeta }>('GET', `/api/reports/${encodeURIComponent(id)}`),

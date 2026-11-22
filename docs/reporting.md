@@ -25,7 +25,6 @@ A team belongs to exactly one cycle, so a `TEAM` report already **is** the team 
 
 | Route | Purpose |
 |-------|---------|
-| `POST /api/reports` | create a snapshot and its artifacts. Body: `{ reportType: 'TEAM', teamId }` or `{ reportType: 'FACULTY', facultyId? }`, optional `formats` (`['PDF','PPTX']`, default both), optional `idempotencyKey`. `201`, or `200` with `idempotentReplay: true` when a key replays |
 | `GET /api/reports/:id` | metadata only: id, type, scope, generatedAt, generatedBy, dataCutoff, schemaVersion, rendererVersion, artifacts (format, mime, size, sha256). Never the payload, never storage paths |
 | `GET /api/reports/:id/file?format=PDF\|PPTX` | one artifact as an attachment (`no-store`, `nosniff`) |
 
@@ -102,10 +101,10 @@ A `ReportPanel` (states Ready → Generating → Generated | Failed; no `alert()
 
 ## Future work (explicitly not done)
 
-- **Asynchronous generation**: available via `POST /api/reports/jobs` (see below); the synchronous endpoint remains. The queue is database-backed (`SKIP LOCKED` lease claims), so several API instances can share it.
+- **Asynchronous generation**: available via `POST /api/reports/jobs` (see below); it is the only way to generate a report. The queue is database-backed (`SKIP LOCKED` lease claims), so several API instances can share it.
 - **Retention / archival / deletion**: nothing is deleted; reports stay until a lifecycle policy exists. Deletion would be an explicit decision (relaxing the trigger in a migration), not a CRUD endpoint.
 - Not built: listing past reports, student-facing reports, evidence image embedding, AI-written content, email delivery, share links, cloud storage.
 
 ## Asynchronous generation
 
-`POST /api/reports/jobs` takes the same body as `POST /api/reports`, authorizes the scope immediately and answers `202` with `{ job }`. Poll `GET /api/reports/jobs/:id` (owner only) until `status` is `SUCCEEDED` (`reportId` set) or `FAILED` (stable `errorCode`). The worker calls `createReport` with idempotency key `job:<id>`, so a crash-and-retry yields exactly one report.
+`POST /api/reports/jobs` takes `{ reportType: 'TEAM', teamId }` or `{ reportType: 'FACULTY', facultyId? }` with optional `formats` (`['PDF','PPTX']`, default both), authorizes the scope immediately and answers `202` with `{ job }`. Poll `GET /api/reports/jobs/:id` (owner only) until `status` is `SUCCEEDED` (`reportId` set) or `FAILED` (stable `errorCode`). The worker calls `createReport` with idempotency key `job:<id>`, so a crash-and-retry yields exactly one report.
