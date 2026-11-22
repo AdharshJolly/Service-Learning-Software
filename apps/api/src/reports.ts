@@ -5,14 +5,14 @@ import { createReportSchema, uuidParamSchema, REPORT_FORMATS, type ReportFormat 
 import { HttpError } from './errors';
 import type { UserRow } from './sessions';
 import { enqueueReportJob, getReportJob } from './reporting/jobs';
-import { createReport, getReport, getReportFile } from './reporting/service';
+import { getReport, getReportFile } from './reporting/service';
 import type { Env } from './shared/env';
 import type { ValidationHook } from './shared/validation-hook';
 import { logger } from './observability/logger';
 
 /**
  * Report routes (Milestone I; docs/reporting.md, ADR 19-21).
- *   POST /api/reports            create an immutable snapshot + artifacts (201; 200 when an idempotency key replays one)
+ *   POST /api/reports/jobs       queue report generation (202); poll GET /api/reports/jobs/:id
  *   GET  /api/reports/:id        metadata only (never the snapshot payload, never storage paths/keys)
  *   GET  /api/reports/:id/file   ?format=PDF|PPTX  streams one artifact as an attachment
  * Roles FACULTY and ADMIN only; students and anonymous callers never reach the handlers. There is deliberately no
@@ -28,12 +28,6 @@ type Deps = {
 const dto = (r: Awaited<ReturnType<typeof getReport>>) => ({ report: r });
 
 export function registerReportRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook }: Deps) {
-  app.post('/api/reports', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), rateLimitByUser('report'), zValidator('json', createReportSchema, validationHook), async (c) => {
-    const user = c.get('user') as UserRow;
-    const { report, replay } = await createReport(user, c.req.valid('json'));
-    return c.json({ ...dto(report), idempotentReplay: replay }, replay ? 200 : 201);
-  });
-
   // Registered before /:id so "jobs" is never parsed as a report id.
   app.post('/api/reports/jobs', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), rateLimitByUser('report'), zValidator('json', createReportSchema, validationHook), async (c) => {
     return c.json({ job: await enqueueReportJob(c.get('user') as UserRow, c.req.valid('json')) }, 202);

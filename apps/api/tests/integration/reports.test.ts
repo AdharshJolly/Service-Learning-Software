@@ -43,7 +43,12 @@ beforeEach(async () => {
 
 type ReportJson = { id: string; reportType: string; scope: Record<string, unknown>; generatedAt: string; generatedBy: { role: string; name: string }; dataCutoff: string; schemaVersion: number; rendererVersion: number; artifacts: { format: string; mimeType: string; sizeBytes: number; contentSha256: string }[] };
 
-const post = (s: Session | null, body: unknown) => (s ? mutate('/api/reports', s, 'POST', body) : call('/api/reports', { method: 'POST', body }));
+// HTTP-level requests go to the job endpoint (same auth, CSRF, validation and scope checks; the synchronous POST /api/reports no longer exists).
+const post = (s: Session | null, body: unknown) => (s ? mutate('/api/reports/jobs', s, 'POST', body) : call('/api/reports/jobs', { method: 'POST', body }));
+const sessionUser = (s: Session) => (s === admin ? FX.users.admin : s === faculty1 ? FX.users.faculty1 : s === faculty2 ? FX.users.faculty2 : FX.users.studentA).id;
+const userRowOf = (userId: string) => withDb(async (db) => (await db.select().from(schema.users).where(eq(schema.users.id, userId)))[0]!);
+/** Generates a report through the service (what the job worker runs), keeping the idempotency semantics under test. */
+const generate = async (s: Session, body: Record<string, unknown>) => createReport(await userRowOf(sessionUser(s)), body as unknown as Parameters<typeof createReport>[1]);
 const meta = (s: Session | null, id: string) => call(`/api/reports/${id}`, s ? { session: s } : {});
 const file = (s: Session | null, id: string, format: string | null = 'PDF') => call(`/api/reports/${id}/file${format === null ? '' : `?format=${format}`}`, s ? { session: s } : {});
 const code = async (res: Response) => ((await res.clone().json()) as { code?: string }).code;
@@ -51,9 +56,7 @@ const bytesOf = async (res: Response) => new Uint8Array(await res.arrayBuffer())
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 
 async function create(s: Session, body: Record<string, unknown> = { reportType: 'TEAM', teamId: FX.teamA }): Promise<ReportJson> {
-  const res = await post(s, body);
-  expect(res.status, await res.clone().text()).toBe(201);
-  return ((await res.json()) as { report: ReportJson }).report;
+  return JSON.parse(JSON.stringify((await generate(s, body)).report)) as ReportJson; // JSON round-trip: the shape the API serves
 }
 const pdfOf = async (s: Session, id: string) => pdfText(await bytesOf(await file(s, id, 'PDF')));
 const pptxOf = async (s: Session, id: string) => pptxText(await bytesOf(await file(s, id, 'PPTX')));
@@ -103,7 +106,7 @@ describe('authorization', () => {
   });
 
   it('mutating without the CSRF token is refused', async () => {
-    const res = await call('/api/reports', { method: 'POST', session: faculty1, body: { reportType: 'TEAM', teamId: FX.teamA } });
+    const res = await call('/api/reports/jobs', { method: 'POST', session: faculty1, body: { reportType: 'TEAM', teamId: FX.teamA } });
     expect(res.status).toBe(403);
     expect(await code(res)).toBe('CSRF_INVALID');
     expect(await reportCount()).toBe(0);
@@ -462,43 +465,40 @@ describe('idempotency and concurrency', () => {
     expect(await reportCount()).toBe(2);
   });
 
-  it('replaying a key returns the original report (200) and creates nothing new', async () => {
+  it('replaying a key returns the original report and creates nothing new', async () => {
     const body = { reportType: 'TEAM', teamId: FX.teamA, idempotencyKey: key('replay') };
-    const first = await post(faculty1, body);
-    expect(first.status).toBe(201);
-    const second = await post(faculty1, body);
-    expect(second.status).toBe(200);
-    const [a, b] = [(await first.json()) as { report: ReportJson; idempotentReplay: boolean }, (await second.json()) as { report: ReportJson; idempotentReplay: boolean }];
-    expect(a.idempotentReplay).toBe(false);
-    expect(b.idempotentReplay).toBe(true);
-    expect(b.report).toEqual(a.report);
+    const first = await generate(faculty1, body);
+    expect(first.replay).toBe(false);
+    const second = await generate(faculty1, body);
+    expect(second.replay).toBe(true);
+    expect(second.report).toEqual(first.report);
     expect(await reportCount()).toBe(1);
-    expect((await artifactRows(a.report.id)).length).toBe(2);
+    expect((await artifactRows(first.report.id)).length).toBe(2);
   });
 
   it('a replay is returned unchanged even if the data has changed since (no silent regeneration)', async () => {
     const body = { reportType: 'TEAM', teamId: FX.teamA, idempotencyKey: key('stale') };
-    const a = ((await (await post(faculty1, body)).json()) as { report: ReportJson }).report;
+    const a = (await generate(faculty1, body)).report;
     await withDb(async (db) => { await db.execute(sql`UPDATE projects SET title = 'Changed title' WHERE id = ${FX.projectA}`); });
-    const b = ((await (await post(faculty1, body)).json()) as { report: ReportJson }).report;
+    const b = (await generate(faculty1, body)).report;
     expect(b.id).toBe(a.id);
     expect(norm(await pdfOf(faculty1, b.id))).not.toContain('Changed title');
   });
 
   it('reusing a key for a different request is a conflict', async () => {
-    expect((await post(faculty1, { reportType: 'TEAM', teamId: FX.teamA, idempotencyKey: key('conflict') })).status).toBe(201);
+    await generate(faculty1, { reportType: 'TEAM', teamId: FX.teamA, idempotencyKey: key('conflict') });
     for (const other of [{ reportType: 'FACULTY' }, { reportType: 'TEAM', teamId: FX.teamA, formats: ['PDF'] }]) {
-      const res = await post(faculty1, { ...other, idempotencyKey: key('conflict') });
-      expect(res.status).toBe(409);
-      expect(await code(res)).toBe('IDEMPOTENCY_KEY_REUSED');
+      const err = await generate(faculty1, { ...other, idempotencyKey: key('conflict') }).catch((e) => e);
+      expect(err).toBeInstanceOf(HttpError);
+      expect(err).toMatchObject({ status: 409, code: 'IDEMPOTENCY_KEY_REUSED' });
     }
     expect(await reportCount()).toBe(1);
   });
 
   it('keys are per user: two users with the same key get independent reports', async () => {
     const k = key('shared');
-    const a = ((await (await post(admin, { reportType: 'TEAM', teamId: FX.teamA, idempotencyKey: k })).json()) as { report: ReportJson }).report;
-    const b = ((await (await post(faculty1, { reportType: 'TEAM', teamId: FX.teamA, idempotencyKey: k })).json()) as { report: ReportJson }).report;
+    const a = (await generate(admin, { reportType: 'TEAM', teamId: FX.teamA, idempotencyKey: k })).report;
+    const b = (await generate(faculty1, { reportType: 'TEAM', teamId: FX.teamA, idempotencyKey: k })).report;
     expect(a.id).not.toBe(b.id);
     // and one user's key can never reveal another's report
     expect((await meta(faculty2, a.id)).status).toBe(403);
@@ -506,17 +506,17 @@ describe('idempotency and concurrency', () => {
 
   it('formats given in a different order are the same request', async () => {
     const k = key('order');
-    const a = await post(faculty1, { reportType: 'TEAM', teamId: FX.teamA, formats: ['PPTX', 'PDF'], idempotencyKey: k });
-    const b = await post(faculty1, { reportType: 'TEAM', teamId: FX.teamA, formats: ['PDF', 'PPTX'], idempotencyKey: k });
-    expect([a.status, b.status]).toEqual([201, 200]);
+    const a = await generate(faculty1, { reportType: 'TEAM', teamId: FX.teamA, formats: ['PPTX', 'PDF'], idempotencyKey: k });
+    const b = await generate(faculty1, { reportType: 'TEAM', teamId: FX.teamA, formats: ['PDF', 'PPTX'], idempotencyKey: k });
+    expect([a.replay, b.replay]).toEqual([false, true]);
   });
 
   it('simultaneous requests with one key (a double click) yield exactly one report and leave no orphan files', async () => {
     const body = { reportType: 'TEAM', teamId: FX.teamA, idempotencyKey: key('race') };
     const before = new Set(await readdir(REPORT_DIR()).catch(() => []));
-    const results = await Promise.all(Array.from({ length: 6 }, () => post(faculty1, body)));
-    expect(results.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 200, 201]);
-    const ids = new Set(await Promise.all(results.map(async (r) => ((await r.json()) as { report: ReportJson }).report.id)));
+    const results = await Promise.all(Array.from({ length: 6 }, () => generate(faculty1, body)));
+    expect(results.map((r) => r.replay).sort()).toEqual([false, true, true, true, true, true]);
+    const ids = new Set(results.map((r) => r.report.id));
     expect(ids.size).toBe(1);
     expect(await reportCount()).toBe(1);
     const id = [...ids][0]!;
@@ -531,9 +531,9 @@ describe('idempotency and concurrency', () => {
   });
 
   it('simultaneous requests without a key each get their own consistent report', async () => {
-    const results = await Promise.all(Array.from({ length: 4 }, () => post(faculty1, { reportType: 'TEAM', teamId: FX.teamA })));
-    expect(results.every((r) => r.status === 201)).toBe(true);
-    const ids = await Promise.all(results.map(async (r) => ((await r.json()) as { report: ReportJson }).report.id));
+    const results = await Promise.all(Array.from({ length: 4 }, () => generate(faculty1, { reportType: 'TEAM', teamId: FX.teamA })));
+    expect(results.every((r) => !r.replay)).toBe(true);
+    const ids = results.map((r) => r.report.id);
     expect(new Set(ids).size).toBe(4);
     for (const id of ids) expect((await file(faculty1, id, 'PDF')).status).toBe(200);
   });
