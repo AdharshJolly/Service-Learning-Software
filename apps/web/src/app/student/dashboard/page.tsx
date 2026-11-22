@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils';
 import { formatWeekLabel } from '@/lib/datetime';
 
 const PROJECT_STEPS = ['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED'];
-const PROJECT_STEP_LABELS: Record<string, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed' };
+const PROJECT_STEP_LABELS: Record<string, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected' };
 
 export default function StudentDashboard() {
   const router = useRouter();
@@ -154,13 +154,13 @@ export default function StudentDashboard() {
         label="Overview"
         items={[
           { label: 'My Team', value: data.team.name },
-          { label: 'Project Status', value: data.project ? data.project.status : 'No Project', hint: data.project ? data.project.title : 'Action required' },
+          { label: 'Project Status', value: data.project ? (PROJECT_STEP_LABELS[data.project.status] ?? data.project.status.replace(/_/g, ' ').toLowerCase()) : 'No project', hint: data.project ? data.project.title : 'Action required' },
           {
             label: 'Current Week',
             value: activePeriod ? formatWeekLabel(activePeriod.weekNumber) : 'N/A',
             hint: !activePeriod ? 'No active reporting period'
               : openPeriods.length > 1 ? `${openPeriods.length} periods open, ${pendingCount} need an update`
-              : existingUpdate ? `Update ${existingUpdate.status}` : 'Update pending',
+              : existingUpdate ? `Update ${existingUpdate.status.replace(/_/g, ' ').toLowerCase()}` : 'Update not yet submitted',
           },
         ]}
       />
@@ -219,7 +219,7 @@ export default function StudentDashboard() {
               <CardHeader className="flex-row items-start justify-between gap-4 border-b border-border">
                 <div className="min-w-0 space-y-1">
                   <CardTitle>{data.project.title}</CardTitle>
-                  <p className="text-body-sm text-foreground-muted">Team {data.team.name}</p>
+                  <p className="text-body-sm text-foreground-muted">{data.team.name}</p>
                 </div>
                 <StatusBadge status={data.project.status as StatusType} />
               </CardHeader>
@@ -239,16 +239,6 @@ export default function StudentDashboard() {
         </section>
 
         <div className="space-y-8 lg:col-span-1">
-          <section aria-labelledby="visits-heading">
-            <SectionHeader title="Field Visits" id="visits-heading" />
-            <Card>
-              <CardContent className="space-y-4 pt-5">
-                <p className="text-body-sm text-foreground-muted">Record visits to your community partner and attach photos or documents as evidence.</p>
-                <Link href="/student/visits" className={cn(buttonClasses('outline', 'md'), 'w-full')}>Open Field Visits</Link>
-              </CardContent>
-            </Card>
-          </section>
-
           <section aria-labelledby="weekly-heading">
             <SectionHeader title="Weekly Action" id="weekly-heading" />
             <Card>
@@ -286,6 +276,7 @@ export default function StudentDashboard() {
                 )}
               </CardContent>
             </Card>
+            <Link href="/student/visits" className={cn(buttonClasses('outline', 'md'), 'mt-3 w-full')}>Log a field visit</Link>
           </section>
         </div>
       </div>

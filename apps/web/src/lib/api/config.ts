@@ -13,4 +13,15 @@ function requireUrl(name: string, value: string | undefined): string {
   }
 }
 
-export const API_URL = requireUrl('NEXT_PUBLIC_API_URL', process.env.NEXT_PUBLIC_API_URL);
+const rawApiUrl = process.env.NEXT_PUBLIC_API_URL;
+
+/**
+ * `NEXT_PUBLIC_API_URL=same-origin` (dev tunnels, paired with API_PROXY_TARGET in next.config.mjs) makes the browser
+ * call the page's own origin. Production keeps using an absolute API origin.
+ */
+export const API_URL =
+  rawApiUrl === 'same-origin'
+    ? typeof window !== 'undefined'
+      ? window.location.origin
+      : ''
+    : requireUrl('NEXT_PUBLIC_API_URL', rawApiUrl);

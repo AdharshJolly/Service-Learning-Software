@@ -98,6 +98,7 @@ test.describe('product polish', () => {
     await page.waitForURL(/\/admin\/dashboard/);
     await page.goto(`${APP}/admin/dashboard`);
 
+    await page.getByRole('button', { name: 'New cycle' }).click();
     const form = page.getByTestId('cycle-form');
     await form.getByPlaceholder('e.g. Fall 2026').fill('M11 Bad Cycle');
     await form.getByPlaceholder('e.g. 2026-2027').fill('2030-2031');

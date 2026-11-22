@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Image from 'next/image';
+import { BrandLogo } from '@/components/brand-logo';
 import { api, ApiError } from '@/lib/api';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
@@ -45,13 +47,9 @@ export default function LoginPage() {
   return (
     <div className="fixed inset-0 z-50 flex bg-background">
       {/* Brand panel: hidden below lg. Decorative text only, so it carries no headings. */}
-      <div className="hidden w-1/2 flex-col justify-between bg-primary p-12 text-primary-foreground lg:flex">
+      <div className="hidden w-1/2 flex-col justify-between bg-[hsl(217_91%_28%)] p-12 text-white lg:flex">
         <div>
-          <div aria-hidden="true" className="mb-6 flex h-12 w-12 items-center justify-center rounded bg-primary-foreground text-2xl font-bold text-primary">
-            C
-          </div>
-          <p className="text-4xl font-bold tracking-tight">CHRIST</p>
-          <p className="mt-1 text-xl font-medium">(Deemed to be University)</p>
+          <Image src="/images/christ-logo-white.png" alt="CHRIST (Deemed to be University)" width={300} height={100} priority className="h-auto w-72" />
         </div>
 
         <div>
@@ -69,6 +67,7 @@ export default function LoginPage() {
 
         <div className="w-full max-w-md space-y-8">
           <div className="text-center lg:text-left">
+            <div className="mb-5 flex justify-center lg:hidden"><BrandLogo priority className="w-44" /></div>
             <h1 className="text-h1 text-foreground">Welcome back</h1>
             <p className="mt-2 text-foreground-muted">Sign in to your university account</p>
           </div>

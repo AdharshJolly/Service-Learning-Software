@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CreateReportInput } from '@service-learning/validation';
 import { api, type ReportFormat, type ReportMeta } from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -9,7 +9,18 @@ import { FileText, Presentation, Loader2, CheckCircle2, AlertTriangle } from 'lu
 /** Ready -> Generating -> Generated | Failed (docs/reporting.md). */
 type Phase = 'ready' | 'generating' | 'generated' | 'failed';
 
-const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-key`);
+const POLL_START_MS = 800;
+const POLL_MAX_MS = 4000;
+const POLL_GIVE_UP_MS = 5 * 60_000;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Job failure codes -> a sentence a person can act on. Unknown codes get the generic message. */
+const JOB_ERRORS: Record<string, string> = {
+  REPORT_GENERATION_TIMEOUT: 'Generating the report took too long. Try again in a moment.',
+  REPORT_TOO_LARGE: 'This report is too large to generate.',
+  FORBIDDEN: 'You no longer have access to generate this report.',
+};
+const jobError = (code: string | null) => (code && JOB_ERRORS[code]) || 'The report could not be generated. Try again.';
 const fmtUtc = (iso: string) => `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const fmtSize = (n: number) => (n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
@@ -17,8 +28,9 @@ type Scope = { reportType: 'TEAM'; teamId: string } | { reportType: 'FACULTY'; f
 
 /**
  * One generation control for a team or a faculty scope. The server decides what the caller may report on; this only
- * sends the scope the page is already showing. One idempotency key per click-intent: a retry after a failure or a
- * double click reuses it, so the server returns the same report instead of making another.
+ * sends the scope the page is already showing. Generation is asynchronous: the click queues a job (202), then this polls
+ * the job with a gentle back-off until it succeeds or fails, and stops if the panel unmounts. The server renders the
+ * report once per job, so a double click while generating is ignored here.
  */
 export function ReportPanel({ title, description, scope, testId }: { title: string; description: string; scope: Scope; testId: string }) {
   const [phase, setPhase] = useState<Phase>('ready');
@@ -26,22 +38,39 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<ReportFormat | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
-  const key = useRef<string | null>(null);
+  const busy = useRef(false); // synchronous guard: a fast double click must not queue two jobs before state re-renders
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   async function generate() {
-    if (phase === 'generating') return;
-    key.current ??= newKey();
+    if (busy.current) return;
+    busy.current = true;
     setPhase('generating');
     setError(null);
     setDownloadError(null);
     try {
-      const res = await api.createReport({ ...scope, idempotencyKey: key.current } as CreateReportInput);
-      setReport(res.report);
+      const { job: queued } = await api.createReportJob(scope as CreateReportInput);
+      let job = queued;
+      let delay = POLL_START_MS;
+      const deadline = Date.now() + POLL_GIVE_UP_MS;
+      while (job.status === 'QUEUED' || job.status === 'RUNNING') {
+        if (Date.now() > deadline) throw new Error('Report generation is taking longer than expected. Check back shortly and try again.');
+        await sleep(delay);
+        if (!alive.current) return;
+        delay = Math.min(delay * 1.5, POLL_MAX_MS);
+        job = (await api.getReportJob(job.id)).job;
+      }
+      if (job.status === 'FAILED' || !job.reportId) throw new Error(jobError(job.errorCode));
+      const { report: done } = await api.getReport(job.reportId);
+      if (!alive.current) return;
+      setReport(done);
       setPhase('generated');
-      key.current = null; // the next click is a new request for a newer snapshot
     } catch (err: unknown) {
+      if (!alive.current) return;
       setError(err instanceof Error ? err.message : 'The report could not be generated');
       setPhase('failed');
+    } finally {
+      busy.current = false;
     }
   }
 

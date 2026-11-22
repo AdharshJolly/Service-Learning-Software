@@ -26,6 +26,7 @@ test.describe('admin reporting periods', () => {
     await page.waitForURL(/\/admin\/dashboard/);
     await page.goto(`${APP}/admin/dashboard`);
 
+    await page.getByRole('button', { name: 'Open reporting period' }).click();
     const form = page.getByTestId('reporting-period-form');
     await form.getByLabel('Cycle').selectOption(IDS.cycle);
     await form.getByLabel('Week').fill(WEEK);
@@ -33,7 +34,7 @@ test.describe('admin reporting periods', () => {
     await expect(form.getByLabel('Period dates')).toContainText(' to ');
     await form.getByRole('button', { name: 'Open Period' }).click();
 
-    await expect(form.getByRole('status')).toContainText(`Week ${WEEK} is now open.`);
+    await expect(page.getByRole('status')).toContainText(`Week ${WEEK} is now open.`);
     const sql = testSql();
     try {
       const rows = await sql`SELECT status, cycle_id FROM reporting_periods WHERE week_number = ${WEEK}`;
@@ -49,6 +50,7 @@ test.describe('admin reporting periods', () => {
     await page.waitForURL(/\/admin\/dashboard/);
     await page.goto(`${APP}/admin/dashboard`);
 
+    await page.getByRole('button', { name: 'Open reporting period' }).click();
     const form = page.getByTestId('reporting-period-form');
     await pickRange(page, form, 'Period dates', 20, 12);
     const shown = (await form.getByLabel('Period dates').innerText()).split(' to ');
@@ -61,6 +63,7 @@ test.describe('admin reporting periods', () => {
     await page.waitForURL(/\/admin\/dashboard/);
     await page.goto(`${APP}/admin/dashboard`);
 
+    await page.getByRole('button', { name: 'Open reporting period' }).click();
     const form = page.getByTestId('reporting-period-form');
     await form.getByLabel('Cycle').selectOption(IDS.cycle);
     await form.getByLabel('Week').fill(WEEK);

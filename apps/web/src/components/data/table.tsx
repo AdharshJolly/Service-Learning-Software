@@ -20,7 +20,7 @@ export function Table({ label, dense = false, stickyFirst = false, className, ch
       role="region"
       aria-label={label}
       tabIndex={0}
-      className="overflow-x-auto rounded-lg border border-border bg-surface focus-visible:outline-none"
+      className="relative overflow-x-auto rounded-lg border border-border bg-surface focus-visible:outline-none"
     >
       <TableContext.Provider value={{ dense, stickyFirst }}>
         <table className={cn('w-full border-collapse text-left text-sm', className)} {...props}>

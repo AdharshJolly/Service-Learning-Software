@@ -25,7 +25,14 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(({ className, in
         id={props.id ?? field.id}
         aria-invalid={isInvalid ? true : undefined}
         aria-describedby={mergeDescribedBy(props['aria-describedby'], field['aria-describedby'])}
-        className={cn(controlBase, controlBorder(isInvalid), 'h-9 appearance-none pr-9', className)}
+        className={cn(
+          controlBase,
+          controlBorder(isInvalid),
+          // A native select always matches :read-only; it is an editable control, so keep its boundary and fill.
+          'h-9 appearance-none pr-9 read-only:border-border-strong read-only:bg-surface disabled:read-only:border-border disabled:read-only:bg-disabled',
+          isInvalid && 'read-only:border-danger-border',
+          className,
+        )}
       >
         {children}
       </select>

@@ -5,8 +5,8 @@ import type {
 } from '@service-learning/validation';
 import { API_URL } from './config';
 import type {
-  AdminUser, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
-  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, NotificationPage,
+  AdminUser, AdminUserPage, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
+  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage,
 } from './types';
 
 /** Fired when the API answers 401 to an authenticated request. */
@@ -127,7 +127,12 @@ export const api = {
   updateTeam: (id: string, body: UpdateTeamInput) =>
     request<{ team: Team }>('PATCH', `/api/teams/${encodeURIComponent(id)}`, body),
 
-  getUsers: () => request<{ users: AdminUser[] }>('GET', '/api/users'),
+  getUsers: (opts: { q?: string; role?: string; status?: string; page?: number; pageSize?: number } = {}) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(opts)) if (v !== undefined && v !== '') qs.set(k, String(v));
+    const q = qs.toString();
+    return request<AdminUserPage>('GET', `/api/users${q ? `?${q}` : ''}`);
+  },
   setUserStatus: (id: string, body: UpdateUserStatusInput) =>
     request<{ user: { id: string; status: 'ACTIVE' | 'INACTIVE' }; revokedSessions: number }>('PATCH', `/api/users/${encodeURIComponent(id)}/status`, body),
 
@@ -167,6 +172,8 @@ export const api = {
   },
   deleteEvidence: (id: string) => request<{ success: true }>('DELETE', `/api/evidence/${encodeURIComponent(id)}`),
   createReport: (body: CreateReportInput) => request<{ report: ReportMeta; idempotentReplay: boolean }>('POST', '/api/reports', body),
+  createReportJob: (body: CreateReportInput) => request<{ job: ReportJob }>('POST', '/api/reports/jobs', body),
+  getReportJob: (id: string) => request<{ job: ReportJob }>('GET', `/api/reports/jobs/${encodeURIComponent(id)}`),
   getReport: (id: string) => request<{ report: ReportMeta }>('GET', `/api/reports/${encodeURIComponent(id)}`),
   /** Report artifacts are authorized per request (session cookie), so they are fetched, not linked. */
   async fetchReportFile(id: string, format: ReportFormat): Promise<Blob> {
