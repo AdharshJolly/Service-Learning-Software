@@ -183,11 +183,13 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     }
   }
 
+  // The local-disk directories are only mandatory when artifacts are stored on local disk.
+  const usesS3Storage = env.STORAGE_PROVIDER?.trim() === 's3';
   const evidenceStorageDirRaw = env.EVIDENCE_STORAGE_DIR?.trim() ?? '';
-  if (isProduction && !evidenceStorageDirRaw) problems.push('EVIDENCE_STORAGE_DIR is required in production (the local-disk evidence adapter needs an explicit, persistent location)');
+  if (isProduction && !usesS3Storage && !evidenceStorageDirRaw) problems.push('EVIDENCE_STORAGE_DIR is required in production (the local-disk evidence adapter needs an explicit, persistent location)');
 
   const reportStorageDirRaw = env.REPORT_STORAGE_DIR?.trim() ?? '';
-  if (isProduction && !reportStorageDirRaw) problems.push('REPORT_STORAGE_DIR is required in production (the local-disk adapter needs an explicit, persistent location for generated reports)');
+  if (isProduction && !usesS3Storage && !reportStorageDirRaw) problems.push('REPORT_STORAGE_DIR is required in production (the local-disk adapter needs an explicit, persistent location for generated reports)');
 
   // ---- Redis ----
   const redisUrl = env.REDIS_URL?.trim() || null;
