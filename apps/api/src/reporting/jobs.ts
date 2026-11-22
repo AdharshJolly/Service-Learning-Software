@@ -39,10 +39,15 @@ const toDto = (j: typeof schema.reportJobs.$inferSelect): ReportJobDto => ({
 
 export async function enqueueReportJob(user: UserRow, req: CreateReportRequest): Promise<ReportJobDto> {
   await resolveScope(user, req); // authorization fails here, synchronously, exactly like POST /api/reports
-  const [active] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.reportJobs)
-    .where(and(eq(schema.reportJobs.userId, user.id), inArray(schema.reportJobs.status, ['QUEUED', 'RUNNING'])));
-  if ((active?.n ?? 0) >= MAX_ACTIVE_PER_USER) throw new HttpError(429, 'Too many reports are already being generated', 'REPORT_JOBS_BUSY');
-  const [job] = await db.insert(schema.reportJobs).values({ userId: user.id, request: req }).returning();
+  // The count and the insert share one transaction behind a per-user advisory lock, so parallel requests cannot all pass the cap check.
+  const job = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'report-jobs:' + user.id}))`);
+    const [active] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.reportJobs)
+      .where(and(eq(schema.reportJobs.userId, user.id), inArray(schema.reportJobs.status, ['QUEUED', 'RUNNING'])));
+    if ((active?.n ?? 0) >= MAX_ACTIVE_PER_USER) throw new HttpError(429, 'Too many reports are already being generated', 'REPORT_JOBS_BUSY');
+    const [created] = await tx.insert(schema.reportJobs).values({ userId: user.id, request: req }).returning();
+    return created;
+  });
   if (!job) throw new HttpError(500, 'The report could not be queued', 'REPORT_GENERATION_FAILED');
   schedule();
   return toDto(job);
@@ -83,7 +88,11 @@ async function claimNext(): Promise<typeof schema.reportJobs.$inferSelect | null
     const [next] = await tx.select({ id: schema.reportJobs.id }).from(schema.reportJobs)
       .where(or(
         eq(schema.reportJobs.status, 'QUEUED'),
-        and(eq(schema.reportJobs.status, 'RUNNING'), or(isNull(schema.reportJobs.leaseExpiresAt), lt(schema.reportJobs.leaseExpiresAt, sql`now()`))),
+        and(
+          eq(schema.reportJobs.status, 'RUNNING'),
+          or(isNull(schema.reportJobs.leaseExpiresAt), lt(schema.reportJobs.leaseExpiresAt, sql`now()`)),
+          sql`${schema.reportJobs.attempts} < ${MAX_ATTEMPTS}`, // exhausted jobs are failed by failExhaustedJobs, never re-claimed
+        ),
       ))
       .orderBy(schema.reportJobs.createdAt).limit(1).for('update', { skipLocked: true });
     if (!next) return null;
