@@ -23,6 +23,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
-      - run: bun --cwd apps/web run lint
-      - run: bun --cwd packages/db run src/migrate.ts
-      - run: bun --cwd apps/api run test
+      - run: cd apps/web && bun run lint
+      - run: cd packages/db && bun run src/migrate.ts
+      - run: cd apps/api && bun run test
