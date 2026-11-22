@@ -28,8 +28,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Start MinIO (S3 storage tests)
         run: |
+          IMG=quay.io/minio/minio:RELEASE.2024-01-31T20-20-33Z
+          for i in 1 2 3 4 5; do docker pull "$IMG" && break; sleep 10; done
           docker run -d --name minio -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin-local-only \
-            quay.io/minio/minio:RELEASE.2024-01-31T20-20-33Z server /data
+            "$IMG" server /data
           for i in $(seq 1 30); do curl -sf http://localhost:9000/minio/health/ready && exit 0; sleep 1; done; exit 1
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
