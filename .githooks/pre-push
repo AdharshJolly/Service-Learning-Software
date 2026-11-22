@@ -1,12 +1,9 @@
 #!/bin/sh
-# Mirrors CI: types, lint, API tests. Tests need TEST_DATABASE_URL (a throwaway Postgres DB).
+# Mirrors CI: types, lint, then the FULL API suite (unit + integration + infra) against real Postgres, Redis and MinIO.
+# Needs Docker. Bypass once with SKIP_HOOKS=1 git push.
 [ "$SKIP_HOOKS" = "1" ] && exit 0
 echo "pre-push: typecheck + lint"
 bun run typecheck || { echo "pre-push: typecheck failed" >&2; exit 1; }
 (cd apps/web && bun run lint) || { echo "pre-push: lint failed" >&2; exit 1; }
-if [ -n "$TEST_DATABASE_URL" ]; then
-  echo "pre-push: API tests"
-  (cd packages/db && bun run src/migrate.ts) && (cd apps/api && bun run test) || { echo "pre-push: tests failed" >&2; exit 1; }
-else
-  echo "pre-push: TEST_DATABASE_URL not set, skipping API tests (CI will run them)"
-fi
+echo "pre-push: full API tests (Postgres + Redis + MinIO)"
+sh scripts/test-all.sh || { echo "pre-push: tests failed" >&2; exit 1; }

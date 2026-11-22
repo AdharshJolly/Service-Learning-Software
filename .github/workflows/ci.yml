@@ -15,12 +15,22 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-retries 20
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/service_learning_test
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/service_learning_test
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
+      - name: Start MinIO (S3 storage tests)
+        run: |
+          docker run -d --name minio -p 9000:9000 -e MINIO_ROOT_USER=minioadmin -e MINIO_ROOT_PASSWORD=minioadmin-local-only \
+            quay.io/minio/minio:RELEASE.2024-01-31T20-20-33Z server /data
+          for i in $(seq 1 30); do curl -sf http://localhost:9000/minio/health/ready && exit 0; sleep 1; done; exit 1
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
       - run: cd apps/web && bun run lint

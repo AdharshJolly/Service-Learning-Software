@@ -17,6 +17,8 @@
     "db:migrate": "bun --cwd packages/db migrate",
     "db:seed": "bun --cwd packages/db seed",
     "start:dev": "bun scripts/dev.ts",
+    "test:services": "sh scripts/test-services.sh",
+    "test:all": "sh scripts/test-all.sh",
     "stop:dev": "docker compose --profile https down",
     "prepare": "git config core.hooksPath .githooks || true"
   },
