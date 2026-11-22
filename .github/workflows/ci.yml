@@ -1,0 +1,28 @@
+name: CI
+on:
+  pull_request:
+  workflow_call:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: service_learning_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/service_learning_test
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/service_learning_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun --cwd apps/web run lint
+      - run: bun --cwd packages/db run src/migrate.ts
+      - run: bun --cwd apps/api run test
