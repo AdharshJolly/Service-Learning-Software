@@ -261,6 +261,31 @@ export const reportArtifacts = pgTable('report_artifacts', {
   sizeValid: check('report_artifacts_size_valid', sql`${t.sizeBytes} > 0`),
 }));
 
+export const reportJobStatusEnum = pgEnum('report_job_status', ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED']);
+
+// Asynchronous report generation. A job is the *request* (who asked for what, and how it is going); the report it
+// produces stays an immutable row in `reports`. Jobs are operational state, not history: finished jobs are purged by the
+// retention tool, the report and its artifacts are not. `request` holds only the validated CreateReportRequest.
+export const reportJobs = pgTable('report_jobs', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id).notNull(),
+  status: reportJobStatusEnum('status').default('QUEUED').notNull(),
+  request: jsonb('request').notNull(),
+  reportId: uuid('report_id').references(() => reports.id),
+  // Stable machine code (e.g. REPORT_GENERATION_FAILED, REPORT_GENERATION_TIMEOUT); never a stack trace or path.
+  errorCode: varchar('error_code', { length: 64 }),
+  attempts: integer('attempts').default(0).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  finishedAt: timestamp('finished_at', { withTimezone: true }),
+  // Lease: the worker instance that owns a RUNNING job and when that claim lapses. Any instance may reclaim an expired lease.
+  lockedBy: varchar('locked_by', { length: 64 }),
+  leaseExpiresAt: timestamp('lease_expires_at', { withTimezone: true }),
+}, (t) => ({
+  userIdx: index('report_jobs_user_idx').on(t.userId, t.createdAt),
+  statusIdx: index('report_jobs_status_idx').on(t.status, t.createdAt),
+}));
+
 export const domainEventTypeEnum = pgEnum('domain_event_type', [
   'PROJECT_SUBMITTED', 'PROJECT_APPROVED', 'PROJECT_REJECTED', 'PROJECT_STARTED',
   'WEEKLY_UPDATE_SUBMITTED', 'WEEKLY_UPDATE_REVIEWED', 'WEEKLY_UPDATE_REVISION_REQUESTED', 'WEEKLY_UPDATE_RESUBMITTED',

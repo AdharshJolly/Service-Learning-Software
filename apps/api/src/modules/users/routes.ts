@@ -1,6 +1,6 @@
 import type { Hono, MiddlewareHandler } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { updateUserStatusSchema, uuidParamSchema } from '@service-learning/validation';
+import { listUsersQuerySchema, updateUserStatusSchema, uuidParamSchema } from '@service-learning/validation';
 import type { UserRow } from '../../sessions';
 import type { Env } from '../../shared/env';
 import type { AppContext } from '../../shared/app-context';
@@ -15,8 +15,8 @@ type Deps = {
 };
 
 export function registerUserRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook, ctx }: Deps) {
-  app.get('/api/users', authMiddleware, roleMiddleware(['ADMIN']), async (c) => {
-    return c.json(await listUsers());
+  app.get('/api/users', authMiddleware, roleMiddleware(['ADMIN']), zValidator('query', listUsersQuerySchema, validationHook), async (c) => {
+    return c.json(await listUsers(c.req.valid('query')));
   });
   // Account lifecycle: ACTIVE <-> INACTIVE only; users are never deleted so history stays attributable.
   app.patch('/api/users/:id/status', authMiddleware, roleMiddleware(['ADMIN']),

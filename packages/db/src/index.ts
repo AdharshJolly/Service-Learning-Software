@@ -39,4 +39,4 @@ export type Database = ReturnType<typeof createDb>['db'];
 export { schema };
 
 // Re-export drizzle-orm helpers so all workspace consumers use the same module
-export { eq, and, or, inArray, sql, ne, gt, lt, isNull, desc, count } from 'drizzle-orm';
+export { eq, and, or, inArray, sql, ne, gt, lt, isNull, desc, asc, count, ilike } from 'drizzle-orm';

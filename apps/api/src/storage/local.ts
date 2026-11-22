@@ -151,6 +151,17 @@ export class LocalDiskStorage implements ManagedArtifactStorage {
     }
   }
 
+  async *listWithAge(): AsyncIterable<{ key: string; lastModified: Date }> {
+    for await (const key of this.list()) {
+      try {
+        yield { key, lastModified: new Date((await stat(resolve(this.root, key))).mtimeMs) };
+      } catch (err) {
+        if (errno(err) === 'ENOENT') continue; // deleted while listing
+        throw new StorageError('UNAVAILABLE', 'Local storage listing failed', { cause: err });
+      }
+    }
+  }
+
   private namespaces(): StorageNamespace[] {
     return this.namespace ? [this.namespace] : ['evidence', 'reports'];
   }

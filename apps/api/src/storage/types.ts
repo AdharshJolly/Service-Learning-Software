@@ -34,4 +34,6 @@ export interface ManagedArtifactStorage extends ArtifactStorage {
   stat(key: string): Promise<{ sizeBytes: number } | null>;
   /** Every key currently stored in this namespace (order unspecified). For reconciliation only. */
   list(): AsyncIterable<string>;
+  /** Like list(), with each object's last-modified time. Lets cleanup spare blobs that may still be mid-upload. */
+  listWithAge(): AsyncIterable<{ key: string; lastModified: Date }>;
 }

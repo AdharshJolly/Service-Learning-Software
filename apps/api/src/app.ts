@@ -48,7 +48,7 @@ export function createApp(ctx: AppContext): Hono<Env> {
   app.use('*', async (c, next) => {
     const decision = checkOrigin(c.req.method, c.req.header('Origin'), config.allowedOrigins);
     if (!decision.ok) {
-      emitSecurityEvent({ type: 'INVALID_ORIGIN', requestId: c.get('requestId'), ip: clientIp(c, config.proxy.trustProxy), detail: { reason: decision.reason, method: c.req.method, route: c.req.path } });
+      emitSecurityEvent({ type: 'INVALID_ORIGIN', requestId: c.get('requestId'), ip: clientIp(c, config.proxy.trustProxy), detail: { reason: decision.reason, method: c.req.method, route: c.req.path, origin: c.req.header('Origin') ?? null } });
       return c.json({ error: 'Forbidden', code: decision.reason }, 403);
     }
     await next();

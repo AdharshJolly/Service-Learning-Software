@@ -4,7 +4,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LocalDiskStorage, S3Storage } from '../../src/storage';
-import { reconcileNamespace } from '../../src/storage/reconcile';
+import { reconcileNamespace, sweepNamespace } from '../../src/storage/reconcile';
 import { TEST_S3 } from '../support/infra-env';
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
@@ -60,5 +60,42 @@ describe.each(['local', 's3'] as const)('reconcileNamespace (%s)', (name) => {
     const r = await reconcileNamespace(storage, s.known, { verify: true });
     expect(r.findings).toContainEqual({ kind: 'CHECKSUM_MISMATCH', key: s.tampered });
     expect(r.findings.some((f) => f.key === s.good)).toBe(false);
+  });
+
+  // The sweep deletes, so it only ever sees this scenario's keys (the s3 bucket is shared with other tests).
+  const scoped = (s: Awaited<ReturnType<typeof scenario>>) => {
+    const own = new Set([s.good, s.missing, s.orphan, s.deleted, s.tampered]);
+    return new Proxy(storage, {
+      get(target, prop, receiver) {
+        if (prop === 'listWithAge') {
+          return async function* () { for await (const e of target.listWithAge()) if (own.has(e.key)) yield e; };
+        }
+        const v = Reflect.get(target, prop, receiver);
+        return typeof v === 'function' ? v.bind(target) : v;
+      },
+    }) as typeof storage;
+  };
+
+  it('sweep spares a fresh unreferenced blob but removes a soft-deleted one, never touching a live blob', async () => {
+    const s = await scenario(storage);
+    const r = await sweepNamespace(scoped(s), s.known, { minAgeMs: 3_600_000 });
+    expect(r.deleted).toEqual([s.deleted]);
+    expect(r.spared).toEqual([s.orphan]);
+    expect(await storage.exists(s.deleted)).toBe(false);
+    expect(await storage.exists(s.orphan)).toBe(true);
+    expect(await storage.exists(s.good)).toBe(true);
+    expect(await storage.exists(s.tampered)).toBe(true);
+  });
+
+  it('sweep deletes an unreferenced blob once it is old enough, and dry-run changes nothing', async () => {
+    const s = await scenario(storage);
+    const later = () => new Date(Date.now() + 2 * 3_600_000);
+    const dry = await sweepNamespace(scoped(s), s.known, { minAgeMs: 3_600_000, now: later, dryRun: true });
+    expect(dry.deleted).toEqual([s.deleted, s.orphan].sort());
+    expect(await storage.exists(s.orphan)).toBe(true);
+    const real = await sweepNamespace(scoped(s), s.known, { minAgeMs: 3_600_000, now: later });
+    expect(real.deleted).toEqual(dry.deleted);
+    expect(await storage.exists(s.orphan)).toBe(false);
+    expect(await storage.exists(s.good)).toBe(true);
   });
 });
