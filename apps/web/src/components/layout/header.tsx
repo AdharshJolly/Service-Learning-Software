@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { BrandLogo } from '@/components/brand-logo';
 import { LogOut, Menu } from 'lucide-react';
 import { api, type Role } from '@/lib/api';
 import { NAV, isActive } from '@/lib/nav';
@@ -56,12 +57,9 @@ export function Header() {
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="flex h-14 items-center justify-between gap-4">
           <div className="flex min-w-0 items-center gap-6">
-            <Link href="/" aria-label="CHRIST University Service Learning, home" className="flex shrink-0 items-center gap-3 whitespace-nowrap rounded-md max-lg:min-h-11 max-sm:w-11 max-sm:justify-center">
-              <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-base font-semibold text-primary-foreground">C</span>
-              <span className="hidden flex-col sm:flex">
-                <span className="text-sm font-semibold leading-tight text-foreground">CHRIST University</span>
-                <span className="text-caption leading-tight text-foreground-muted">Service Learning</span>
-              </span>
+            <Link href="/" aria-label="CHRIST University Service Learning, home" className="flex shrink-0 items-center gap-3 whitespace-nowrap rounded-md max-lg:min-h-11">
+              <BrandLogo priority className="w-24 shrink-0" />
+              <span className="hidden border-l border-border pl-3 text-caption font-medium text-foreground-muted sm:block">Service Learning</span>
             </Link>
 
             {items.length > 0 && (

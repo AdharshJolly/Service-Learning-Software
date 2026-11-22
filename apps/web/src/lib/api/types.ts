@@ -28,6 +28,14 @@ export interface AdminUser {
   name: string | null;
 }
 
+export interface AdminUserPage {
+  users: AdminUser[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
 export interface SessionUser {
   id: string;
   email: string;
@@ -246,6 +254,15 @@ export interface FacultyOverview {
 
 // ---- Reports (POST /api/reports, GET /api/reports/:id) ----
 export type ReportFormat = 'PDF' | 'PPTX';
+export type ReportJobStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+export interface ReportJob {
+  id: string;
+  status: ReportJobStatus;
+  reportId: string | null;
+  errorCode: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
 export interface ReportMeta {
   id: string;
   reportType: 'TEAM' | 'FACULTY';

@@ -122,16 +122,16 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
 
       {/* Attention: every item comes from a documented, deterministic rule (docs/faculty-monitoring.md). */}
       <Card data-testid="attention-panel" role="region" aria-labelledby="team-attention-heading">
-        <CardHeader className="pb-3">
+        <CardHeader className={data.attention.length === 0 ? 'flex-row flex-wrap items-center gap-x-4 gap-y-1 py-4' : 'pb-3'}>
           <CardTitle as="h2" id="team-attention-heading" className="flex items-center">
             {data.attention.length > 0 ? <AlertTriangle className="mr-2 h-4 w-4 text-warning-icon" aria-hidden="true" /> : <CheckCircle2 className="mr-2 h-4 w-4 text-success-icon" aria-hidden="true" />}
             Needs attention
           </CardTitle>
+          {data.attention.length === 0 && <p className="text-sm text-foreground-muted">Nothing needs your attention for this team right now.</p>}
         </CardHeader>
+        {data.attention.length > 0 && (
         <CardContent>
-          {data.attention.length === 0 ? (
-            <p className="text-sm text-foreground-muted">Nothing needs your attention for this team right now.</p>
-          ) : (
+          {(
             <ul className="space-y-2">
               {data.attention.map((a, i) => (
                 <li key={`${a.code}-${a.reportingPeriodId ?? i}`} data-testid="attention-item" data-code={a.code} className="flex items-start gap-2 text-sm">
@@ -142,6 +142,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
             </ul>
           )}
         </CardContent>
+        )}
       </Card>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
@@ -255,26 +256,6 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
               </CardContent>
             </Card>
           </section>
-
-          <section aria-labelledby="activity-heading">
-            <SectionHeader id="activity-heading" title="Recent Activity" />
-            <Card>
-              <CardContent className="p-4">
-                {data.recentActivity.length === 0 ? (
-                  <p className="text-sm text-foreground-muted">No activity yet.</p>
-                ) : (
-                  <ul className="space-y-3" data-testid="recent-activity">
-                    {data.recentActivity.map((a, i) => (
-                      <li key={i} className="flex items-start gap-2 text-sm">
-                        <Activity className="mt-0.5 h-4 w-4 shrink-0 text-foreground-muted" aria-hidden="true" />
-                        <span>{a.label}<span className="block text-caption text-foreground-muted">{fmtDateTime(a.at)}</span></span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-          </section>
         </div>
 
         {/* Right column: weekly progress, field work */}
@@ -344,19 +325,19 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                         <div className="grid gap-5">
                           <div>
                             <h4 className="mb-2 text-label-sm text-foreground">Summary</h4>
-                            <div className="rounded-md border border-border bg-surface-sunken p-4 text-sm leading-relaxed">{update.summary}</div>
+                            <p className="text-sm leading-relaxed text-foreground">{update.summary}</p>
                           </div>
                           <div>
                             <h4 className="mb-2 text-label-sm text-foreground">Work Completed</h4>
-                            <div className="rounded-md border border-border bg-surface-sunken p-4 text-sm whitespace-pre-wrap leading-relaxed">{update.workCompleted}</div>
+                            <p className="text-sm whitespace-pre-wrap leading-relaxed text-foreground">{update.workCompleted}</p>
                           </div>
                           <div>
                             <h4 className="mb-2 text-label-sm text-foreground">Challenges</h4>
-                            <div className="rounded-md border border-border bg-surface-sunken p-4 text-sm whitespace-pre-wrap leading-relaxed">{update.challenges || 'None reported.'}</div>
+                            <p className="text-sm whitespace-pre-wrap leading-relaxed text-foreground">{update.challenges || 'None reported.'}</p>
                           </div>
                           <div>
                             <h4 className="mb-2 text-label-sm text-foreground">Next Steps</h4>
-                            <div className="rounded-md border border-border bg-surface-sunken p-4 text-sm whitespace-pre-wrap leading-relaxed">{update.nextSteps}</div>
+                            <p className="text-sm whitespace-pre-wrap leading-relaxed text-foreground">{update.nextSteps}</p>
                           </div>
                         </div>
                       )}
@@ -367,7 +348,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                             <MessageSquare className="mr-2 h-4 w-4 text-foreground-muted" aria-hidden="true" />
                             Faculty Feedback · {review.reviewerName} · {fmtDate(review.reviewedAt)}
                           </h4>
-                          <div className="rounded-r-lg border-l-4 border-primary bg-selected p-4">
+                          <div className="rounded-lg bg-selected p-4">
                             <p className="text-sm leading-relaxed text-foreground">&quot;{review.remarks}&quot;</p>
                           </div>
                         </div>
@@ -409,6 +390,26 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
               })}
             </div>
           )}
+          </section>
+
+          <section aria-labelledby="activity-heading">
+            <SectionHeader id="activity-heading" title="Recent Activity" />
+            <Card>
+              <CardContent className="p-4">
+                {data.recentActivity.length === 0 ? (
+                  <p className="text-sm text-foreground-muted">No activity yet.</p>
+                ) : (
+                  <ul className="space-y-3" data-testid="recent-activity">
+                    {data.recentActivity.map((a, i) => (
+                      <li key={i} className="flex items-start gap-2 text-sm">
+                        <Activity className="mt-0.5 h-4 w-4 shrink-0 text-foreground-muted" aria-hidden="true" />
+                        <span>{a.label}<span className="block text-caption text-foreground-muted">{fmtDateTime(a.at)}</span></span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </CardContent>
+            </Card>
           </section>
         </div>
       </div>

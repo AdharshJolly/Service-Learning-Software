@@ -73,7 +73,7 @@ test.describe('reporting', () => {
     }
   });
 
-  test('59b. a double click generates one report (one idempotency key per click)', async ({ page }) => {
+  test('59b. a double click generates one report (one job per click)', async ({ page }) => {
     await signIn(page, USERS.faculty1.email, '/faculty/dashboard');
     await page.goto(`/faculty/teams/${IDS.teamA}`);
     const panel = page.getByTestId('team-report-panel');
