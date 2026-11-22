@@ -52,6 +52,13 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ ...base, CORS_ORIGINS: 'not a url' })).toThrow(/valid URL/);
   });
 
+  it('production with STORAGE_PROVIDER=s3 does not require the local storage directories', () => {
+    const { EVIDENCE_STORAGE_DIR: _e, REPORT_STORAGE_DIR: _r, ...noDirs } = base;
+    const s3 = { S3_ENDPOINT: 'https://acct.r2.cloudflarestorage.com', S3_REGION: 'auto', S3_BUCKET: 'service-learning', S3_ACCESS_KEY: 'k', S3_SECRET_KEY: 's' };
+    expect(() => loadConfig({ ...noDirs, ...prodInfra, ...s3, STORAGE_PROVIDER: 's3', NODE_ENV: 'production' })).not.toThrow();
+    expect(() => loadConfig({ ...noDirs, ...prodInfra, NODE_ENV: 'production' })).toThrow(/REPORT_STORAGE_DIR/);
+  });
+
   it('production requires an explicit evidence storage directory; development defaults to a local one', () => {
     const { EVIDENCE_STORAGE_DIR: _omit, ...noDir } = base;
     expect(() => loadConfig({ ...noDir, ...prodInfra, NODE_ENV: 'production' })).toThrow(/EVIDENCE_STORAGE_DIR/);
