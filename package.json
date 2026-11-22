@@ -17,7 +17,8 @@
     "db:migrate": "bun --cwd packages/db migrate",
     "db:seed": "bun --cwd packages/db seed",
     "start:dev": "bun scripts/dev.ts",
-    "stop:dev": "docker compose --profile https down"
+    "stop:dev": "docker compose --profile https down",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
     "concurrently": "^10.0.5",

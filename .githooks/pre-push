@@ -1,0 +1,12 @@
+#!/bin/sh
+# Mirrors CI: types, lint, API tests. Tests need TEST_DATABASE_URL (a throwaway Postgres DB).
+[ "$SKIP_HOOKS" = "1" ] && exit 0
+echo "pre-push: typecheck + lint"
+bun run typecheck || { echo "pre-push: typecheck failed" >&2; exit 1; }
+bun --cwd apps/web run lint || { echo "pre-push: lint failed" >&2; exit 1; }
+if [ -n "$TEST_DATABASE_URL" ]; then
+  echo "pre-push: API tests"
+  bun --cwd packages/db run src/migrate.ts && bun --cwd apps/api run test || { echo "pre-push: tests failed" >&2; exit 1; }
+else
+  echo "pre-push: TEST_DATABASE_URL not set, skipping API tests (CI will run them)"
+fi
