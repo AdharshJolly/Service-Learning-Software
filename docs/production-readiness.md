@@ -18,9 +18,9 @@ Scope: make the platform safe to run for real **without** any cloud dependency. 
 | P2 | Uploaded image metadata (EXIF/GPS) stored verbatim | Lossless sanitizer for JPEG/PNG/WebP before persisting |
 | P2 | DB/blob divergence invisible | `storage:reconcile` (report-only) |
 | P2 | Proxy: no body/timeout limits; client IP unspecified | Caddy limits and timeouts; `TRUST_PROXY` + last-`X-Forwarded-For` rule |
-| P3 (deferred) | Async report generation, email/push notification delivery (in-app notifications shipped in Milestone K; single-instance hub), retention/lifecycle policies, PDF metadata rewriting | See "Known limitations" |
+| P3 (deferred) | Email/push notification delivery (in-app notifications shipped in Milestone K; single-instance hub), retention/lifecycle policies, PDF metadata rewriting | See "Known limitations" |
 
-Report generation (stays synchronous): output is bounded (`maxPages: 400` raises `ReportTooLargeError`), idempotent per user and key, written blob-first, and now limited to 10 reports per 5 minutes per user. There is no wall-clock timeout around rendering; Caddy's 30 s `response_header_timeout` is the outer bound.
+Report generation: `POST /api/reports` stays synchronous; `POST /api/reports/jobs` (202) + `GET /api/reports/jobs/:id` run the same `createReport` through a database-backed queue that is safe across several API instances: each instance polls every 2 s and claims one job at a time with `FOR UPDATE SKIP LOCKED`, holding a 60 s lease renewed every 15 s (`locked_by`, `lease_expires_at`). If an instance dies the lease lapses and another instance takes the job over; after 3 attempts the job is failed. Per instance concurrency is `REPORT_JOB_CONCURRENCY` (default 2); max 5 active jobs per user; idempotency key `job:<id>`. The web UI queues a job and polls it (back-off up to 4 s, 5 min cap) instead of holding one long request. Output is bounded (`maxPages: 400` raises `ReportTooLargeError`), idempotent per user and key, written blob-first, and now limited to 10 reports per 5 minutes per user. Under Bun each render runs in a Worker that is terminated after `REPORT_RENDER_TIMEOUT_MS` (default 60000), which interrupts even a synchronous loop, and fails with `REPORT_GENERATION_TIMEOUT` (other runtimes fall back to a non-interrupting timeout); jobs are not subject to Caddy's 30 s limit. Finished jobs are purged with `bun --cwd apps/api run jobs:purge [-- --days=30]`.
 
 ## 2. Topology
 
@@ -125,10 +125,10 @@ Migrations: `bun run db:migrate` applies tracked SQL from `packages/db/drizzle`.
 ## 11. Known limitations and deferred work
 
 - Redis outage: fail-open endpoints (`mutation`, `expensiveRead`) are unthrottled until it returns (logged).
-- Orphan blobs are reported, not deleted; no retention or lifecycle policy; no multipart/streaming upload to S3 (files are capped at 5 MB).
+- Orphan blobs are deleted only on request: `storage:reconcile -- --delete-orphans [--dry-run] [--min-age-hours=24]` removes unreferenced blobs older than the grace period and blobs of soft-deleted evidence. Reports are immutable by trigger, so there is no report retention; only finished report jobs are purged. S3 writes above 8 MiB use multipart upload with abort on failure (verified against MinIO); evidence uploads are still capped at 5 MB and are buffered in memory, not streamed.
 - PDF metadata is not stripped; JPEG trailing data and ICC profiles are not stripped.
 - ClamAV detects known signatures only and is bypassable by novel malware; it is defence in depth, not a guarantee.
-- Report generation is synchronous (no queue, no job table, no timeout inside the renderer).
+- Job claiming across multiple API instances is covered by tests of the lease and takeover logic, not by a multi-process load test. The worker-isolated render timeout is verified under Bun scripts only; vitest runs on Node and uses the fallback.
 - `TRUST_PROXY` correctness depends on the proxy overwriting `X-Forwarded-For`.
 - The security event sink is the log stream; shipping, alerting and retention are the operator's job.
 - The S3 client is a minimal SigV4 implementation tested against MinIO only; other S3-compatible services are untested.

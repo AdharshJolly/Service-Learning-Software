@@ -1,14 +1,24 @@
 /**
- * Report-only storage audit: `bun run storage:reconcile [--verify]`.
+ * Storage audit and cleanup: `bun run storage:reconcile [--verify] [--delete-orphans [--min-age-hours=24]] [--dry-run]`.
  * Compares evidence and report rows with the blobs in the configured storage provider.
- * Exit code 0 = consistent, 1 = findings, 2 = could not run. Never deletes anything.
+ * Without --delete-orphans it is report-only. With it, it deletes blobs the database no longer needs: unreferenced blobs
+ * older than the grace period (default 24 h, so an in-flight upload is never removed) and blobs of soft-deleted evidence.
+ * It never deletes a blob a live row references. Exit code 0 = consistent, 1 = findings, 2 = could not run.
  */
 import { schema } from '@service-learning/db';
 import { closeDb, db } from '../db';
 import { getEvidenceStorage, getReportStorage, type ManagedArtifactStorage } from '../storage';
-import { reconcileNamespace, type KnownBlob } from '../storage/reconcile';
+import { reconcileNamespace, sweepNamespace, type KnownBlob } from '../storage/reconcile';
 
 const verify = process.argv.includes('--verify');
+const deleteOrphans = process.argv.includes('--delete-orphans');
+const dryRun = process.argv.includes('--dry-run');
+const ageArg = process.argv.find((a) => a.startsWith('--min-age-hours='));
+const minAgeHours = ageArg ? Number(ageArg.split('=')[1]) : 24;
+if (!Number.isFinite(minAgeHours) || minAgeHours < 1) {
+  console.error('--min-age-hours must be a number >= 1');
+  process.exit(2);
+}
 
 async function main(): Promise<number> {
   const evidenceRows = await db
@@ -23,15 +33,21 @@ async function main(): Promise<number> {
     ['reports', getReportStorage(), reportRows.map((r) => ({ key: r.key, sizeBytes: r.size, contentSha256: r.sha }))],
   ];
 
-  let total = 0;
+  let remaining = 0;
   for (const [name, storage, known] of targets) {
+    if (deleteOrphans) {
+      const swept = await sweepNamespace(storage, known, { minAgeMs: minAgeHours * 3_600_000, dryRun });
+      console.log(`${name} (${storage.provider}): ${dryRun ? 'would delete' : 'deleted'} ${swept.deleted.length}, spared ${swept.spared.length} younger than ${minAgeHours} h`);
+      for (const key of swept.deleted) console.log(`  DELETE ${key}`);
+    }
     const { findings } = await reconcileNamespace(storage, known, { verify });
-    total += findings.length;
-    console.log(`${name} (${storage.provider}): ${known.length} rows, ${findings.length} finding(s)`);
+    // After a real sweep, what it removed no longer shows up; whatever is left needs a human.
+    remaining += findings.length;
+    console.log(`${name} (${storage.provider}): ${known.length} rows, ${findings.length} finding(s)${deleteOrphans && !dryRun ? ' remaining' : ''}`);
     for (const f of findings) console.log(`  ${f.kind} ${f.key}`);
   }
-  if (total > 0) console.log('\nNothing was changed. ORPHAN_BLOB entries may be uploads still in flight; review before deleting.');
-  return total > 0 ? 1 : 0;
+  if (!deleteOrphans && remaining > 0) console.log('\nNothing was changed. Re-run with --delete-orphans to remove old unreferenced blobs (younger ones are always spared).');
+  return remaining > 0 ? 1 : 0;
 }
 
 main()

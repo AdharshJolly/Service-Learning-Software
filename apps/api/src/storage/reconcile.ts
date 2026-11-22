@@ -63,3 +63,41 @@ export async function reconcileNamespace(storage: ManagedArtifactStorage, known:
   findings.sort((a, b) => (a.kind === b.kind ? (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) : a.kind < b.kind ? -1 : 1));
   return { checked: present.size + known.length, findings };
 }
+
+export interface SweepOptions {
+  /** Orphans younger than this are spared: they may be uploads whose DB row is not committed yet. */
+  minAgeMs: number;
+  now?: () => Date;
+  /** List what would be deleted without deleting it. */
+  dryRun?: boolean;
+}
+
+export interface SweepResult {
+  deleted: string[];
+  /** Orphans too young to delete safely yet. */
+  spared: string[];
+}
+
+/**
+ * Deletes blobs the database no longer needs: soft-deleted rows whose blob survived (the row is the authority, any age),
+ * and unreferenced blobs older than `minAgeMs`. It never touches a key a live row references, so MISSING_BLOB and
+ * checksum findings (real data problems) are left for an operator. The grace period is what makes a blob-first,
+ * row-second upload safe, so `known` may be read before the listing.
+ */
+export async function sweepNamespace(storage: ManagedArtifactStorage, known: KnownBlob[], options: SweepOptions): Promise<SweepResult> {
+  const now = (options.now ?? (() => new Date()))().getTime();
+  const byKey = new Map(known.map((k) => [k.key, k]));
+  const result: SweepResult = { deleted: [], spared: [] };
+  for await (const { key, lastModified } of storage.listWithAge()) {
+    const row = byKey.get(key);
+    if (row && !row.deleted) continue; // live reference
+    // Clamp: backend clocks can sit slightly ahead of ours.
+    const old = Math.max(0, now - lastModified.getTime()) >= options.minAgeMs;
+    if (!row && !old) { result.spared.push(key); continue; }
+    if (!options.dryRun) await storage.delete(key);
+    result.deleted.push(key);
+  }
+  result.deleted.sort();
+  result.spared.sort();
+  return result;
+}

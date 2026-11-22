@@ -71,6 +71,20 @@
       "when": 1791274744028,
       "tag": "0009_glamorous_rocket_raccoon",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1793941238259,
+      "tag": "0010_mighty_tusk",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1793942148151,
+      "tag": "0011_clear_zodiak",
+      "breakpoints": true
     }
   ]
 }

@@ -61,6 +61,8 @@ const PROTECTED: Record<string, Role[]> = {
   'GET /api/evidence/:id/file': ALL,
   'DELETE /api/evidence/:id': SA,
   'POST /api/reports': FA,
+  'POST /api/reports/jobs': FA,
+  'GET /api/reports/jobs/:id': FA,
   'GET /api/reports/:id': FA,
   'GET /api/reports/:id/file': FA,
   'GET /api/notifications': ALL,

@@ -24,6 +24,7 @@ import { canonicalJson } from './canonical';
 import { ReportTooLargeError } from './layout';
 import { readCutoff, readFacultyReportInput, readTeamReportInput, ScopeGoneError } from './read-model';
 import { rendererFor } from './renderers';
+import { isolationAvailable, RenderTimeoutError, runInWorker } from './isolation';
 import { logger } from '../observability/logger';
 
 export interface CreateReportRequest {
@@ -59,6 +60,28 @@ const DEFAULT_FORMATS: ReportFormat[] = ['PDF', 'PPTX'];
 const accessDenied = () => new HttpError(403, 'You do not have access to this report', 'REPORT_ACCESS_DENIED');
 const notFound = (user: UserRow) => (user.role === 'ADMIN' ? new HttpError(404, 'Report not found', 'REPORT_NOT_FOUND') : accessDenied());
 const scopeInvalid = (user: UserRow) => (user.role === 'ADMIN' ? new HttpError(404, 'The requested report scope does not exist', 'REPORT_SCOPE_INVALID') : accessDenied());
+const renderTimeoutMs = () => (Number(process.env.REPORT_RENDER_TIMEOUT_MS) > 0 ? Number(process.env.REPORT_RENDER_TIMEOUT_MS) : 60_000);
+/**
+ * Under Bun the render runs in a Worker that is terminated on timeout, so even a synchronous loop is stopped. Elsewhere
+ * (Node-based test runners) it falls back to Promise.race, which bounds the wait but cannot interrupt the renderer.
+ */
+async function renderArtifact(snapshot: ReportSnapshot, format: ReportFormat): Promise<Uint8Array> {
+  if (isolationAvailable()) {
+    try {
+      return await runInWorker<Uint8Array>(new URL('./render-worker.ts', import.meta.url), { snapshot, format }, renderTimeoutMs());
+    } catch (err) {
+      if ((err as Error).name === 'ReportTooLargeError') throw new ReportTooLargeError();
+      throw err;
+    }
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const work = Promise.resolve(rendererFor(snapshot.schemaVersion, format)(snapshot));
+    return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new RenderTimeoutError('render timed out')), renderTimeoutMs()); })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const generationFailed = () => new HttpError(500, 'The report could not be generated', 'REPORT_GENERATION_FAILED');
 const artifactNotFound = () => new HttpError(404, 'Report artifact not found', 'REPORT_ARTIFACT_NOT_FOUND');
 
@@ -75,7 +98,7 @@ async function ownFacultyProfile(user: UserRow) {
   return f ?? null;
 }
 
-async function resolveScope(user: UserRow, req: CreateReportRequest): Promise<ResolvedScope> {
+export async function resolveScope(user: UserRow, req: CreateReportRequest): Promise<ResolvedScope> {
   if (req.reportType === 'TEAM') {
     const [team] = req.teamId ? await db.select({ id: schema.teams.id, name: schema.teams.name }).from(schema.teams).where(eq(schema.teams.id, req.teamId)).limit(1) : [];
     // Missing and unrelated are indistinguishable to non-admins; admins are related to every team.
@@ -237,7 +260,7 @@ export async function createReport(user: UserRow, req: CreateReportRequest, deps
   try {
     const artifacts: { format: ReportFormat; mimeType: string; sizeBytes: number; contentSha256: string; storageKey: string }[] = [];
     for (const format of formats) {
-      const bytes = await rendererFor(snapshot.schemaVersion, format)(snapshot);
+      const bytes = await renderArtifact(snapshot, format);
       const storageKey = newReportStorageKey();
       await storage.put(storageKey, bytes);
       stored.push(storageKey);
@@ -260,6 +283,7 @@ export async function createReport(user: UserRow, req: CreateReportRequest, deps
       if (prior) return replay(prior, fingerprint);
     }
     if (err instanceof HttpError) throw err;
+    if (err instanceof RenderTimeoutError) throw new HttpError(503, 'Report generation timed out', 'REPORT_GENERATION_TIMEOUT');
     if (err instanceof ReportTooLargeError) throw new HttpError(422, 'The report is too large to generate', 'REPORT_GENERATION_FAILED');
     logger.error('report_generation_failed', { report: reportId, error: err });
     throw generationFailed();

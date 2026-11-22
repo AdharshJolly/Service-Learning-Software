@@ -98,6 +98,16 @@ export const updateUserStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'INACTIVE']),
 }).strict();
 
+export const USER_PAGE_SIZES = [10, 25, 50, 100] as const;
+export const listUsersQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  role: z.enum(['ADMIN', 'FACULTY', 'STUDENT']).optional(),
+  status: z.enum(['ACTIVE', 'INACTIVE']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25),
+});
+export type ListUsersQuery = z.output<typeof listUsersQuerySchema>;
+
 export const uuidParamSchema = z.object({ id: z.string().uuid() });
 
 // Browser-safe request contract types (input side of each schema, i.e. what a client sends).

@@ -215,4 +215,19 @@ describe('provider selection (no silent fallback)', () => {
     await expect(s.put(newStorageKey(), bytes('x'))).rejects.toMatchObject({ code: 'UNAVAILABLE' });
     await expect(readdir(join(root, 'should-stay-empty'))).rejects.toThrow(); // never created
   });
+
+  it('round-trips a multipart-sized object byte for byte and leaves no stray upload', async () => {
+    const s = new S3Storage(TEST_S3, 'reports');
+    const key = newReportStorageKey();
+    const data = new Uint8Array(17 * 1024 * 1024).map((_, n) => (n * 31) % 251);
+    try {
+      await s.put(key, data);
+      expect((await s.stat(key))?.sizeBytes).toBe(data.byteLength);
+      const back = await s.get(key);
+      expect(back && Buffer.compare(Buffer.from(back), Buffer.from(data))).toBe(0);
+      await expect(s.put(key, data)).rejects.toMatchObject({ code: 'ALREADY_EXISTS' });
+    } finally {
+      await s.delete(key);
+    }
+  });
 });

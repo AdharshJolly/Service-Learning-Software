@@ -30,7 +30,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await arrangeFieldWork();
   await withDb(async (db) => {
-    await db.execute(sql`TRUNCATE TABLE report_artifacts, reports`); // TRUNCATE is exempt from the row-level immutability trigger
+    await db.execute(sql`TRUNCATE TABLE report_jobs, report_artifacts, reports`); // TRUNCATE is exempt from the row-level immutability trigger
     await db.execute(sql`DELETE FROM faculty_reviews`);
     await db.execute(sql`DELETE FROM weekly_updates WHERE id NOT IN (${FX.updateA}, ${FX.updateB})`);
     await db.execute(sql`UPDATE weekly_updates SET status = 'SUBMITTED', summary = CASE WHEN team_id = ${FX.teamA} THEN 'A summary' ELSE 'B summary' END, submitted_at = now()`);

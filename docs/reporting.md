@@ -102,6 +102,10 @@ A `ReportPanel` (states Ready → Generating → Generated | Failed; no `alert()
 
 ## Future work (explicitly not done)
 
-- **Asynchronous generation**: generation is synchronous because artifacts are small. If it becomes slow, add a `status` to `reports` and a worker; the idempotency key and immutable snapshot already fit that shape. No queue was added.
+- **Asynchronous generation**: available via `POST /api/reports/jobs` (see below); the synchronous endpoint remains. The queue is database-backed (`SKIP LOCKED` lease claims), so several API instances can share it.
 - **Retention / archival / deletion**: nothing is deleted; reports stay until a lifecycle policy exists. Deletion would be an explicit decision (relaxing the trigger in a migration), not a CRUD endpoint.
 - Not built: listing past reports, student-facing reports, evidence image embedding, AI-written content, email delivery, share links, cloud storage.
+
+## Asynchronous generation
+
+`POST /api/reports/jobs` takes the same body as `POST /api/reports`, authorizes the scope immediately and answers `202` with `{ job }`. Poll `GET /api/reports/jobs/:id` (owner only) until `status` is `SUCCEEDED` (`reportId` set) or `FAILED` (stable `errorCode`). The worker calls `createReport` with idempotency key `job:<id>`, so a crash-and-retry yields exactly one report.

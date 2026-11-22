@@ -1,5 +1,5 @@
-import { schema, eq, and, isNull } from '@service-learning/db';
-import type { UpdateUserStatusInput } from '@service-learning/validation';
+import { schema, eq, and, or, isNull, asc, count, ilike } from '@service-learning/db';
+import type { ListUsersQuery, UpdateUserStatusInput } from '@service-learning/validation';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
 import type { UserRow } from '../../sessions';
@@ -12,14 +12,44 @@ import { logger } from '../../observability/logger';
  * post-commit WebSocket disconnect, the SESSION_REVOKED security event and the audit log run in the same order.
  */
 
-export async function listUsers() {
+/** Escape LIKE wildcards so a search for "50%" matches literally instead of everything. */
+const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, '\\$&')}%`;
+
+/** Paginated, filtered account list. Filtering and paging happen in SQL so it scales to many thousands of users. */
+export async function listUsers({ q, role, status, page, pageSize }: ListUsersQuery) {
+  const needle = q ? likePattern(q) : null;
+  const where = and(
+    role ? eq(schema.users.role, role) : undefined,
+    status ? eq(schema.users.status, status) : undefined,
+    needle ? or(
+      ilike(schema.users.email, needle),
+      ilike(schema.studentProfiles.name, needle),
+      ilike(schema.facultyProfiles.name, needle),
+    ) : undefined,
+  );
+
+  const [countRow] = await db.select({ total: count() }).from(schema.users)
+    .leftJoin(schema.studentProfiles, eq(schema.studentProfiles.userId, schema.users.id))
+    .leftJoin(schema.facultyProfiles, eq(schema.facultyProfiles.userId, schema.users.id))
+    .where(where);
+  const total = countRow?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, totalPages);
+
   const rows = await db.select({
     id: schema.users.id, email: schema.users.email, role: schema.users.role, status: schema.users.status,
     studentName: schema.studentProfiles.name, facultyName: schema.facultyProfiles.name,
   }).from(schema.users)
     .leftJoin(schema.studentProfiles, eq(schema.studentProfiles.userId, schema.users.id))
-    .leftJoin(schema.facultyProfiles, eq(schema.facultyProfiles.userId, schema.users.id));
-  return { users: rows.map(({ studentName, facultyName, ...u }) => ({ ...u, name: studentName ?? facultyName ?? null })) };
+    .leftJoin(schema.facultyProfiles, eq(schema.facultyProfiles.userId, schema.users.id))
+    .where(where)
+    // email is unique, so ordering by it makes pages stable.
+    .orderBy(asc(schema.users.email))
+    .limit(pageSize).offset((safePage - 1) * pageSize);
+  return {
+    users: rows.map(({ studentName, facultyName, ...u }) => ({ ...u, name: studentName ?? facultyName ?? null })),
+    page: safePage, pageSize, total, totalPages,
+  };
 }
 
 /** Account lifecycle: ACTIVE <-> INACTIVE only; users are never deleted so history stays attributable. */

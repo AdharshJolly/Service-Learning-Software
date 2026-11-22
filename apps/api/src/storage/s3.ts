@@ -11,6 +11,10 @@ const hmac = (key: Uint8Array | string, data: string) => createHmac('sha256', ke
 const encodeRfc3986 = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
 const REQUEST_TIMEOUT_MS = 30_000;
+const BODY_REQUEST_TIMEOUT_MS = 120_000;
+/** Objects larger than this are uploaded in parts (S3 minimum part size is 5 MiB; 8 MiB keeps requests short and retries cheap). */
+export const MULTIPART_THRESHOLD_BYTES = 8 * 1024 * 1024;
+export const MULTIPART_PART_BYTES = 8 * 1024 * 1024;
 
 interface S3Response { status: number; headers: Headers; body: Uint8Array }
 
@@ -67,7 +71,7 @@ export class S3Storage implements ManagedArtifactStorage {
     delete headers.host; // fetch sets Host from the URL
 
     try {
-      const res = await fetch(url, { method, headers, body: body as RequestInit["body"], signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      const res = await fetch(url, { method, headers, body: body as RequestInit["body"], signal: AbortSignal.timeout(body ? BODY_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS) });
       return { status: res.status, headers: res.headers, body: new Uint8Array(await res.arrayBuffer()) };
     } catch (err) {
       throw new StorageError('UNAVAILABLE', 'Object storage is unreachable', { cause: err });
@@ -88,11 +92,43 @@ export class S3Storage implements ManagedArtifactStorage {
       throw new StorageError('INTEGRITY', 'Content hash does not match the expected SHA-256');
     }
     if (await this.exists(key)) throw new StorageError('ALREADY_EXISTS', 'Object already exists');
+    if (data.byteLength > MULTIPART_THRESHOLD_BYTES) return this.putMultipart(key, data);
     const res = await this.send('PUT', key, { body: data, payloadHash: actual });
     if (res.status === 400 && /XAmzContentSHA256Mismatch|BadDigest/.test(new TextDecoder().decode(res.body))) {
       throw new StorageError('INTEGRITY', 'Object storage rejected the content hash');
     }
     if (res.status !== 200) throw this.unexpected(res.status, 'write');
+  }
+
+  /**
+   * Multipart upload for large objects. Each part is signed with its own SHA-256, so the server rejects a corrupted part;
+   * the whole-object hash was already checked by put(). Any failure aborts the upload so no parts are left billed or orphaned.
+   */
+  private async putMultipart(key: string, data: Uint8Array): Promise<void> {
+    const init = await this.send('POST', key, { query: { uploads: '' } });
+    if (init.status !== 200) throw this.unexpected(init.status, 'multipart start');
+    const uploadId = /<UploadId>([^<]+)<\/UploadId>/.exec(new TextDecoder().decode(init.body))?.[1];
+    if (!uploadId) throw new StorageError('UNAVAILABLE', 'Object storage returned no multipart upload id');
+    try {
+      const etags: string[] = [];
+      for (let offset = 0, n = 1; offset < data.byteLength; offset += MULTIPART_PART_BYTES, n++) {
+        const part = data.subarray(offset, Math.min(offset + MULTIPART_PART_BYTES, data.byteLength));
+        const res = await this.send('PUT', key, { body: part, payloadHash: sha256Hex(part), query: { partNumber: String(n), uploadId } });
+        if (res.status === 400 && /XAmzContentSHA256Mismatch|BadDigest/.test(new TextDecoder().decode(res.body))) {
+          throw new StorageError('INTEGRITY', 'Object storage rejected a part hash');
+        }
+        const etag = res.headers.get('etag');
+        if (res.status !== 200 || !etag) throw this.unexpected(res.status, 'multipart part');
+        etags.push(etag);
+      }
+      const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
+      const done = await this.send('POST', key, { body: new TextEncoder().encode(xml), query: { uploadId } });
+      // S3 can return 200 with an <Error> body when completion fails after the response started.
+      if (done.status !== 200 || /<Error>/.test(new TextDecoder().decode(done.body))) throw this.unexpected(done.status, 'multipart complete');
+    } catch (err) {
+      await this.send('DELETE', key, { query: { uploadId } }).catch(() => undefined);
+      throw err;
+    }
   }
 
   async get(key: string): Promise<Uint8Array | null> {
@@ -127,6 +163,10 @@ export class S3Storage implements ManagedArtifactStorage {
   }
 
   async *list(): AsyncIterable<string> {
+    for await (const { key } of this.listWithAge()) yield key;
+  }
+
+  async *listWithAge(): AsyncIterable<{ key: string; lastModified: Date }> {
     const namespaces: StorageNamespace[] = this.namespace ? [this.namespace] : ['evidence', 'reports'];
     for (const ns of namespaces) {
       let token: string | undefined;
@@ -136,8 +176,12 @@ export class S3Storage implements ManagedArtifactStorage {
         const res = await this.send('GET', null, { query });
         if (res.status !== 200) throw this.unexpected(res.status, 'list');
         const xml = new TextDecoder().decode(res.body);
-        for (const m of xml.matchAll(/<Key>([^<]*)<\/Key>/g)) {
-          if (isSafeStorageKey(m[1]!)) yield m[1]!;
+        for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+          const key = /<Key>([^<]*)<\/Key>/.exec(m[1]!)?.[1];
+          if (!key || !isSafeStorageKey(key)) continue;
+          const modified = /<LastModified>([^<]*)<\/LastModified>/.exec(m[1]!)?.[1];
+          // Unknown age is treated as "just now" so cleanup never deletes a blob it cannot date.
+          yield { key, lastModified: modified ? new Date(modified) : new Date() };
         }
         token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] : undefined;
       } while (token);
