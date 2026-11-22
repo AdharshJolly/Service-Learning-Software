@@ -12,7 +12,7 @@
   "dependencies": {
     "argon2": "^0.45.1",
     "drizzle-orm": "^0.30.0",
-    "postgres": "^3.4.0"
+    "postgres": "^4.1.1"
   },
   "devDependencies": {
     "drizzle-kit": "^0.20.0"
