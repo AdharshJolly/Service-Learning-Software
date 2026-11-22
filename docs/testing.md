@@ -15,7 +15,7 @@ Integration and E2E tests use **their own database**, `service_learning_test` by
 Prerequisite: PostgreSQL running (`docker compose up -d db`).
 
 ### Infra project prerequisites
-`test:infra` needs local services: `docker compose up -d db redis` and `docker compose --profile s3 up -d minio`. Defaults match `docker-compose.yml` (override with `TEST_REDIS_URL`, `TEST_S3_*`). The migration test creates and drops its own `service_learning_migrate_test` database. ClamAV is **not** required by any test: scanning is tested with a deterministic `TestScanner` and the EICAR string; the clamd protocol client is tested against a local fake clamd socket server. Integration tests run with the in-memory limiter, local storage and no scanner so they stay hermetic; `operational-hardening.test.ts` covers request IDs, log redaction, health/readiness, security events, login/upload throttling and fail modes, malware rejection and EXIF stripping through the real app.
+`bun run test:all` starts Postgres, Redis and MinIO via Docker and runs unit + integration + infra; the pre-push hook and CI run the same suite. Defaults match `docker-compose.yml` (override with `TEST_REDIS_URL`, `TEST_S3_*`). The migration test creates and drops its own `service_learning_migrate_test` database. ClamAV is **not** required by any test: scanning uses a deterministic `TestScanner`, the EICAR string and a fake clamd socket server. Integration tests run with the in-memory limiter, local storage and no scanner so they stay hermetic.
 
 ## Playwright
 Location: `apps/web/playwright.config.ts`, specs in `apps/web/e2e/`.
