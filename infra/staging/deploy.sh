@@ -19,6 +19,10 @@ write_env() {
     echo "HOST_SUFFIX=$HOST_SUFFIX"
     echo "POSTGRES_PASSWORD=$POSTGRES_PASSWORD"
     echo "SESSION_SECRET=$SESSION_SECRET"
+    echo "S3_ENDPOINT=$S3_ENDPOINT"
+    echo "S3_BUCKET=$S3_BUCKET"
+    echo "S3_ACCESS_KEY=$S3_ACCESS_KEY"
+    echo "S3_SECRET_KEY=$S3_SECRET_KEY"
   } > .env
 }
 
