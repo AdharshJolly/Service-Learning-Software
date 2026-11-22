@@ -14,7 +14,7 @@ ARG NEXT_PUBLIC_API_URL
 ARG NEXT_PUBLIC_APP_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL NEXT_TELEMETRY_DISABLED=1
 WORKDIR /app/apps/web
-RUN node node_modules/next/dist/bin/next build
+RUN node "$(node -p "require.resolve('next/dist/bin/next')")" build
 
 FROM node:20-slim
 WORKDIR /app
@@ -23,4 +23,4 @@ COPY --from=build /app /app
 USER node
 WORKDIR /app/apps/web
 EXPOSE 3000
-CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]
+CMD ["sh", "-c", "exec node \"$(node -p \"require.resolve('next/dist/bin/next')\")\" start -p 3000"]
