@@ -93,6 +93,17 @@ describe('asynchronous report jobs', () => {
     expect(new Set(done.map((j) => j.reportId)).size).toBeGreaterThanOrEqual(1);
   });
 
+  it('enforces the per-user active-job cap even when submissions race', async () => {
+    await withDb(async (db) => {
+      for (const n of [1, 2, 3]) {
+        await db.execute(sql`INSERT INTO report_jobs (id, user_id, status, request, attempts, started_at, locked_by, lease_expires_at) VALUES (${'00000000-0000-4000-8000-00000000010' + n}, ${FX.users.faculty1.id}, 'RUNNING', ${JSON.stringify({ reportType: 'TEAM', teamId: FX.teamA })}::jsonb, 1, now(), 'other-instance', now() + interval '10 minutes')`);
+      }
+    });
+    const statuses = (await Promise.all(Array.from({ length: 6 }, () => submit(faculty1, { reportType: 'TEAM', teamId: FX.teamA })))).map((r) => r.status);
+    expect(statuses.filter((x) => x === 202)).toHaveLength(2); // cap is 5 active; 3 already held
+    expect(statuses.filter((x) => x === 429)).toHaveLength(4);
+  });
+
   it('purge removes only old finished jobs and leaves their reports', async () => {
     const { job } = (await (await submit(faculty1, { reportType: 'TEAM', teamId: FX.teamA })).json()) as { job: Job };
     await settled(faculty1, job.id);
