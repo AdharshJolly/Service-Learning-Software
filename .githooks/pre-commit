@@ -3,4 +3,4 @@
 [ "$SKIP_HOOKS" = "1" ] && exit 0
 echo "pre-commit: typecheck + lint"
 bun run typecheck || { echo "pre-commit: typecheck failed" >&2; exit 1; }
-bun --cwd apps/web run lint || { echo "pre-commit: lint failed" >&2; exit 1; }
+(cd apps/web && bun run lint) || { echo "pre-commit: lint failed" >&2; exit 1; }
