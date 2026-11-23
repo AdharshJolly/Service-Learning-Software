@@ -34,3 +34,6 @@ graphify-out/
 
 # Local agent context (Graphify policy); local-only, not committed
 CLAUDE.md
+.scannerwork/
+sonar-project.properties
+apps/api/tsconfig.sonar.json
