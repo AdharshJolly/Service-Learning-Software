@@ -11,8 +11,6 @@
 
 **Plan, track, review and report community service-learning work, from weekly updates to faculty-signed PDF and PPTX reports.**
 
-[![Last commit](https://img.shields.io/github/last-commit/AdharshJolly/Service-Learning-Software?style=flat-square&logo=github)](https://github.com/AdharshJolly/Service-Learning-Software/commits/main)
-[![Repo size](https://img.shields.io/github/repo-size/AdharshJolly/Service-Learning-Software?style=flat-square)](https://github.com/AdharshJolly/Service-Learning-Software)
 ![Status](https://img.shields.io/badge/status-pre--production-orange?style=flat-square)
 ![Bun](https://img.shields.io/badge/Bun-workspaces-000000?style=flat-square&logo=bun&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white)

@@ -25,14 +25,38 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/service_learning_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-      - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: cd apps/web && bun run lint
-      - run: cd packages/db && bun run src/migrate.ts
+        with:
+          fetch-depth: 0
+      # Docs-only changes skip the heavy steps. The job still runs and reports success, so the required
+      # `checks` status is always satisfied. If the diff cannot be computed, everything runs.
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          code=true
+          if [ -n "$BASE" ] && ! printf '%s' "$BASE" | grep -qE '^0+$' && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            if git diff --name-only "$BASE" HEAD | grep -qvE '^(docs/|.*\.md$|\.github/dependabot\.yml$|LICENSE$)'; then
+              code=true
+            elif [ -n "$(git diff --name-only "$BASE" HEAD)" ]; then
+              code=false
+            fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Code changes: $code"
+      - if: steps.changes.outputs.code == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - if: steps.changes.outputs.code == 'true'
+        run: bun install --frozen-lockfile
+      - if: steps.changes.outputs.code == 'true'
+        run: bun run typecheck
+      - if: steps.changes.outputs.code == 'true'
+        run: cd apps/web && bun run lint
+      - if: steps.changes.outputs.code == 'true'
+        run: cd packages/db && bun run src/migrate.ts
       # Storage contract tests run against a dedicated Cloudflare R2 test bucket (same backend as staging/production).
       # The secrets are scoped to this step only, not the whole job.
-      - run: cd apps/api && bun run test
+      - if: steps.changes.outputs.code == 'true'
+        run: cd apps/api && bun run test
         env:
           TEST_S3_ENDPOINT: ${{ secrets.TEST_S3_ENDPOINT }}
           TEST_S3_BUCKET: ${{ secrets.TEST_S3_BUCKET }}
