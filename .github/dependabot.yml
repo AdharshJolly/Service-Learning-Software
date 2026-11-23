@@ -12,6 +12,13 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # drizzle is 0.x, so its minor bumps are breaking (drizzle-kit 0.20 -> 0.31 changed the config
+    # schema and migration tooling). Upgrade by hand with a migration dry run, not via Dependabot.
+    ignore:
+      - dependency-name: "drizzle-orm"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+      - dependency-name: "drizzle-kit"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
     groups:
       minor-and-patch:
         applies-to: version-updates
