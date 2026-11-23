@@ -37,3 +37,6 @@ CLAUDE.md
 .scannerwork/
 sonar-project.properties
 apps/api/tsconfig.sonar.json
+
+# Local reference document, not part of the repo
+Initial PRD - Service Learning Management Platform for CHRIST University.pdf
