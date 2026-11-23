@@ -15,7 +15,7 @@ Staging runs on a single small VM: Postgres, Redis, API, web and Caddy. Caddy te
 
 ## CI (`ci.yml`)
 
-Installs with `bun install --frozen-lockfile`, then runs typecheck, web lint, migrations and the API test suite against service containers (Postgres 15, Redis 7). The storage contract tests run against a dedicated Cloudflare R2 test bucket; the `TEST_S3_*` secrets are scoped to that step only. Local `bun run test:all` and the pre-push hook use MinIO instead (see `testing.md`).
+Docs-only changes (`docs/`, `*.md`, `.github/dependabot.yml`, `LICENSE`) skip the heavy steps; the `checks` job still runs and reports success so the required status is satisfied, and if the diff cannot be computed everything runs. Docs-only pushes to `main` also skip the build and staging deploy (`paths-ignore` in `deploy.yml`). Otherwise it installs with `bun install --frozen-lockfile`, then runs typecheck, web lint, migrations and the API test suite against service containers (Postgres 15, Redis 7). The storage contract tests run against a dedicated Cloudflare R2 test bucket; the `TEST_S3_*` secrets are scoped to that step only. Local `bun run test:all` and the pre-push hook use MinIO instead (see `testing.md`).
 
 ## Deploy (`deploy.yml`)
 
