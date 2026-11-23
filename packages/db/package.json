@@ -10,11 +10,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "argon2": "^0.45.1",
-    "drizzle-orm": "^0.30.0",
+    "argon2": "^0.45.2",
+    "drizzle-orm": "^0.45.4",
     "postgres": "^3.4.0"
   },
   "devDependencies": {
-    "drizzle-kit": "^0.20.0"
+    "drizzle-kit": "^0.31.11"
   }
 }
