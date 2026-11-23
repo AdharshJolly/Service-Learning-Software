@@ -56,3 +56,5 @@ Two external HTTP monitors (UptimeRobot, 5-minute interval, email alerts): the A
 - No database backups on staging.
 - Playwright end-to-end tests do not run in CI.
 - Docs-only pushes to `main` do not redeploy staging, so a docs-only change never appears on the VM.
+
+<!-- test -->
