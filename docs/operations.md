@@ -1,0 +1,55 @@
+# CI, Staging and Deployment
+
+## Overview
+
+A push to `main` runs CI, builds the API and web images, deploys them to the staging VM over SSH, migrates the database, health-checks, and rolls back on failure.
+
+| Piece | Where |
+| --- | --- |
+| CI | `.github/workflows/ci.yml` (runs on pull requests and is reused by the deploy workflow) |
+| Deploy | `.github/workflows/deploy.yml` (push to `main`) |
+| VM scripts and stack | `infra/staging/` (`docker-compose.yml`, `Caddyfile`, `deploy.sh`) |
+| Dependency updates | `.github/dependabot.yml` (weekly: GitHub Actions grouped in one PR, `bun` packages) |
+
+Staging runs on a single small VM: Postgres, Redis, API, web and Caddy. Caddy terminates HTTPS (Let's Encrypt), routes `app.<suffix>` to the web container and `api.<suffix>` to the API, and sets the client IP header the rate limiter trusts. Evidence and report files go to Cloudflare R2 (`STORAGE_PROVIDER=s3`). ClamAV and MinIO are not part of staging.
+
+## CI (`ci.yml`)
+
+Installs with `bun install --frozen-lockfile`, then runs typecheck, web lint, migrations and the API test suite against service containers (Postgres 15, Redis 7). The storage contract tests run against a dedicated Cloudflare R2 test bucket; the `TEST_S3_*` secrets are scoped to that step only. Local `bun run test:all` and the pre-push hook use MinIO instead (see `testing.md`).
+
+## Deploy (`deploy.yml`)
+
+1. `ci`: the CI workflow (secrets are inherited).
+2. `build`: builds `apps/api/Dockerfile` and `apps/web/Dockerfile`, pushes both to GHCR tagged with the commit SHA. The web image bakes in `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_APP_URL` at build time.
+3. `deploy`: copies `infra/staging/*` to the VM and runs `deploy.sh` over SSH. Secrets travel over stdin, never on the command line.
+
+`deploy.sh` pulls the new images, starts the database and Redis, runs migrations in a one-off API container, brings the stack up, and polls `/health/ready` for up to 90 seconds. If migration or the health check fails, it restores the previous image tags and exits non-zero, so the workflow run fails. A schema migration that already ran is not reverted, so keep migrations backward compatible.
+
+Runs are serialised (`concurrency: deploy-staging`). To redeploy without a code change, re-run the workflow from the GitHub Actions tab.
+
+## Repository secrets
+
+| Secret | Used for |
+| --- | --- |
+| `STAGING_HOST`, `STAGING_USER`, `STAGING_SSH_KEY`, `STAGING_KNOWN_HOSTS` | SSH access to the VM (host key is pinned) |
+| `STAGING_HOST_SUFFIX` | Hostname suffix, for example `<vm-ip-with-dashes>.sslip.io` |
+| `STAGING_POSTGRES_PASSWORD`, `STAGING_SESSION_SECRET` | Database password, session secret |
+| `STAGING_S3_ENDPOINT`, `STAGING_S3_BUCKET`, `STAGING_S3_ACCESS_KEY`, `STAGING_S3_SECRET_KEY` | Cloudflare R2 bucket used by staging |
+| `TEST_S3_ENDPOINT`, `TEST_S3_BUCKET`, `TEST_S3_ACCESS_KEY`, `TEST_S3_SECRET_KEY` | Cloudflare R2 test bucket used by CI (separate from staging) |
+
+`GITHUB_TOKEN` is used for GHCR. Dependabot cannot read repository secrets, so Dependabot pull requests that need the `TEST_S3_*` secrets cannot pass the storage tests until the same secrets are added under Dependabot secrets.
+
+## Supply-chain rules
+
+- Every third-party action is pinned to a full commit SHA with a version comment (for example `# v7.0.1`). Dependabot proposes bumps; review the changelog before merging a major.
+- Action majors must run on Node 24. GitHub-hosted runners satisfy the minimum runner version.
+- `main` is protected: the `checks` job must pass before a pull request merges, and force pushes and deletion are blocked. Administrators are not enforced, so the owner can still push directly to `main`.
+
+## Monitoring
+
+Two external HTTP monitors (UptimeRobot, 5-minute interval, email alerts): the API `/health/ready` (expects 200) and the web `/login` (expects 200). `/health/ready` checks Postgres, storage and, where configured, Redis and the scanner; see `production-readiness.md` section 8.
+
+## Known gaps
+
+- No database backups on staging.
+- Playwright end-to-end tests do not run in CI.

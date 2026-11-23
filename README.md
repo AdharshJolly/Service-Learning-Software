@@ -154,6 +154,10 @@ Unit tests, API integration tests on a real isolated PostgreSQL database, and Pl
 | Notifications | [notifications.md](docs/notifications.md) |
 | Design system | [design-system-specification.md](docs/design-system-specification.md) |
 | Database | [database.md](docs/database.md) |
+| Project workflow and authorization | [project-workflow.md](docs/project-workflow.md) |
+| Testing | [testing.md](docs/testing.md) |
+| Local HTTPS | [local-https.md](docs/local-https.md) |
+| CI, staging and deployment | [operations.md](docs/operations.md) |
 
 ## Contributing
 
