@@ -2,6 +2,11 @@ name: Deploy staging
 on:
   push:
     branches: [main]
+    # Docs-only pushes do not rebuild or redeploy staging.
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
+      - ".github/dependabot.yml"
 concurrency: deploy-staging
 permissions:
   contents: read
