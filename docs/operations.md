@@ -42,6 +42,8 @@ Runs are serialised (`concurrency: deploy-staging`). To redeploy without a code 
 ## Supply-chain rules
 
 - Every third-party action is pinned to a full commit SHA with a version comment (for example `# v7.0.1`). Dependabot proposes bumps; review the changelog before merging a major.
+- Dependabot treats `0.x` minor bumps as minor, but in `0.x` they are breaking. Such packages (currently `drizzle-orm`, `drizzle-kit`) are in the `ignore` list in `dependabot.yml` and are upgraded by hand with a migration dry run. Add any new `0.x` dependency that touches the database or auth to that list.
+- A failing Dependabot PR must never be merged: the `checks` job (typecheck, lint, migrations, tests) is what catches breaking bumps, as it did for drizzle-kit.
 - Action majors must run on Node 24. GitHub-hosted runners satisfy the minimum runner version.
 - `main` is protected: the `checks` job must pass before a pull request merges, and force pushes and deletion are blocked. Administrators are not enforced, so the owner can still push directly to `main`.
 
