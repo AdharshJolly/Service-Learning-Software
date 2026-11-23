@@ -1,4 +1,4 @@
-# STAGING reverse proxy. HOST_SUFFIX e.g. 140-245-207-158.sslip.io (auto HTTPS via Lets Encrypt).
+# STAGING reverse proxy. HOST_SUFFIX e.g. <vm-ip-with-dashes>.sslip.io (auto HTTPS via Lets Encrypt).
 app.{$HOST_SUFFIX} {
 	encode zstd gzip
 	reverse_proxy web:3000

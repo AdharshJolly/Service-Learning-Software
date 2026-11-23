@@ -5,7 +5,7 @@
 | Unit (no DB) | `bun --cwd apps/api run test:unit` | session token generation/hashing, session expiry/revocation state, CSRF token derivation/verification, Origin policy, environment validation |
 | API integration (real PostgreSQL) | `bun --cwd apps/api run test:integration` | login, session creation/storage (hash only), cookie attributes, `/api/me`, logout & revocation, expiry, inactive/deleted/role-changed users, bearer rejected, CSRF, Origin, CORS, RBAC, ownership/IDOR, error leakage, **project workflow (full state × target × actor matrix, history rows, concurrency), per-route role matrix, validation bounds, team integrity, cycle/period visibility, team membership uniqueness + concurrent assignment, team cycle-change rules, reporting-period relationships, weekly-update lifecycle + concurrent submit/save/review, account deactivation (session revocation, concurrent admins, history preserved), cross-domain IDOR** |
 | Domain rules (no DB) | `bun --cwd apps/api run test:unit` | included above: `canTransition`/`availableTransitions` for the project state machine |
-| Infrastructure (real Redis, MinIO, PostgreSQL) | `bun --cwd apps/api run test:infra` | storage contract suite run against local disk **and** MinIO, Redis token-bucket correctness incl. concurrency and fail modes, storage reconcile, migrations (fresh / idempotent / upgrade-with-data) |
+| Infrastructure (real Redis, MinIO, PostgreSQL) | `bun --cwd apps/api run test:infra` | storage contract suite run against local disk **and** S3-compatible storage (MinIO locally, a Cloudflare R2 test bucket in CI), Redis token-bucket correctness incl. concurrency and fail modes, storage reconcile, migrations (fresh / idempotent / upgrade-with-data) |
 | Everything in the API | `bun run test` | unit + integration |
 | Browser E2E / security | `bun run test:e2e` | Playwright: Chromium → Next.js → API → PostgreSQL over HTTPS with real cookies |
 
@@ -15,7 +15,7 @@ Integration and E2E tests use **their own database**, `service_learning_test` by
 Prerequisite: PostgreSQL running (`docker compose up -d db`).
 
 ### Infra project prerequisites
-`bun run test:all` starts Postgres, Redis and MinIO via Docker and runs unit + integration + infra; the pre-push hook and CI run the same suite. Defaults match `docker-compose.yml` (override with `TEST_REDIS_URL`, `TEST_S3_*`). The migration test creates and drops its own `service_learning_migrate_test` database. ClamAV is **not** required by any test: scanning uses a deterministic `TestScanner`, the EICAR string and a fake clamd socket server. Integration tests run with the in-memory limiter, local storage and no scanner so they stay hermetic.
+`bun run test:all` starts Postgres, Redis and MinIO via Docker and runs unit + integration + infra; the pre-push hook runs the same suite. CI runs it against a Cloudflare R2 test bucket instead of MinIO (secrets `TEST_S3_*`, scoped to the test step). Defaults match `docker-compose.yml` (override with `TEST_REDIS_URL`, `TEST_S3_*`). The migration test creates and drops its own `service_learning_migrate_test` database. ClamAV is **not** required by any test: scanning uses a deterministic `TestScanner`, the EICAR string and a fake clamd socket server. Integration tests run with the in-memory limiter, local storage and no scanner so they stay hermetic.
 
 ## Playwright
 Location: `apps/web/playwright.config.ts`, specs in `apps/web/e2e/`.

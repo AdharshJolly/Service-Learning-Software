@@ -1,8 +1,6 @@
 # Service Learning Design System Specification
 
-Status: DRAFT for Claude Design exploration. Specification only; nothing here is implemented.
-N2.6 update: decisions D2, D4, D10, D13 are RESOLVED against the code and the frozen Student/Faculty/Admin explorations; see §32 and `docs/design-freeze-review.md`. Original text is kept; resolutions are appended.
-Baseline: commit `ffbbf44`. Inputs: `docs/frontend-design-audit.md` (N1) and the repository as inspected in N2.
+Status: implemented. This is the source of truth for the design system rules. Sections marked RESOLVED record decisions already applied in the code.
 
 Conventions: **MUST / MUST NOT** are binding. **PROPOSED** marks a value not backed by authoritative evidence. Contrast ratios marked *measured* were computed (WCAG 2.x relative luminance) from the HSL values shown; everything else is a target. Pixel values assume `1rem = 16px`.
 
@@ -30,7 +28,7 @@ The product keeps what already works and replaces what does not.
 
 ## 2. Repository Evidence
 
-Graphify was run (`graphify query`) first. Its TS/TSX coverage of `apps/web` is poor (it returned docs and `components.json` nodes), so all conclusions below come from reading source directly. `docs/frontend-design-audit.md` was read in full.
+Graphify was run (`graphify query`) first. Its TS/TSX coverage of `apps/web` is poor (it returned docs and `components.json` nodes), so all conclusions below come from reading source directly.
 
 | Area | Verified fact | Source |
 |---|---|---|
@@ -566,7 +564,7 @@ The control is a **segmented text input + calendar popover**, never a bare nativ
 | Footer | "Today" link-button, "Clear" if optional |
 | Keyboard | Arrows ±1 day/±1 week, Home/End week start/end, PageUp/Down months, Shift+PageUp/Down years, Enter/Space select, Esc close and return focus |
 | Validation | Min/max enforced in the grid and on typed input. Error text inline: "Enter a date like 12 Mar 2026", "End date must be on or after the start date" |
-| Timezone | Dates are calendar dates, no zone. Show nothing. *N2.6 note: on the wire a date-only value is a UTC-midnight instant (`new Date('YYYY-MM-DD').toISOString()`), so display MUST format it with `timeZone: 'UTC'`; browser-zone formatting shifts the day in zones behind UTC. No server timezone policy exists. See `docs/design-freeze-review.md` §7* |
+| Timezone | Dates are calendar dates, no zone. Show nothing. *N2.6 note: on the wire a date-only value is a UTC-midnight instant (`new Date('YYYY-MM-DD').toISOString()`), so display MUST format it with `timeZone: 'UTC'`; browser-zone formatting shifts the day in zones behind UTC. No server timezone policy exists.* |
 | Mobile | Modal bottom sheet with scrim and close control, minimum 44px targets, month/year at top, Cancel and Apply (D3 RESOLVED; replaces the earlier "Done" button), input remains typeable with numeric keyboard |
 | Apply model (D3) | Single DatePicker: picking a day applies immediately and closes the popover on desktop. DateRangePicker and DateTimePicker use Cancel and Apply. Mobile sheets always use Cancel and Apply |
 | State encoding (D3) | Not by colour alone: selected is a filled block, today is an outline plus bold, unavailable is strikethrough. Range ends are filled with a rounded outer edge; the range interior is a tint with top and bottom rules. Focus is a 2px ring with a 1px gap. Day labels are full dates plus state, for example "Wed 18 Mar 2026, selected". Errors use an alert icon plus text. Colour changes are 120ms and off under reduced motion |
@@ -976,7 +974,7 @@ Not performed in N2. Performed per component in phases 2–5 and per page in pha
 
 ### 32.1 N2.6 resolution status
 
-Rows above are unchanged history. Status after the cross-role freeze (details and evidence: `docs/design-freeze-review.md` §4–5).
+Rows above are unchanged history. Status after the cross-role freeze.
 
 | ID | N2.6 status | Resolution |
 |---|---|---|
@@ -1026,7 +1024,7 @@ D3 is no longer an open decision. D12 was resolved in N2.9 (§32.3).
 
 **N2.9: D12 RESOLVED / APPROVED.** Approved packages (install only when the stage needs them): `@radix-ui/react-dialog`, `@radix-ui/react-popover`, `@radix-ui/react-tooltip`, `@radix-ui/react-tabs`, `@radix-ui/react-select`, `@radix-ui/react-dropdown-menu`, `react-day-picker`. Rejected: Framer Motion, react-hook-form, a toast library (sonner etc.), Storybook, date-fns, dayjs, Luxon. Retained: `clsx`, `tailwind-merge`, `lucide-react`, `next-themes`, `@service-learning/validation`, the existing notification store, `Intl.DateTimeFormat`.
 
-The rendered baseline (`docs/current-ui-baseline.md`, N2.8) is COMPLETE: 11 real page routes rendered at 1440, 1024, 768 and 390. Earlier "15 pages" wording in N1/N2 was a pre-inventory estimate; the source has 11 page routes plus the `/` redirect.
+The source has 11 page routes plus the `/` redirect.
 
 ---
 
