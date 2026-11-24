@@ -6,6 +6,7 @@ import type { Env } from '../../shared/env';
 import type { AppContext } from '../../shared/app-context';
 import type { ValidationHook } from '../../shared/validation-hook';
 import { createUser } from '../accounts/service';
+import { issueAccountLink } from '../accounts/links';
 import { listUsers, updateUserStatus } from './service';
 
 type Deps = {
@@ -23,6 +24,15 @@ export function registerUserRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
   app.post('/api/users', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createUserSchema, validationHook), async (c) => {
     const actor = c.get('user') as UserRow;
     return c.json(await createUser(actor.id, c.req.valid('json'), ctx), 201);
+  });
+  // Resend the invite while the account has no password yet; issue a reset link once it does.
+  app.post('/api/users/:id/invite', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+    const actor = c.get('user') as UserRow;
+    return c.json(await issueAccountLink(actor.id, c.req.valid('param').id, 'INVITE', ctx));
+  });
+  app.post('/api/users/:id/reset-password', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+    const actor = c.get('user') as UserRow;
+    return c.json(await issueAccountLink(actor.id, c.req.valid('param').id, 'RESET', ctx));
   });
   // Account lifecycle: ACTIVE <-> INACTIVE only; users are never deleted so history stays attributable.
   app.patch('/api/users/:id/status', authMiddleware, roleMiddleware(['ADMIN']),

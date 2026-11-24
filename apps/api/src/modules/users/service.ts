@@ -38,16 +38,20 @@ export async function listUsers({ q, role, status, page, pageSize }: ListUsersQu
 
   const rows = await db.select({
     id: schema.users.id, email: schema.users.email, role: schema.users.role, status: schema.users.status,
-    studentName: schema.studentProfiles.name, facultyName: schema.facultyProfiles.name,
+    passwordHash: schema.users.passwordHash,
+    studentName: schema.studentProfiles.name, facultyName: schema.facultyProfiles.name, adminName: schema.adminProfiles.name,
   }).from(schema.users)
     .leftJoin(schema.studentProfiles, eq(schema.studentProfiles.userId, schema.users.id))
     .leftJoin(schema.facultyProfiles, eq(schema.facultyProfiles.userId, schema.users.id))
+    .leftJoin(schema.adminProfiles, eq(schema.adminProfiles.userId, schema.users.id))
     .where(where)
     // email is unique, so ordering by it makes pages stable.
     .orderBy(asc(schema.users.email))
     .limit(pageSize).offset((safePage - 1) * pageSize);
   return {
-    users: rows.map(({ studentName, facultyName, ...u }) => ({ ...u, name: studentName ?? facultyName ?? null })),
+    users: rows.map(({ studentName, facultyName, adminName, passwordHash, ...u }) => ({
+      ...u, name: studentName ?? facultyName ?? adminName ?? null, invited: passwordHash === null,
+    })),
     page: safePage, pageSize, total, totalPages,
   };
 }
