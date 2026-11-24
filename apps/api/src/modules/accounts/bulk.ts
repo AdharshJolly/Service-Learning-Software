@@ -153,7 +153,7 @@ async function findOrCreateTeam(tx: Tx, cycleId: string, name: string, out: Bulk
   return created.id;
 }
 
-async function attachFaculty(tx: Tx, teamId: string, f: { email: string; name: string }, out: BulkTeamResult, teamPending: PendingInvite[], actorUserId: string, ttlMs: number) {
+async function attachFaculty(tx: Tx, teamId: string, f: { email: string; name?: string | undefined }, out: BulkTeamResult, teamPending: PendingInvite[], actorUserId: string, ttlMs: number) {
   const fail = (code: string, message: string) => { out.faculty = { email: f.email, status: 'ERROR', message }; out.errors.push({ code, message }); };
   const [u] = await tx.select().from(schema.users).where(eq(schema.users.email, f.email));
   let facultyId: string;
@@ -164,6 +164,7 @@ async function attachFaculty(tx: Tx, teamId: string, f: { email: string; name: s
     facultyId = fp.id;
     out.faculty = { email: f.email, status: 'REUSED' };
   } else {
+    if (!f.name) return fail('FACULTY_NAME_REQUIRED', `${f.email} has no account yet; add the faculty name so one can be created`);
     const [nu] = await tx.insert(schema.users).values({ email: f.email, passwordHash: null, role: 'FACULTY' }).returning();
     if (!nu) throw new Error('user insert returned no row');
     const [fp] = await tx.insert(schema.facultyProfiles).values({ userId: nu.id, name: f.name }).returning();
