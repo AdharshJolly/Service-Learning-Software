@@ -36,6 +36,14 @@ const config = {
           raised: "hsl(var(--surface-raised))",
           sunken: "hsl(var(--surface-sunken))",
         },
+        rail: {
+          DEFAULT: "hsl(var(--rail))",
+          foreground: "hsl(var(--rail-foreground))",
+          muted: "hsl(var(--rail-muted))",
+          hover: "hsl(var(--rail-hover))",
+          active: "hsl(var(--rail-active))",
+          border: "hsl(var(--rail-border))",
+        },
         hover: "hsl(var(--hover))",
         selected: "hsl(var(--selected))",
         disabled: {
@@ -120,7 +128,7 @@ const config = {
         },
       },
       fontFamily: {
-        sans: ["var(--font-sans)", "Inter", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
+        sans: ["var(--font-sans)", "IBM Plex Sans", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
         mono: ["ui-monospace", "SF Mono", "Menlo", "Consolas", "monospace"],
       },
       fontSize: {
@@ -131,7 +139,7 @@ const config = {
         "body-sm": ["0.8125rem", { lineHeight: "1.125rem" }],
         caption: ["0.75rem", { lineHeight: "1rem" }],
         "label-sm": ["0.75rem", { lineHeight: "1rem", letterSpacing: "0.01em", fontWeight: "500" }],
-        overline: ["0.75rem", { lineHeight: "1rem", letterSpacing: "0.06em", fontWeight: "600" }],
+        overline: ["0.75rem", { lineHeight: "1rem", fontWeight: "600" }],
         "data-lg": ["1.75rem", { lineHeight: "2rem", letterSpacing: "-0.01em", fontWeight: "600" }],
         "data-md": ["1.25rem", { lineHeight: "1.75rem", fontWeight: "600" }],
       },
