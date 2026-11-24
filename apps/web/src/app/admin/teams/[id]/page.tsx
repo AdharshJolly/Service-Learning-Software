@@ -40,6 +40,7 @@ export default function AdminTeamPage({ params }: { params: { id: string } }) {
 
   const [teamName, setTeamName] = useState('');
   const [facultyId, setFacultyId] = useState('');
+  const [suggested, setSuggested] = useState<Set<string>>(new Set());
   const [dlg, setDlg] = useState<Dlg>(null);
   const [pickStudent, setPickStudent] = useState('');
   const [targetTeam, setTargetTeam] = useState('');
@@ -64,6 +65,7 @@ export default function AdminTeamPage({ params }: { params: { id: string } }) {
       setFill(overview.teams.find((x) => x.id === params.id)?.fill ?? null);
       setTeamName(t.team.name);
       setFacultyId(t.faculty[0]?.id ?? '');
+      api.getSuggestedFaculty(params.id).then((r) => setSuggested(new Set(r.facultyIds))).catch(() => setSuggested(new Set()));
     } catch (e: unknown) {
       setError(msg(e, 'Failed to fetch data'));
     } finally {
@@ -136,7 +138,8 @@ export default function AdminTeamPage({ params }: { params: { id: string } }) {
               <Field label="Faculty advisor">
                 <Select value={facultyId} onChange={(e) => setFacultyId(e.target.value)}>
                   <option value="">None</option>
-                  {faculty.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                  {[...faculty].sort((a, b) => Number(suggested.has(b.id)) - Number(suggested.has(a.id)))
+                    .map((f) => <option key={f.id} value={f.id}>{f.name}{suggested.has(f.id) ? " · covers this team's class" : ''}</option>)}
                 </Select>
               </Field>
               <Button

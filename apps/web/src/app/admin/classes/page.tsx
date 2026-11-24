@@ -1,0 +1,147 @@
+"use client";
+
+import { useCallback, useEffect, useState } from 'react';
+import { api, ApiError, type ClassRow, type Cycle, type FacultyProfile } from '@/lib/api';
+import { PageHeader } from '@/components/layout/page-header';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Field } from '@/components/ui/field';
+import { InlineAlert } from '@/components/ui/alert';
+import { LoadingState, ErrorState } from '@/components/ui/states';
+import { EmptyState } from '@/components/ui/empty-state';
+import { GraduationCap } from 'lucide-react';
+
+const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+
+/** Classes of a cycle: groups, student-to-group placement, and which faculty handle a class or specific groups. */
+export default function AdminClassesPage() {
+  const [cycles, setCycles] = useState<Cycle[]>([]);
+  const [faculty, setFaculty] = useState<FacultyProfile[]>([]);
+  const [cycleId, setCycleId] = useState('');
+  const [classes, setClasses] = useState<ClassRow[] | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [newGroup, setNewGroup] = useState<Record<string, string>>({});
+  const [pickFaculty, setPickFaculty] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    Promise.all([api.getCycles(), api.getFaculty()])
+      .then(([c, f]) => { setCycles(c.cycles); setFaculty(f.faculty); setCycleId(c.cycles[0]?.id ?? ''); if (!c.cycles.length) setClasses([]); })
+      .catch((e) => setError(msg(e, 'Failed to load.')));
+  }, []);
+
+  const load = useCallback(async () => {
+    if (!cycleId) return;
+    try { setClasses((await api.getClasses(cycleId)).classes); setError(''); }
+    catch (e) { setError(msg(e, 'Failed to load classes.')); }
+  }, [cycleId]);
+  useEffect(() => { load(); }, [load]);
+
+  async function act(fn: () => Promise<unknown>, ok: string) {
+    setBusy(true); setNotice(''); setError('');
+    try { await fn(); setNotice(ok); await load(); }
+    catch (e) { setError(msg(e, 'That did not work.')); }
+    finally { setBusy(false); }
+  }
+
+  /** Current allotments of a faculty in this cycle, rebuilt from the loaded classes, then changed by `edit`. */
+  const reassign = (facultyId: string, edit: (cur: { className: string; groupId: string | null }[]) => { className: string; groupId: string | null }[], ok: string) => {
+    const cur = (classes ?? []).flatMap((c) => c.faculty.filter((f) => f.facultyId === facultyId).map((f) => ({ className: c.className, groupId: f.groupId })));
+    return act(() => api.setFacultyClassAssignments({ cycleId, facultyId, assignments: edit(cur) }), ok);
+  };
+
+  if (error && classes === null) return <ErrorState message={error} onRetry={load} />;
+  if (classes === null) return <LoadingState message="Loading classes..." />;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Classes" description="Group students inside a class and decide which faculty handle each class or group.">
+        <Select aria-label="Cycle" value={cycleId} onChange={(e) => setCycleId(e.target.value)} className="w-56">
+          {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </Select>
+      </PageHeader>
+      {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+
+      {classes.length === 0 ? (
+        <EmptyState icon={GraduationCap} title="No classes yet" description="Classes appear once students with a class are placed in teams of this cycle." />
+      ) : classes.map((cls) => (
+        <Card key={cls.className}>
+          <CardContent className="space-y-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold text-foreground">{cls.className}</h2>
+              <Badge variant="neutral">{cls.studentCount} students</Badge>
+            </div>
+
+            <section aria-label={`Groups in ${cls.className}`} className="space-y-3">
+              <h3 className="text-sm font-semibold text-foreground">Groups</h3>
+              <div className="flex flex-wrap gap-2">
+                {cls.groups.length === 0 && <p className="text-sm text-foreground-muted">No groups. Groups are optional.</p>}
+                {cls.groups.map((g) => (
+                  <Badge key={g.id} variant="info">
+                    {g.name} · {g.studentCount}
+                    <button type="button" className="ml-2 underline" disabled={busy} onClick={() => act(() => api.deleteClassGroup(g.id), `Deleted group ${g.name}.`)}>Delete</button>
+                  </Badge>
+                ))}
+              </div>
+              <form className="flex gap-2" onSubmit={(e) => {
+                e.preventDefault();
+                const name = (newGroup[cls.className] ?? '').trim();
+                if (name) act(() => api.createClassGroup({ cycleId, className: cls.className, name }), `Created group ${name}.`).then(() => setNewGroup((s) => ({ ...s, [cls.className]: '' })));
+              }}>
+                <Input aria-label={`New group in ${cls.className}`} placeholder="New group name" maxLength={100} value={newGroup[cls.className] ?? ''} onChange={(e) => setNewGroup((s) => ({ ...s, [cls.className]: e.target.value }))} />
+                <Button type="submit" variant="outline" disabled={busy}>Add group</Button>
+              </form>
+            </section>
+
+            <section aria-label={`Faculty for ${cls.className}`} className="space-y-3">
+              <h3 className="text-sm font-semibold text-foreground">Faculty</h3>
+              {cls.faculty.length === 0 && <p className="text-sm text-foreground-muted">No faculty allotted yet.</p>}
+              <ul className="space-y-2">
+                {cls.faculty.map((f) => (
+                  <li key={f.assignmentId} className="flex items-center justify-between gap-3 text-sm">
+                    <span>{f.name} · {f.groupId ? `Group ${cls.groups.find((g) => g.id === f.groupId)?.name ?? ''}` : 'Whole class'}</span>
+                    <Button size="sm" variant="outline" disabled={busy}
+                      onClick={() => reassign(f.facultyId, (cur) => cur.filter((a) => !(a.className === cls.className && a.groupId === f.groupId)), `Removed ${f.name}.`)}>Remove</Button>
+                  </li>
+                ))}
+              </ul>
+              <div className="flex flex-wrap gap-2">
+                <Select aria-label={`Faculty to allot to ${cls.className}`} value={pickFaculty[cls.className] ?? ''} onChange={(e) => setPickFaculty((s) => ({ ...s, [cls.className]: e.target.value }))} className="w-56">
+                  <option value="">Choose faculty</option>
+                  {faculty.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                </Select>
+                <Button variant="outline" disabled={busy || !pickFaculty[cls.className]}
+                  onClick={() => reassign(pickFaculty[cls.className]!, (cur) => [...cur, { className: cls.className, groupId: null }], 'Allotted the whole class.')}>Whole class</Button>
+                {cls.groups.map((g) => (
+                  <Button key={g.id} variant="outline" disabled={busy || !pickFaculty[cls.className]}
+                    onClick={() => reassign(pickFaculty[cls.className]!, (cur) => [...cur, { className: cls.className, groupId: g.id }], `Allotted group ${g.name}.`)}>Group {g.name}</Button>
+                ))}
+              </div>
+            </section>
+
+            <section aria-label={`Students in ${cls.className}`} className="space-y-2">
+              <h3 className="text-sm font-semibold text-foreground">Students</h3>
+              <ul className="divide-y divide-border">
+                {cls.students.map((s) => (
+                  <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                    <span>{s.name} <span className="text-foreground-muted">· {s.rollNumber} · {s.teamName}</span></span>
+                    <Select aria-label={`Group for ${s.name}`} value={s.groupId ?? ''} disabled={busy || cls.groups.length === 0} className="w-40"
+                      onChange={(e) => act(() => api.setStudentGroup(s.id, e.target.value || null), `Updated ${s.name}.`)}>
+                      <option value="">No group</option>
+                      {cls.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+                    </Select>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}

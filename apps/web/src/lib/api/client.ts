@@ -8,6 +8,7 @@ import type {
   AdminUser, AdminUserPage, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
   StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage, BulkResult, TeamOverviewPage, CreatedUserResult, AccountLinkResult,
   TeamChangeRequestRow, TeamChangeStatus, TeamFill,
+  TeamSizeSettings, ClassRow, ClassGroupRow, FacultyClassAssignmentInput,
 } from './types';
 
 /** Fired when the API answers 401 to an authenticated request. */
@@ -179,6 +180,16 @@ export const api = {
     request<{ user: { id: string; status: 'ACTIVE' | 'INACTIVE' }; revokedSessions: number }>('PATCH', `/api/users/${encodeURIComponent(id)}/status`, body),
 
   getStudents: () => request<{ students: StudentProfile[] }>('GET', '/api/students'),
+  getSettings: () => request<TeamSizeSettings>('GET', '/api/admin/settings'),
+  updateSettings: (body: TeamSizeSettings) => request<TeamSizeSettings>('PATCH', '/api/admin/settings', body),
+  getClasses: (cycleId: string) => request<{ classes: ClassRow[] }>('GET', `/api/admin/classes?cycleId=${encodeURIComponent(cycleId)}`),
+  createClassGroup: (body: { cycleId: string; className: string; name: string }) => request<{ group: ClassGroupRow }>('POST', '/api/admin/class-groups', body),
+  renameClassGroup: (id: string, name: string) => request<{ group: ClassGroupRow }>('PATCH', `/api/admin/class-groups/${encodeURIComponent(id)}`, { name }),
+  deleteClassGroup: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/admin/class-groups/${encodeURIComponent(id)}`),
+  setStudentGroup: (studentId: string, groupId: string | null) => request<{ studentId: string; groupId: string | null }>('PUT', `/api/admin/students/${encodeURIComponent(studentId)}/group`, { groupId }),
+  setFacultyClassAssignments: (body: { cycleId: string; facultyId: string; assignments: FacultyClassAssignmentInput[] }) =>
+    request<{ facultyId: string; assignments: FacultyClassAssignmentInput[] }>('PUT', '/api/admin/faculty-class-assignments', body),
+  getSuggestedFaculty: (teamId: string) => request<{ facultyIds: string[] }>('GET', `/api/admin/teams/${encodeURIComponent(teamId)}/suggested-faculty`),
   getFaculty: () => request<{ faculty: FacultyProfile[] }>('GET', '/api/faculty'),
 
   getReportingPeriods: () => request<{ periods: ReportingPeriod[] }>('GET', '/api/reporting-periods'),
