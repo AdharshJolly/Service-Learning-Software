@@ -28,7 +28,7 @@ export interface BulkTeamResult {
   /** OK = saved (or would be saved in a dry run); SKIPPED = a row or the faculty failed, nothing of this team was saved. */
   status: 'OK' | 'SKIPPED';
   teamCreated: boolean;
-  faculty?: { email: string; status: 'CREATED_USER' | 'REUSED' | 'ERROR'; message?: string; invite?: InviteInfo };
+  faculty?: { email: string; status: 'CREATED_USER' | 'REUSED' | 'ERROR' | 'SKIPPED'; message?: string; invite?: InviteInfo };
   errors: { code: string; message: string }[];
   rows: BulkRowResult[];
   fill?: TeamFill;
@@ -120,6 +120,7 @@ export async function bulkSetup(actorUserId: string, input: BulkSetupInput, dryR
       out.teamCreated = false;
       for (const r of out.rows) if (r.status !== 'ERROR') { r.status = 'SKIPPED'; r.message = 'Not saved: another row in this team failed'; }
       for (const r of out.rows) delete r.invite;
+      if (out.faculty && out.faculty.status !== 'ERROR') { out.faculty = { email: out.faculty.email, status: 'SKIPPED', message: 'Not saved: the team was skipped' }; }
     }
     results.push(out);
   }

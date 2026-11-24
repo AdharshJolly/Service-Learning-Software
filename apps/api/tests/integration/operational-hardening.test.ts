@@ -268,6 +268,16 @@ describe('login rate limiting', () => {
 });
 
 describe('route-level limits', () => {
+  it.each(['/api/auth/accept-invite', '/api/auth/reset-password'])('throttles the public %s route per IP', async (path) => {
+    setRateLimiterForTests(new TinyLimiter(2));
+    const attempt = () => call(path, { method: 'POST', body: { token: 'x'.repeat(40), password: 'a-long-enough-password-1' } });
+    const first = [(await attempt()).status, (await attempt()).status];
+    expect(first.every((s) => s >= 400 && s < 429)).toBe(true); // bad token, reaches the handler
+    const denied = await attempt();
+    expect(denied.status).toBe(429);
+    expect(((await denied.json()) as { code: string }).code).toBe('RATE_LIMITED');
+  });
+
   it('throttles evidence uploads per user and does not store the rejected file', async () => {
     await arrangeFieldWork();
     const visit = await makeVisit(studentA, FX.projectA);
