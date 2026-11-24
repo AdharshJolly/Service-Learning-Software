@@ -28,6 +28,19 @@ export interface AppConfig {
   limits: { maxJsonBodyBytes: number };
   db: { poolMax: number; idleTimeoutSeconds: number; connectTimeoutSeconds: number; statementTimeoutMs: number };
   proxy: { trustProxy: boolean };
+  mail: MailConfig;
+}
+
+export type MailProviderName = 'log' | 'smtp' | 'webhook';
+export interface MailConfig {
+  provider: MailProviderName;
+  from: string;
+  /** Present exactly when provider === 'smtp'. */
+  smtp: { host: string; port: number; user: string; pass: string } | null;
+  /** Present exactly when provider === 'webhook'. */
+  webhook: { url: string; secret: string } | null;
+  /** Lifetime of invite and password-reset links. */
+  tokenTtlMs: number;
 }
 
 export type StorageProviderName = 'local' | 's3';
@@ -280,6 +293,40 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   };
   const trustProxy = parseBool(env.TRUST_PROXY, false, 'TRUST_PROXY', problems);
 
+  // ---- Mail (invite / reset links) ----
+  const mailProviderRaw = env.MAIL_PROVIDER?.trim() || 'log';
+  let mailProvider: MailProviderName = 'log';
+  if (mailProviderRaw === 'log' || mailProviderRaw === 'smtp' || mailProviderRaw === 'webhook') mailProvider = mailProviderRaw;
+  else problems.push(`MAIL_PROVIDER: "${mailProviderRaw}" must be one of log, smtp, webhook`);
+  const mailFrom = env.MAIL_FROM?.trim() || 'Service Learning <no-reply@localhost>';
+  let smtp: MailConfig['smtp'] = null;
+  let webhook: MailConfig['webhook'] = null;
+  if (mailProvider === 'smtp') {
+    const host = env.SMTP_HOST?.trim() ?? '';
+    const user = env.SMTP_USER?.trim() ?? '';
+    const pass = env.SMTP_PASS ?? '';
+    if (!host) problems.push('SMTP_HOST is required when MAIL_PROVIDER=smtp');
+    if (!user) problems.push('SMTP_USER is required when MAIL_PROVIDER=smtp');
+    if (!pass) problems.push('SMTP_PASS is required when MAIL_PROVIDER=smtp');
+    if (!env.MAIL_FROM?.trim()) problems.push('MAIL_FROM is required when MAIL_PROVIDER=smtp (must be an approved sender)');
+    smtp = { host, port: parsePositiveNumber(env.SMTP_PORT, 587, 'SMTP_PORT', problems, { int: true, min: 1, max: 65535 }), user, pass };
+  } else if (mailProvider === 'webhook') {
+    const url = env.MAIL_WEBHOOK_URL?.trim() ?? '';
+    const secret = env.MAIL_WEBHOOK_SECRET ?? '';
+    if (!url) problems.push('MAIL_WEBHOOK_URL is required when MAIL_PROVIDER=webhook');
+    else {
+      try {
+        const u = new URL(url);
+        if (u.protocol !== 'https:' && !(u.protocol === 'http:' && !isProduction)) problems.push('MAIL_WEBHOOK_URL must be an https URL');
+      } catch {
+        problems.push('MAIL_WEBHOOK_URL is not a valid URL');
+      }
+    }
+    if (!secret) problems.push('MAIL_WEBHOOK_SECRET is required when MAIL_PROVIDER=webhook');
+    webhook = { url, secret };
+  }
+  const mailTokenTtlHours = parsePositiveNumber(env.ACCOUNT_TOKEN_TTL_HOURS, 48, 'ACCOUNT_TOKEN_TTL_HOURS', problems, { min: 0.1, max: 24 * 14 });
+
   if (problems.length > 0) throw new ConfigError(problems);
 
   return {
@@ -300,6 +347,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     limits: { maxJsonBodyBytes },
     db,
     proxy: { trustProxy },
+    mail: { provider: mailProvider, from: mailFrom, smtp, webhook, tokenTtlMs: mailTokenTtlHours * 60 * 60 * 1000 },
   };
 }
 
