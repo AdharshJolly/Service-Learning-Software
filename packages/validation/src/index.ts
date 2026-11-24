@@ -39,6 +39,8 @@ export const updateTeamSchema = z.object({
   name: z.string().min(1, 'Name is required').max(255),
   cycleId: z.string().uuid(),
   facultyId: z.string().uuid().optional().nullable(),
+  // leaderId: omitted = unchanged, null = clear, uuid = a member's student profile id.
+  leaderId: z.string().uuid().optional().nullable(),
   studentRollNumbers: z.array(z.string().min(1).max(50)).max(50).optional(),
 });
 
@@ -102,6 +104,13 @@ export const bulkSetupSchema = z.object({
     if (seen.has(k)) ctx.addIssue({ code: 'custom', message: `Team "${t.name}" appears more than once` });
     seen.add(k);
   }
+});
+
+export const teamOverviewQuerySchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  cycleId: z.string().uuid().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
 export const bulkQuerySchema = z.object({ dryRun: z.enum(['true', 'false']).default('true').transform((v) => v === 'true') });
