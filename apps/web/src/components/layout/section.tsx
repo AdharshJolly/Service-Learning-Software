@@ -9,7 +9,7 @@ interface SectionProps extends Omit<React.HTMLAttributes<HTMLElement>, 'title'> 
 }
 
 /**
- * Section rail: a 180px label column beside fluid content. Below 1024px the label stacks above.
+ * Section rail: a 220px label column beside fluid content. Below 1024px the label stacks above.
  * Sections are separated by hairlines, not boxed in cards.
  */
 export function Section({ title, description, actions, className, children, ...props }: SectionProps) {
@@ -17,15 +17,17 @@ export function Section({ title, description, actions, className, children, ...p
   return (
     <section
       aria-labelledby={id}
-      className={cn('grid gap-4 border-t border-border py-6 first:border-t-0 first:pt-0 lg:grid-cols-[180px_minmax(0,1fr)] lg:gap-8', className)}
+      className={cn('grid gap-4 border-t border-border py-8 first:border-t-0 first:pt-0 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10', className)}
       {...props}
     >
       <div className="min-w-0">
         <h2 id={id} className="text-h3 text-foreground">{title}</h2>
-        {description ? <p className="mt-1 text-caption text-foreground-muted">{description}</p> : null}
-        {actions ? <div className="mt-3 flex flex-wrap gap-2">{actions}</div> : null}
+        {description ? <p className="mt-1.5 text-body-sm text-foreground-muted">{description}</p> : null}
       </div>
-      <div className="min-w-0">{children}</div>
+      <div className="min-w-0">
+        {actions ? <div className="mb-4 flex flex-wrap gap-2 lg:justify-end">{actions}</div> : null}
+        {children}
+      </div>
     </section>
   );
 }

@@ -8,14 +8,14 @@ export function StatRow({ items, label, className }: { items: StatItem[]; label:
   return (
     <dl
       aria-label={label}
-      className={cn('grid divide-y divide-border overflow-hidden rounded-md border border-border bg-surface sm:grid-flow-col sm:auto-cols-fr sm:divide-x sm:divide-y-0', className)}
+      className={cn('grid divide-y divide-border border-y border-border sm:grid-flow-col sm:auto-cols-fr sm:divide-x sm:divide-y-0', className)}
     >
       {items.slice(0, 4).map((s) => (
-        <div key={s.label} className="p-4" data-testid={s.testId}>
+        <div key={s.label} className="px-0 py-5 sm:px-6 sm:first:pl-0" data-testid={s.testId}>
           <dt className="text-sm text-foreground-muted">{s.label}</dt>
-          <dd className="mt-1">
+          <dd className="mt-2">
             <span className="tabular block text-data-lg text-foreground">{s.value}</span>
-            {s.hint ? <span className="mt-0.5 block text-caption text-foreground-muted">{s.hint}</span> : null}
+            {s.hint ? <span className="mt-1 block text-body-sm text-foreground-muted">{s.hint}</span> : null}
           </dd>
         </div>
       ))}
