@@ -47,8 +47,8 @@ async function main() {
   ]).returning();
 
   const facultyProfiles = await db.insert(schema.facultyProfiles).values([
-    { userId: at(facultyUsers, 0).id, employeeId: 'FAC001', name: 'Dr. John Doe', department: 'Computer Science' },
-    { userId: at(facultyUsers, 1).id, employeeId: 'FAC002', name: 'Prof. Jane Smith', department: 'Computer Science' },
+    { userId: at(facultyUsers, 0).id, employeeId: 'FAC001', name: 'Dr. John Doe' },
+    { userId: at(facultyUsers, 1).id, employeeId: 'FAC002', name: 'Prof. Jane Smith' },
   ]).returning();
 
   // Create 8 students

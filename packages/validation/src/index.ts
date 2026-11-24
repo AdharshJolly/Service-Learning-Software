@@ -120,6 +120,21 @@ export const teamSizeSettingsSchema = z.object({
   maxTeamSize: z.number().int().min(1).max(50),
 }).refine((v) => v.minTeamSize <= v.maxTeamSize, { message: 'Minimum cannot exceed maximum', path: ['minTeamSize'] });
 
+export const classesQuerySchema = z.object({ cycleId: z.string().uuid() });
+const classNameField = z.string().trim().min(1, 'Class is required').max(50);
+export const createClassGroupSchema = z.object({
+  cycleId: z.string().uuid(),
+  className: classNameField,
+  name: z.string().trim().min(1, 'Group name is required').max(100),
+});
+export const renameClassGroupSchema = z.object({ name: z.string().trim().min(1, 'Group name is required').max(100) });
+export const setStudentGroupSchema = z.object({ groupId: z.string().uuid().nullable() });
+export const facultyClassAssignmentsSchema = z.object({
+  cycleId: z.string().uuid(),
+  facultyId: z.string().uuid(),
+  assignments: z.array(z.object({ className: classNameField, groupId: z.string().uuid().nullable().default(null) })).max(200),
+});
+
 export const createReportingPeriodSchema = z.object({
   cycleId: z.string().uuid(),
   weekNumber: z.string().trim().min(1, 'Week number is required').max(50),
