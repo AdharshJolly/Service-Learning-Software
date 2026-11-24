@@ -5,14 +5,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import type { Cycle, TeamFill, TeamOverviewPage } from '@/lib/api/types';
-import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonClasses } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
-import { ChevronLeft, ChevronRight, Plus, Search, Upload, UsersRound, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -88,11 +87,9 @@ export default function AdminTeamsPage() {
         description={`Members, faculty and status for every team. Team size is ${result.settings.minTeamSize} to ${result.settings.maxTeamSize} students.`}
       >
         <Button variant="outline" onClick={() => router.push('/admin/teams/create')}>
-          <Upload className="h-4 w-4" aria-hidden="true" />
-          Create teams (bulk)
+          Create teams in bulk
         </Button>
         <Button onClick={() => router.push('/admin/teams/new')}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
           Create team
         </Button>
       </PageHeader>
@@ -124,14 +121,12 @@ export default function AdminTeamsPage() {
 
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-      <Card>
-        <CardContent className="p-0">
+      <div>
           {teams.length === 0 ? (
             <EmptyState
-              icon={UsersRound}
               title={filtered ? 'No matching teams' : 'No teams yet'}
-              description={filtered ? 'Try a different search or clear the filters.' : 'Create teams one by one or in bulk.'}
-              className="min-h-[240px] border-none"
+              description={filtered ? 'Try a different search or clear the filters.' : 'Create teams in bulk from a spreadsheet, or add one team.'}
+              action={filtered ? undefined : <Link href="/admin/teams/create" className={buttonClasses()}>Create teams in bulk</Link>}
             />
           ) : (
             <div className={fetching ? 'opacity-60 transition-opacity' : 'transition-opacity'} aria-busy={fetching}>
@@ -161,7 +156,7 @@ export default function AdminTeamsPage() {
                             {t.members.map((m) => (
                               <li key={m.studentId}>
                                 {m.name}{m.isLeader ? ' (leader)' : ''}
-                                <span className="text-foreground-muted"> · {m.registerNumber}{m.className ? ` · ${m.className}` : ''}</span>
+                                <span className="text-foreground-muted">, {m.registerNumber}{m.className ? `, ${m.className}` : ''}</span>
                               </li>
                             ))}
                           </ul>
@@ -180,8 +175,7 @@ export default function AdminTeamsPage() {
               </Table>
             </div>
           )}
-        </CardContent>
-      </Card>
+      </div>
 
       <nav aria-label="Pagination" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-foreground-muted" aria-live="polite">
