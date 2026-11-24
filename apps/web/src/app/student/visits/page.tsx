@@ -3,13 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError, type FieldVisit, type TeamDetail } from '@/lib/api';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Breadcrumbs } from '@/components/layout/breadcrumbs';
+import { Section } from '@/components/layout/section';
 import { formatDateTimeLocal } from '@/lib/datetime';
-import { MapPinned, Paperclip } from 'lucide-react';
-import { PageHeader, SectionHeader } from '@/components/layout/page-header';
+import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -45,8 +42,8 @@ export default function StudentVisitsPage() {
   if (!team) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Field Visits" description="Record visits to your community partner and attach evidence." />
-        <EmptyState icon={MapPinned} title="No team yet" description="You have not been assigned to a team, so there is nothing to record yet." />
+        <PageHeader title="Field visits" description="Record visits to your community partner and attach evidence." />
+        <EmptyState title="No team yet" description="You have not been assigned to a team, so there is nothing to record yet. Ask your coordinator to add you to one." />
       </div>
     );
   }
@@ -55,8 +52,12 @@ export default function StudentVisitsPage() {
   if (!project) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Field Visits" description="Record visits to your community partner and attach evidence." />
-        <EmptyState icon={MapPinned} title="Propose a project first" description="Field visits belong to your team's project. Propose a project from the dashboard." />
+        <PageHeader title="Field visits" description="Record visits to your community partner and attach evidence." />
+        <EmptyState
+          title="Propose a project first"
+          description="Field visits belong to your team's project."
+          action={<Link href="/student/dashboard" className="text-sm font-medium text-primary underline-offset-2 hover:underline">Go to the dashboard</Link>}
+        />
       </div>
     );
   }
@@ -73,68 +74,53 @@ export default function StudentVisitsPage() {
   }
 
   return (
-    <div className="space-y-8">
-      <Breadcrumbs items={[{ label: 'Dashboard', href: '/student/dashboard' }, { label: 'Field visits' }]} />
-      <PageHeader title="Field Visits" description={`Project: ${project.title}`}>
+    <div className="space-y-2">
+      <PageHeader title="Field visits" description={`Project: ${project.title}`}>
         <StatusBadge status={project.status} />
       </PageHeader>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="space-y-8 lg:col-span-1">
+      <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div>
           <CommunityCard projectId={project.id} community={team.community} canEdit={flags.canEditCommunity} onSaved={load} />
         </div>
 
-        <div className="space-y-8 lg:col-span-2">
-          <section aria-labelledby="record-heading">
-            <SectionHeader title="Record a visit" id="record-heading" />
+        <div>
+          <Section title="Record a visit" description="Date, purpose and evidence">
             {flags.canRecordVisits ? (
               recording || visits.length === 0 ? (
-                <Card>
-                  <CardContent className="pt-5">
-                    <VisitForm
-                      submitLabel="Record visit"
-                      onSubmit={async (body) => { await api.createFieldVisit(project.id, body); setRecording(false); await load(); }}
-                      onCancel={visits.length > 0 ? () => setRecording(false) : undefined}
-                    />
-                  </CardContent>
-                </Card>
+                <VisitForm
+                  submitLabel="Record visit"
+                  onSubmit={async (body) => { await api.createFieldVisit(project.id, body); setRecording(false); await load(); }}
+                  onCancel={visits.length > 0 ? () => setRecording(false) : undefined}
+                />
               ) : (
                 <Button type="button" variant="outline" onClick={() => setRecording(true)}>Record another visit</Button>
               )
             ) : (
-              <Card className="border-dashed"><CardContent className="pt-5 text-sm text-foreground-muted" role="status">{blocked}</CardContent></Card>
+              <p className="max-w-prose text-sm text-foreground-muted" role="status">{blocked}</p>
             )}
-          </section>
+          </Section>
 
-          <section aria-labelledby="history-heading">
-            <SectionHeader id="history-heading" title="Visit history" description={`${visits.length} visit${visits.length === 1 ? '' : 's'} recorded`} />
+          <Section title="Visit history" description={`${visits.length} visit${visits.length === 1 ? '' : 's'} recorded, newest first`}>
             {visits.length === 0 ? (
-              <EmptyState icon={MapPinned} title="No visits yet" description="Visits you record will appear here, newest first." />
+              <EmptyState title="No visits yet" description="Visits you record will appear here." />
             ) : (
-              <ul className="space-y-3">
+              <ul className="divide-y divide-border border-y border-border">
                 {visits.map((v) => (
                   <li key={v.id}>
-                    <Link href={`/student/visits/${v.id}`} className="group block rounded-lg" data-testid="visit-card">
-                      <Card className="transition-colors duration-fast group-hover:bg-hover">
-                        <CardHeader className="pb-2">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <CardTitle as="h3">{v.title}</CardTitle>
-                              <CardDescription>{formatDateTimeLocal(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</CardDescription>
-                            </div>
-                          </div>
-                        </CardHeader>
-                        <CardContent>
-                          <p className="line-clamp-2 text-sm text-foreground">{v.purpose}</p>
-                          <Badge variant="outline" className="mt-3"><Paperclip className="mr-1 h-3 w-3" aria-hidden="true" />{v.evidence.length} evidence file{v.evidence.length === 1 ? '' : 's'}</Badge>
-                        </CardContent>
-                      </Card>
+                    <Link href={`/student/visits/${v.id}`} className="group block py-4 hover:bg-hover" data-testid="visit-card">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                        <span className="text-sm font-semibold text-foreground group-hover:underline">{v.title}</span>
+                        <span className="text-caption text-foreground-muted">{formatDateTimeLocal(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</span>
+                      </div>
+                      <p className="mt-1 line-clamp-2 max-w-prose text-sm text-foreground">{v.purpose}</p>
+                      <p className="mt-1 text-caption text-foreground-muted">{v.evidence.length} evidence file{v.evidence.length === 1 ? '' : 's'}</p>
                     </Link>
                   </li>
                 ))}
               </ul>
             )}
-          </section>
+          </Section>
         </div>
       </div>
     </div>
