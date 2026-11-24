@@ -53,7 +53,7 @@ export default function AdminSettingsPage() {
       <PageHeader title="Settings" description="Team size limits apply to every cycle." />
       <Card>
         <CardContent>
-          <form onSubmit={save} className="max-w-md space-y-4">
+          <form onSubmit={save} className="space-y-4">
             {error && <InlineAlert tone="danger">{error}</InlineAlert>}
             {saved && <InlineAlert tone="success">Settings saved.</InlineAlert>}
             <Field label="Minimum team size" description="Teams below this show an Incomplete badge. Nothing is blocked.">
