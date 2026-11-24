@@ -13,6 +13,15 @@ describe('mailers', () => {
     expect(lines[0]).toContain('a@example.test');
   });
 
+  it('log mailer in production never logs the body and reports not sent', async () => {
+    const lines: string[] = [];
+    const secret = { ...msg, text: 'https://x.test/accept-invite?token=SECRET' };
+    const res = await new LogMailer((l) => lines.push(l), true).send(secret);
+    expect(res.ok).toBe(false);
+    expect(lines.join('\n')).not.toContain('SECRET');
+    expect(lines[0]).toContain('a@example.test');
+  });
+
   it('smtp mailer sends through the transport and reports failures without throwing', async () => {
     const sendMail = vi.fn().mockResolvedValueOnce({}).mockRejectedValueOnce(new Error('quota'));
     const transport: SmtpTransport = { sendMail };
