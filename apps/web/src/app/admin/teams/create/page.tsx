@@ -4,12 +4,11 @@ import { useState, useEffect, ClipboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import type { BulkResult, Cycle } from '@/lib/api/types';
-import { Card } from '@/components/ui/card';
+import { Section } from '@/components/layout/section';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
-import { CheckCircle2, Download, Eye } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 
 const COLS = ['Team', 'Register no', 'Name', 'Email', 'Class', 'Group (optional)', 'Faculty email', 'Faculty name'];
@@ -115,24 +114,26 @@ export default function BulkCreateTeamsPage() {
   const committed = result && !result.dryRun;
 
   return (
-    <div className="space-y-6 pb-20">
+    <div className="space-y-2 pb-20">
       <PageHeader
         title="Bulk team setup"
         description="Paste one row per student. Rows with the same team name form one team. New students get an invite email; existing students need only a register number."
       />
 
-      <Card className="space-y-4 p-4">
-        <Field label="Service Learning Cycle">
-          <Select value={cycleId} onChange={(e) => { setCycleId(e.target.value); setResult(null); }}>
-            <option value="">Select a cycle...</option>
-            {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </Select>
-        </Field>
-        {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-      </Card>
+      <Section title="Cycle" description="Teams are created in this cycle">
+        <div className="max-w-md space-y-3">
+          <Field label="Service learning cycle">
+            <Select value={cycleId} onChange={(e) => { setCycleId(e.target.value); setResult(null); }}>
+              <option value="">Select a cycle...</option>
+              {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </Select>
+          </Field>
+          {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+        </div>
+      </Section>
 
-      <Card className="overflow-hidden">
-        <div className="w-full overflow-x-auto">
+      <Section title="Students" description={`${filled} student ${filled === 1 ? 'row' : 'rows'} filled. Paste from Excel into any cell.`}>
+        <div className="-mx-4 overflow-x-auto border-y border-border sm:mx-0">
           <table className="w-full min-w-max border-collapse text-left text-sm">
             <caption className="sr-only">Students to set up, one row per student</caption>
             <thead className="border-b border-border bg-surface-sunken text-caption text-foreground-muted">
@@ -144,7 +145,7 @@ export default function BulkCreateTeamsPage() {
             <tbody>
               {grid.map((row, ri) => (
                 <tr key={ri} className="border-b border-border hover:bg-hover">
-                  <td className="border-r border-border px-1 py-2 text-center text-foreground-muted">{ri + 1}</td>
+                  <td className="tabular border-r border-border px-1 py-2 text-center text-foreground-muted">{ri + 1}</td>
                   {row.map((cell, ci) => (
                     <td key={ci} className="border-r border-border p-0">
                       <input
@@ -163,72 +164,71 @@ export default function BulkCreateTeamsPage() {
             </tbody>
           </table>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-sunken p-4">
-          <Button variant="outline" size="sm" onClick={() => setGrid((g) => [...g, ...blankGrid(5)])}>+ Add more rows</Button>
-          <span className="text-sm text-foreground-muted">{filled} student rows</span>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => submit(true)} loading={busy === 'preview'} disabled={busy !== null}>
-              <Eye className="h-4 w-4" aria-hidden="true" />
-              Preview
-            </Button>
-            <Button onClick={() => submit(false)} loading={busy === 'create'} disabled={busy !== null}>
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              Create
-            </Button>
-          </div>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button variant="outline" size="sm" onClick={() => setGrid((g) => [...g, ...blankGrid(5)])}>Add more rows</Button>
         </div>
-      </Card>
+      </Section>
+
+      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface px-4 py-3 sm:mx-0">
+        <span className="text-sm text-foreground-muted">Preview first. Nothing is saved until you create.</span>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => submit(true)} loading={busy === 'preview'} disabled={busy !== null}>Preview</Button>
+          <Button onClick={() => submit(false)} loading={busy === 'create'} disabled={busy !== null}>Create teams</Button>
+        </div>
+      </div>
 
       {result && (
-        <Card className="space-y-4 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-semibold">{committed ? 'Result' : 'Preview (nothing saved yet)'}</h2>
-            {committed && result.teams.some((t) => t.rows.some((r) => r.invite) || t.faculty?.invite) && (
-              <Button variant="outline" size="sm" onClick={() => downloadInviteCsv(result)}>
-                <Download className="h-4 w-4" aria-hidden="true" />
-                Download invite links (CSV)
-              </Button>
-            )}
-          </div>
-          <p className="text-sm text-foreground-muted">
+        <Section
+          title={committed ? 'Result' : 'Preview'}
+          description={committed ? undefined : 'Nothing saved yet'}
+          actions={committed && result.teams.some((t) => t.rows.some((r) => r.invite) || t.faculty?.invite) ? (
+            <Button variant="outline" size="sm" onClick={() => downloadInviteCsv(result)}>Download invite links (CSV)</Button>
+          ) : undefined}
+        >
+          <p className="mb-4 max-w-prose text-sm text-foreground-muted">
             {result.summary.teamsOk} teams {committed ? 'saved' : 'ready'}, {result.summary.teamsSkipped} skipped; {result.summary.usersCreated} accounts {committed ? 'created' : 'to create'}, {result.summary.studentsPlaced} students placed, {result.summary.rowErrors} row errors.
             {committed && ` Invites: ${result.summary.invitesSent} sent, ${result.summary.invitesNotSent} not sent (use the CSV).`}
           </p>
-          {result.teams.map((t) => (
-            <div key={t.name} className="rounded-md border border-border">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-sunken px-4 py-2">
-                <span className="font-medium">{t.name} <span className="text-foreground-muted">({t.status === 'OK' ? (t.teamCreated ? 'new team' : 'existing team') : 'skipped, nothing saved'})</span></span>
-                {t.fill && (
-                  <span className="text-sm text-foreground-muted">
-                    {t.fill.size} / {t.fill.max}{t.fill.incomplete ? ` · below minimum of ${t.fill.min}` : ''}{t.fill.overLimit ? ' · over limit' : ''}
-                  </span>
-                )}
+          <div className="space-y-6">
+            {result.teams.map((t) => (
+              <div key={t.name}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2">
+                  <h3 className="text-h3 text-foreground">{t.name} <span className="text-sm font-normal text-foreground-muted">({t.status === 'OK' ? (t.teamCreated ? 'new team' : 'existing team') : 'skipped, nothing saved'})</span></h3>
+                  {t.fill && (
+                    <span className="tabular text-sm text-foreground-muted">
+                      {t.fill.size} / {t.fill.max}{t.fill.incomplete ? `, below minimum of ${t.fill.min}` : ''}{t.fill.overLimit ? ', over limit' : ''}
+                    </span>
+                  )}
+                </div>
+                {t.errors.map((e, i) => <p key={i} className="py-1 text-sm text-danger-text">{e.message}</p>)}
+                {t.faculty && <p className="py-1 text-sm">Faculty {t.faculty.email}: {t.faculty.status === 'ERROR' || t.faculty.status === 'SKIPPED' ? t.faculty.message : t.faculty.status === 'CREATED_USER' ? 'new account' : 'existing'}</p>}
+                <div className="overflow-x-auto border-y border-border">
+                  <table className="w-full text-left text-sm">
+                    <tbody className="divide-y divide-border">
+                      {t.rows.map((r, i) => (
+                        <tr key={i}>
+                          <td className="tabular px-3 py-2">{r.registerNumber}</td>
+                          <td className="px-3 py-2">{r.status === 'CREATED_USER' ? 'New account' : r.status === 'REUSED' ? 'Existing student' : r.status === 'SKIPPED' ? 'Not saved' : 'Error'}</td>
+                          <td className="px-3 py-2 text-foreground-muted">
+                            {r.message}
+                            {r.invite && (r.invite.sent ? ' Invite sent.' : ` Invite not sent${r.invite.error ? `: ${r.invite.error}` : ''}.`)}
+                          </td>
+                          <td className="px-3 py-2 text-right">
+                            {r.invite && !r.invite.sent && (
+                              <Button variant="ghost" size="sm" onClick={() => navigator.clipboard?.writeText(r.invite!.link)}>Copy link</Button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-              {t.errors.map((e, i) => <p key={i} className="px-4 py-2 text-sm text-danger">{e.message}</p>)}
-              {t.faculty && <p className="px-4 py-2 text-sm">Faculty {t.faculty.email}: {t.faculty.status === 'ERROR' || t.faculty.status === 'SKIPPED' ? t.faculty.message : t.faculty.status === 'CREATED_USER' ? 'new account' : 'existing'}</p>}
-              <table className="w-full text-left text-sm">
-                <tbody>
-                  {t.rows.map((r, i) => (
-                    <tr key={i} className="border-t border-border">
-                      <td className="px-4 py-2">{r.registerNumber}</td>
-                      <td className="px-4 py-2">{r.status === 'CREATED_USER' ? 'New account' : r.status === 'REUSED' ? 'Existing student' : r.status === 'SKIPPED' ? 'Not saved' : 'Error'}</td>
-                      <td className="px-4 py-2 text-foreground-muted">
-                        {r.message}
-                        {r.invite && (r.invite.sent ? ' Invite sent.' : ` Invite not sent${r.invite.error ? `: ${r.invite.error}` : ''}.`)}
-                      </td>
-                      <td className="px-4 py-2 text-right">
-                        {r.invite && !r.invite.sent && (
-                          <Button variant="ghost" size="sm" onClick={() => navigator.clipboard?.writeText(r.invite!.link)}>Copy link</Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ))}
-        </Card>
+            ))}
+          </div>
+        </Section>
       )}
     </div>
   );
 }
+
