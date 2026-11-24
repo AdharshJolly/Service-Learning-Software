@@ -1,0 +1,98 @@
+"use client";
+
+import { useEffect, useState } from 'react';
+import { api, ApiError, type CreatedUserResult, type TeamOverviewRow } from '@/lib/api';
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import { Field } from '@/components/ui/field';
+import { InlineAlert } from '@/components/ui/alert';
+import { AccountLinkNotice } from './account-link-notice';
+
+type Role = 'STUDENT' | 'FACULTY' | 'ADMIN';
+const blank = { name: '', email: '', registerNumber: '', className: '', groupName: '', employeeId: '', teamId: '' };
+
+export function CreateUserDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: () => void }) {
+  const [role, setRole] = useState<Role>('STUDENT');
+  const [form, setForm] = useState(blank);
+  const [teams, setTeams] = useState<TeamOverviewRow[]>([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<CreatedUserResult | null>(null);
+
+  const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
+
+  useEffect(() => {
+    if (!open) return;
+    setForm(blank); setRole('STUDENT'); setError(''); setResult(null);
+    api.getTeamOverview({ pageSize: 100 }).then((p) => setTeams(p.teams.filter((t) => !t.fill.full && t.cycleStatus !== 'COMPLETED'))).catch(() => setTeams([]));
+  }, [open]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError('');
+    const base = { email: form.email.trim(), name: form.name.trim() };
+    try {
+      const body = role === 'STUDENT'
+        ? { role, ...base, registerNumber: form.registerNumber.trim(), className: form.className.trim(), teamId: form.teamId, ...(form.groupName.trim() ? { groupName: form.groupName.trim() } : {}) }
+        : role === 'FACULTY'
+          ? { role, ...base, ...(form.employeeId.trim() ? { employeeId: form.employeeId.trim() } : {}) }
+          : { role, ...base };
+      setResult(await api.createUser(body as Parameters<typeof api.createUser>[0]));
+      onCreated();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not create the account.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent title="Create account" description="The user gets an email to set their own password." size="md">
+        {result ? (
+          <div className="space-y-4">
+            <InlineAlert tone="success">Created {result.user.name} ({result.user.email}).</InlineAlert>
+            <AccountLinkNotice who={result.user.email} emailSent={result.emailSent} emailError={result.emailError} link={result.inviteLink} />
+            <DialogFooter>
+              <Button variant="outline" onClick={() => { setResult(null); setForm(blank); }}>Create another</Button>
+              <Button onClick={() => onOpenChange(false)}>Done</Button>
+            </DialogFooter>
+          </div>
+        ) : (
+          <form onSubmit={submit} className="space-y-4">
+            {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+            <Field label="Role">
+              <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
+                <option value="STUDENT">Student</option>
+                <option value="FACULTY">Faculty</option>
+                <option value="ADMIN">Admin</option>
+              </Select>
+            </Field>
+            <Field label="Name"><Input value={form.name} onChange={set('name')} required maxLength={255} /></Field>
+            <Field label="Email"><Input type="email" value={form.email} onChange={set('email')} required autoComplete="off" /></Field>
+            {role === 'STUDENT' && (
+              <>
+                <Field label="Register number"><Input value={form.registerNumber} onChange={set('registerNumber')} required maxLength={50} /></Field>
+                <Field label="Class"><Input value={form.className} onChange={set('className')} required maxLength={50} /></Field>
+                <Field label="Group" optional><Input value={form.groupName} onChange={set('groupName')} maxLength={100} /></Field>
+                <Field label="Team" description={teams.length === 0 ? 'No team with room. Create a team first.' : 'Only teams with room are listed.'}>
+                  <Select value={form.teamId} onChange={set('teamId')} required>
+                    <option value="" disabled>Choose a team</option>
+                    {teams.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.fill.size}/{t.fill.max}) · {t.cycleName}</option>)}
+                  </Select>
+                </Field>
+              </>
+            )}
+            {role === 'FACULTY' && <Field label="Employee ID" optional><Input value={form.employeeId} onChange={set('employeeId')} maxLength={50} /></Field>}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
+              <Button type="submit" loading={busy}>Create and send invite</Button>
+            </DialogFooter>
+          </form>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
