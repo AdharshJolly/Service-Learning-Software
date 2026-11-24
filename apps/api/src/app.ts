@@ -84,8 +84,11 @@ export function createApp(ctx: AppContext): Hono<Env> {
   // CSRF: every state-changing request that carries a valid session must present that session's token.
   // (Login has no session yet and is protected by the Origin check; unauthenticated mutations are
   // rejected with 401 by authMiddleware, and logout without a session is a harmless idempotent clear.)
+  // Exception: the token-gated activation routes. They are public, gated by a single-use secret, and are
+  // opened from an emailed link, often in a browser that still holds another user's session.
+  const CSRF_EXEMPT_PATHS = new Set(['/api/auth/accept-invite', '/api/auth/reset-password']);
   app.use('*', async (c, next) => {
-    if (MUTATING_METHODS.has(c.req.method) && c.get('session')) {
+    if (MUTATING_METHODS.has(c.req.method) && c.get('session') && !CSRF_EXEMPT_PATHS.has(c.req.path)) {
       const provided = c.req.header('X-CSRF-Token');
       if (!verifyCsrfToken(provided, c.get('sessionToken'), config.sessionSecret)) {
         emitSecurityEvent({ type: 'CSRF_FAILURE', requestId: c.get('requestId'), userId: c.get('user').id, ip: clientIp(c, config.proxy.trustProxy), detail: { method: c.req.method, route: c.req.path } });

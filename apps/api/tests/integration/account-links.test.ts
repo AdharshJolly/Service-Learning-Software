@@ -40,6 +40,13 @@ describe('resend invite', () => {
     expect(audit.filter((a) => a.action === 'USER_INVITE_SENT').length).toBe(2);
   });
 
+  it('accepts an invite from a browser that already holds another session, without a CSRF token', async () => {
+    const u = await invitedAdminUser();
+    const link = (await body(await mutate(`/api/users/${u.id}/invite`, admin, 'POST', {}))).link as string;
+    const res = await call('/api/auth/accept-invite', { method: 'POST', session: admin, body: { token: tokenOf(link), password: 'a-good-password' } });
+    expect(res.status).toBe(200);
+  });
+
   it('refuses an account that already has a password', async () => {
     const res = await mutate(`/api/users/${FX.users.studentA.id}/invite`, admin, 'POST', {});
     expect(res.status).toBe(409);
