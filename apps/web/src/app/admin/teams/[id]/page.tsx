@@ -4,7 +4,9 @@ import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import type { Cycle, FacultyProfile, StudentProfile, TeamDetail, TeamOverviewRow } from '@/lib/api/types';
-import { Card, CardContent } from '@/components/ui/card';
+import { Section } from '@/components/layout/section';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
@@ -12,9 +14,8 @@ import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogFooter, ConfirmDialog } from '@/components/ui/dialog';
-import { Crown, Save, UserMinus, UserPlus, MoveRight } from 'lucide-react';
 import { ReportPanel } from '@/components/reports/report-panel';
-import { PageHeader, SectionHeader } from '@/components/layout/page-header';
+import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback);
@@ -101,36 +102,81 @@ export default function AdminTeamPage({ params }: { params: { id: string } }) {
   const closeDlg = () => { setDlg(null); setActionError(''); setPickStudent(''); setTargetTeam(''); };
 
   return (
-    <div className="space-y-6 pb-20">
-      <div>
-        <Button variant="ghost" size="sm" onClick={() => router.push('/admin/teams')} className="-ml-3">
-          Teams
-        </Button>
-      </div>
-      <PageHeader title={team.name} description={`${cycle?.name ?? 'Cycle'} · Only admins change the roster or the faculty.`} />
+    <div className="space-y-8 pb-20">
+      <PageHeader title={team.name} description={`${cycle?.name ?? 'Cycle'}. Only admins change the roster or the faculty.`} />
 
       {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
       {actionError && !dlg && <InlineAlert tone="danger">{actionError}</InlineAlert>}
 
-      <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId: params.id }} />
+      <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Section
+          title="Members"
+          description="Register number and class for each student"
+          actions={
+            <>
+              <Button variant="outline" size="sm" onClick={() => setDlg({ kind: 'add' })}>Add existing student</Button>
+              <Button variant="outline" size="sm" onClick={() => setDlg({ kind: 'create' })}>Create new student</Button>
+            </>
+          }
+        >
+          {members.length === 0 ? (
+            <EmptyState
+              title="No members yet"
+              description="Add a student who has no team, or create a new student into this team."
+              action={<Button onClick={() => setDlg({ kind: 'add' })}>Add existing student</Button>}
+            />
+          ) : (
+            <Table label="Team members">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Register number</TableHead>
+                  <TableHead>Class</TableHead>
+                  <TableHead>Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {members.map((m) => (
+                  <TableRow key={m.id}>
+                    <TableCell className="font-medium">
+                      {m.name}
+                      {team.leaderId === m.id && <Badge variant="info" className="ml-2">Leader</Badge>}
+                    </TableCell>
+                    <TableCell className="tabular-nums">{m.rollNumber}</TableCell>
+                    <TableCell>{m.section ?? ''}</TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap gap-1">
+                        {team.leaderId !== m.id && (
+                          <Button variant="ghost" size="sm" disabled={busy} onClick={() => run(() => api.updateTeam(team.id, { name: team.name, cycleId: team.cycleId, leaderId: m.id }), `${m.name} is now the leader.`, false)}>
+                            Make leader
+                          </Button>
+                        )}
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDlg({ kind: 'move', student: m })}>Move</Button>
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDlg({ kind: 'remove', student: m })}>Remove</Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Section>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-        <section aria-labelledby="team-details-heading" className="space-y-4">
-          <SectionHeader id="team-details-heading" title="Team details" description="Name, faculty and status" />
-          <Card>
-            <CardContent className="space-y-5 p-6">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={project ? 'info' : 'neutral'}>{project ? `Project: ${project.status.replace('_', ' ').toLowerCase()}` : 'No project'}</Badge>
-                {cycle && <Badge variant="neutral">Cycle: {cycle.status.toLowerCase()}</Badge>}
-                {fill && (
-                  <>
-                    <Badge variant={fill.overLimit ? 'danger' : 'neutral'}>{fill.size} / {fill.max}</Badge>
-                    {fill.incomplete && <Badge variant="warning">Incomplete (min {fill.min})</Badge>}
-                    {fill.full && !fill.overLimit && <Badge variant="info">Full</Badge>}
-                    {fill.overLimit && <Badge variant="danger">Over limit</Badge>}
-                  </>
-                )}
-              </div>
+        <Section title="Team details" description="Name, faculty and status">
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={project ? 'info' : 'neutral'}>{project ? `Project: ${project.status.replace('_', ' ').toLowerCase()}` : 'No project'}</Badge>
+              {cycle && <Badge variant="neutral">Cycle: {cycle.status.toLowerCase()}</Badge>}
+              {fill && (
+                <>
+                  <Badge variant={fill.overLimit ? 'danger' : 'neutral'}>{fill.size} / {fill.max}</Badge>
+                  {fill.incomplete && <Badge variant="warning">Incomplete (min {fill.min})</Badge>}
+                  {fill.full && !fill.overLimit && <Badge variant="info">Full</Badge>}
+                  {fill.overLimit && <Badge variant="danger">Over limit</Badge>}
+                </>
+              )}
+            </div>
+            <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-1">
               <Field label="Team name">
                 <Input value={teamName} onChange={(e) => setTeamName(e.target.value)} maxLength={255} />
               </Field>
@@ -138,79 +184,31 @@ export default function AdminTeamPage({ params }: { params: { id: string } }) {
                 <Select value={facultyId} onChange={(e) => setFacultyId(e.target.value)}>
                   <option value="">None</option>
                   {[...faculty].sort((a, b) => Number(suggested.has(b.id)) - Number(suggested.has(a.id)))
-                    .map((f) => <option key={f.id} value={f.id}>{f.name}{suggested.has(f.id) ? " · covers this team's class" : ''}</option>)}
+                    .map((f) => <option key={f.id} value={f.id}>{f.name}{suggested.has(f.id) ? ', covers this team class' : ''}</option>)}
                 </Select>
               </Field>
-              <Button
-                loading={busy}
-                disabled={!teamName.trim()}
-                onClick={() => run(() => api.updateTeam(team.id, { name: teamName.trim(), cycleId: team.cycleId, facultyId: facultyId || null }), 'Team saved.', false)}
-              >
-                <Save className="h-4 w-4" aria-hidden="true" />
-                Save details
-              </Button>
-            </CardContent>
-          </Card>
-        </section>
-
-        <section aria-labelledby="roster-heading" className="space-y-4">
-          <SectionHeader id="roster-heading" title="Members" description="Register number and class for each student" />
-          <Card>
-            <CardContent className="space-y-4 p-6">
-              {members.length === 0 ? (
-                <p className="text-sm text-foreground-muted">No members yet.</p>
-              ) : (
-                <ul className="divide-y divide-border">
-                  {members.map((m) => (
-                    <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium">
-                          {m.name}
-                          {team.leaderId === m.id && <Badge variant="info" className="ml-2">Leader</Badge>}
-                        </p>
-                        <p className="text-caption text-foreground-muted">{m.rollNumber}{m.section ? ` · ${m.section}` : ''}</p>
-                      </div>
-                      <div className="flex gap-1">
-                        {team.leaderId !== m.id && (
-                          <Button variant="ghost" size="sm" disabled={busy} onClick={() => run(() => api.updateTeam(team.id, { name: team.name, cycleId: team.cycleId, leaderId: m.id }), `${m.name} is now the leader.`, false)}>
-                            <Crown className="h-4 w-4" aria-hidden="true" />
-                            Make leader
-                          </Button>
-                        )}
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDlg({ kind: 'move', student: m })}>
-                          <MoveRight className="h-4 w-4" aria-hidden="true" />
-                          Move
-                        </Button>
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDlg({ kind: 'remove', student: m })}>
-                          <UserMinus className="h-4 w-4" aria-hidden="true" />
-                          Remove
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => setDlg({ kind: 'add' })}>
-                  <UserPlus className="h-4 w-4" aria-hidden="true" />
-                  Add existing student
-                </Button>
-                <Button variant="outline" onClick={() => setDlg({ kind: 'create' })}>
-                  <UserPlus className="h-4 w-4" aria-hidden="true" />
-                  Create new student
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </section>
+            </div>
+            <Button
+              loading={busy}
+              disabled={!teamName.trim()}
+              onClick={() => run(() => api.updateTeam(team.id, { name: teamName.trim(), cycleId: team.cycleId, facultyId: facultyId || null }), 'Team saved.', false)}
+            >
+              Save details
+            </Button>
+          </div>
+        </Section>
       </div>
+
+      <Section title="Report" description="Immutable PDF and presentation">
+        <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId: params.id }} />
+      </Section>
 
       <Dialog open={dlg?.kind === 'add'} onOpenChange={(o) => !o && closeDlg()}>
         <DialogContent title="Add existing student" description="Only students without a team are listed.">
           <Field label="Student">
             <Select value={pickStudent} onChange={(e) => setPickStudent(e.target.value)}>
               <option value="">Select a student...</option>
-              {unassigned.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.rollNumber}{s.section ? ` · ${s.section}` : ''}</option>)}
+              {unassigned.map((s) => <option key={s.id} value={s.id}>{s.name}, {s.rollNumber}{s.section ? `, ${s.section}` : ''}</option>)}
             </Select>
           </Field>
           {actionError && <InlineAlert tone="danger" className="mt-3">{actionError}</InlineAlert>}
