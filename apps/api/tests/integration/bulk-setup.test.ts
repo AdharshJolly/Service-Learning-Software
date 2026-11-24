@@ -125,6 +125,16 @@ describe('POST /api/admin/teams/bulk', () => {
     expect(other.body.teams[0]!.errors[0]!.code).toBe('FACULTY_MISMATCH');
   });
 
+  it('needs a faculty name only when the faculty account does not exist yet', async () => {
+    const existing = await run([{ name: 'Fac Existing', faculty: { email: FX.users.faculty2.email }, students: [stu()] }], true);
+    expect(existing.status).toBe(200);
+    expect(existing.body.teams[0]!.status).toBe('OK');
+    expect(existing.body.teams[0]!.faculty?.status).toBe('REUSED');
+    const missing = await run([{ name: 'Fac Missing', faculty: { email: 'nobody-yet@example.test' }, students: [stu()] }], true);
+    expect(missing.body.teams[0]!.errors[0]!.code).toBe('FACULTY_NAME_REQUIRED');
+    expect(missing.body.teams[0]!.status).toBe('SKIPPED');
+  });
+
   it('validates the body, caps rows and is admin-only', async () => {
     expect((await mutate('/api/admin/teams/bulk?dryRun=true', admin, 'POST', { cycleId: FX.cycle, teams: [] })).status).toBe(400);
     const many = Array.from({ length: 7 }, (_, i) => ({ name: `T${i}`, students: Array.from({ length: 50 }, () => stu()) }));

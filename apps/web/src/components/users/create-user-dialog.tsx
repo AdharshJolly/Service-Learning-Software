@@ -62,7 +62,6 @@ export function CreateUserDialog({ open, onOpenChange, onCreated }: { open: bool
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-4">
-            {error && <InlineAlert tone="danger">{error}</InlineAlert>}
             <Field label="Role">
               <Select value={role} onChange={(e) => setRole(e.target.value as Role)}>
                 <option value="STUDENT">Student</option>
@@ -86,6 +85,8 @@ export function CreateUserDialog({ open, onOpenChange, onCreated }: { open: bool
               </>
             )}
             {role === 'FACULTY' && <Field label="Employee ID" optional><Input value={form.employeeId} onChange={set('employeeId')} maxLength={50} /></Field>}
+            {/* Next to the submit button: the form scrolls, so a banner at the top is out of sight after submit. */}
+            {error && <InlineAlert tone="danger">{error}</InlineAlert>}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
               <Button type="submit" loading={busy}>Create and send invite</Button>
