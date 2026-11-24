@@ -26,6 +26,7 @@ export interface AdminUser {
   role: Role;
   status: 'ACTIVE' | 'INACTIVE';
   name: string | null;
+  invited: boolean;
 }
 
 export interface AdminUserPage {
@@ -347,6 +348,13 @@ export interface CreatedUserResult {
   emailSent: boolean;
   emailError?: string;
   inviteLink: string;
+}
+
+export interface AccountLinkResult {
+  emailSent: boolean;
+  emailError?: string;
+  link: string;
+  purpose: 'INVITE' | 'RESET';
 }
 
 export type TeamChangeStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';

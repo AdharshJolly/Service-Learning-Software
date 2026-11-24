@@ -2,14 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, ApiError, type AdminUser, type AdminUserPage } from '@/lib/api';
+import { api, ApiError, type AdminUser, type AdminUserPage, type AccountLinkResult } from '@/lib/api';
+import { Badge } from '@/components/ui/badge';
+import { CreateUserDialog } from '@/components/users/create-user-dialog';
+import { AccountLinkNotice } from '@/components/users/account-link-notice';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
-import { ArrowLeft, ChevronLeft, ChevronRight, Search, Users, X } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Search, Users, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -33,6 +36,8 @@ export default function AdminUsersPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [linkResult, setLinkResult] = useState<{ who: string; res: AccountLinkResult } | null>(null);
   const requestSeq = useRef(0);
 
   // Any filter change returns to the first page.
@@ -71,6 +76,20 @@ export default function AdminUsersPage() {
     }
   }
 
+  async function sendLink(user: AdminUser, kind: 'invite' | 'reset') {
+    setBusyId(user.id);
+    setNotice('');
+    setLinkResult(null);
+    try {
+      const res = kind === 'invite' ? await api.resendInvite(user.id) : await api.resetUserPassword(user.id);
+      setLinkResult({ who: user.email, res });
+    } catch (e: unknown) {
+      setNotice(e instanceof ApiError ? e.message : 'Could not send the link.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   const filtered = Boolean(debouncedSearch || role || status);
   const clearFilters = () => { setSearch(''); setRole(''); setStatus(''); };
 
@@ -89,7 +108,10 @@ export default function AdminUsersPage() {
           Back to Dashboard
         </Button>
       </div>
-      <PageHeader title="Accounts" description="Search, filter and manage user accounts. Deactivation signs the user out immediately and keeps all of their records." />
+      <PageHeader title="Accounts" description="Search, filter and manage user accounts. Deactivation signs the user out immediately and keeps all of their records.">
+        <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" aria-hidden="true" /> Create user</Button>
+      </PageHeader>
+      <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} />
 
       <div role="search" className="flex flex-col gap-3 md:flex-row md:items-center">
         <div className="relative flex-1">
@@ -123,6 +145,7 @@ export default function AdminUsersPage() {
         ) : null}
       </div>
 
+      {linkResult && <AccountLinkNotice who={linkResult.who} emailSent={linkResult.res.emailSent} emailError={linkResult.res.emailError} link={linkResult.res.link} />}
       {notice && <InlineAlert tone="info">{notice}</InlineAlert>}
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
@@ -157,8 +180,14 @@ export default function AdminUsersPage() {
                       <TableCell>
                         <StatusBadge status={u.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE'} showIcon={false} />
                         <span className="sr-only">{u.status}</span>
+                        {u.invited && <Badge variant="warning" className="ml-2">Invited</Badge>}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="space-x-2 text-right">
+                        {u.status === 'ACTIVE' && (
+                          <Button variant="outline" size="sm" disabled={busyId === u.id} onClick={() => sendLink(u, u.invited ? 'invite' : 'reset')}>
+                            {u.invited ? 'Resend invite' : 'Reset password'}
+                          </Button>
+                        )}
                         {u.status === 'ACTIVE' ? (
                           <Button variant="outline" size="sm" disabled={busyId === u.id} onClick={() => change(u, 'INACTIVE')}>
                             Deactivate

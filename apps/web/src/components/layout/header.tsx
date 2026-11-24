@@ -15,6 +15,8 @@ import { Dialog, DialogClose, DialogContent, DialogTrigger } from '@/components/
 
 const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Student', FACULTY: 'Faculty', ADMIN: 'Admin' };
 
+const BARE_PATHS = ['/login', '/accept-invite', '/reset-password'];
+
 export function Header() {
   const router = useRouter();
   const pathname = usePathname();
@@ -22,7 +24,7 @@ export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (pathname !== '/login') {
+    if (!BARE_PATHS.includes(pathname)) {
       const fetchUser = async () => {
         try {
           const { user } = await api.getMe();
@@ -47,7 +49,7 @@ export function Header() {
     }
   };
 
-  if (pathname === '/login') return null;
+  if (BARE_PATHS.includes(pathname)) return null;
 
   const role = user?.role as Role | undefined;
   const items = role ? NAV[role] ?? [] : [];

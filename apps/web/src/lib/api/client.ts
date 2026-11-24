@@ -6,7 +6,7 @@ import type {
 import { API_URL } from './config';
 import type {
   AdminUser, AdminUserPage, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
-  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage, BulkResult, TeamOverviewPage, CreatedUserResult,
+  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage, BulkResult, TeamOverviewPage, CreatedUserResult, AccountLinkResult,
   TeamChangeRequestRow, TeamChangeStatus, TeamFill,
 } from './types';
 
@@ -153,6 +153,19 @@ export const api = {
   rejectTeamChangeRequest: (id: string, note: string) =>
     request<unknown>('POST', `/api/admin/team-change-requests/${encodeURIComponent(id)}/reject`, { note }),
   createUser: (body: CreateUserInput) => request<CreatedUserResult>('POST', '/api/users', body),
+  resendInvite: (id: string) => request<AccountLinkResult>('POST', `/api/users/${encodeURIComponent(id)}/invite`, {}),
+  resetUserPassword: (id: string) => request<AccountLinkResult>('POST', `/api/users/${encodeURIComponent(id)}/reset-password`, {}),
+  // Public, token-authenticated: they sign the user in, so they go through `send` (no session yet) and keep the CSRF token.
+  async acceptInvite(body: { token: string; password: string }) {
+    const res = await send<LoginResponse>('POST', '/api/auth/accept-invite', body);
+    csrfToken = res.csrfToken;
+    return res;
+  },
+  async resetPassword(body: { token: string; password: string }) {
+    const res = await send<LoginResponse>('POST', '/api/auth/reset-password', body);
+    csrfToken = res.csrfToken;
+    return res;
+  },
 
   bulkSetup: (body: unknown, dryRun: boolean) => request<BulkResult>('POST', `/api/admin/teams/bulk?dryRun=${dryRun}`, body),
 
