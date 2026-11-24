@@ -2,18 +2,18 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import type { FacultyOverview } from '@/lib/api/types';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Users, Activity, AlertTriangle, CheckCircle2, FolderKanban, ShieldAlert } from 'lucide-react';
+import { buttonClasses } from '@/components/ui/button';
 import { ReportPanel } from '@/components/reports/report-panel';
-import { PageHeader, SectionHeader } from '@/components/layout/page-header';
+import { PageHeader } from '@/components/layout/page-header';
+import { Section } from '@/components/layout/section';
+import { StatRow } from '@/components/data/stat-row';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { StatCard } from '@/components/ui/stat-card';
 
 const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString() : null);
 
@@ -43,111 +43,124 @@ export default function FacultyDashboard() {
 
   if (loading) return <LoadingState message="Loading your assigned teams..." />;
   if (denied) {
-    return <EmptyState icon={ShieldAlert} title="Access denied" description="Your account is not allowed to view the faculty overview." className="min-h-[300px]" />;
+    return <EmptyState title="Access denied" description="Your account is not allowed to view the faculty overview. Sign in with a faculty account." />;
   }
   if (error || !data) return <ErrorState message={error || 'Failed to load dashboard data.'} onRetry={load} />;
 
   const { summary, teams, attention } = data;
 
   return (
-    <div className="space-y-8">
-      <PageHeader title="Faculty Dashboard" description="Monitor and evaluate your assigned Service Learning teams." />
+    <div className="space-y-2">
+      <PageHeader title="Faculty dashboard" description="Monitor and review your assigned Service Learning teams." />
 
-      <ReportPanel testId="faculty-report-panel" title="Faculty report" description="Generate a PDF and presentation summarising every team in your scope." scope={{ reportType: 'FACULTY' }} />
-
-      <section aria-label="Summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="overview-summary">
-        <StatCard data-testid="stat-total-teams" title="Total Teams" value={summary.totalTeams.toString()} icon={Users} description="Assigned to you" />
-        <StatCard data-testid="stat-active-projects" title="Active projects" value={summary.activeProjects.toString()} icon={FolderKanban}
-          description={summary.teamsWithoutActiveProject > 0 ? `${summary.teamsWithoutActiveProject} without an active project` : 'All teams are underway'} />
-        <StatCard data-testid="stat-pending-reviews" title="Pending reviews" value={summary.pendingReviews.toString()} icon={Activity}
-          description={summary.pendingReviews === 1 ? 'Weekly update awaiting your feedback' : 'Weekly updates awaiting your feedback'} />
-        <StatCard data-testid="stat-needs-attention" title="Needs attention" value={summary.teamsNeedingAttention.toString()} icon={AlertTriangle}
-          description={summary.teamsNeedingAttention === 1 ? 'Team requires action' : 'Teams require action'} />
-      </section>
+      <div data-testid="overview-summary">
+        <StatRow
+          label="Summary"
+          items={[
+            { testId: 'stat-total-teams', label: 'Total teams', value: summary.totalTeams, hint: 'Assigned to you' },
+            {
+              testId: 'stat-active-projects',
+              label: 'Active projects',
+              value: summary.activeProjects,
+              hint: summary.teamsWithoutActiveProject > 0 ? `${summary.teamsWithoutActiveProject} without an active project` : 'All teams are underway',
+            },
+            {
+              testId: 'stat-pending-reviews',
+              label: 'Pending reviews',
+              value: summary.pendingReviews,
+              hint: summary.pendingReviews === 1 ? 'Weekly update awaiting your feedback' : 'Weekly updates awaiting your feedback',
+            },
+            {
+              testId: 'stat-needs-attention',
+              label: 'Needs attention',
+              value: summary.teamsNeedingAttention,
+              hint: summary.teamsNeedingAttention === 1 ? 'Team requires action' : 'Teams require action',
+            },
+          ]}
+        />
+      </div>
 
       {teams.length === 0 ? (
-        <Card>
-          <CardContent className="p-0">
-            <EmptyState
-              icon={Users}
-              title="No teams assigned"
-              description="You have not been assigned any Service Learning teams for the current cycle. Check back later or contact the coordinator."
-              className="border-none min-h-[300px]"
-              data-testid="overview-empty"
-            />
-          </CardContent>
-        </Card>
+        <Section title="Your teams" description="Teams assigned to you this cycle">
+          <EmptyState
+            title="No teams assigned"
+            description="You have no Service Learning teams in the current cycle. Ask the coordinator to assign you to a team."
+            data-testid="overview-empty"
+          />
+        </Section>
       ) : (
         <>
-          <Card data-testid="overview-attention" aria-labelledby="attention-heading" role="region">
-            <CardHeader>
-              <CardTitle as="h2" id="attention-heading" className="flex items-center">
-                {attention.length > 0 ? <AlertTriangle className="mr-2 h-4 w-4 text-warning-icon" aria-hidden="true" /> : <CheckCircle2 className="mr-2 h-4 w-4 text-success-icon" aria-hidden="true" />}
-                Needs attention
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
+          <div data-testid="overview-attention" role="region" aria-labelledby="attention-heading">
+            <Section title="Needs attention" description={attention.length === 0 ? 'Nothing is waiting on you' : `${attention.length} ${attention.length === 1 ? 'item' : 'items'} to act on`}>
+              <h2 id="attention-heading" className="sr-only">Needs attention</h2>
               {attention.length === 0 ? (
                 <p className="text-sm text-foreground-muted">Nothing needs your attention right now.</p>
               ) : (
-                <ul className="divide-y divide-border">
+                <ul className="divide-y divide-border border-y border-border">
                   {attention.map((a, i) => (
-                    <li key={`${a.teamId}-${a.code}-${a.reportingPeriodId ?? i}`} data-testid="overview-attention-item" data-code={a.code} data-team-id={a.teamId}
-                      className="flex flex-col justify-between gap-2 py-3 text-sm sm:flex-row sm:items-center">
+                    <li
+                      key={`${a.teamId}-${a.code}-${a.reportingPeriodId ?? i}`}
+                      data-testid="overview-attention-item"
+                      data-code={a.code}
+                      data-team-id={a.teamId}
+                      className="flex flex-col justify-between gap-2 py-3 text-sm sm:flex-row sm:items-center"
+                    >
                       <div className="space-y-0.5">
                         <p className="font-medium text-foreground">{a.teamName}{a.projectTitle ? <span className="font-normal text-foreground-muted">, {a.projectTitle}</span> : null}</p>
-                        <p className="text-foreground-muted">{a.message}{fmt(a.since) ? ` (since ${fmt(a.since)})` : ''}</p>
+                        <p className="max-w-prose text-foreground-muted">{a.message}{fmt(a.since) ? ` (since ${fmt(a.since)})` : ''}</p>
                       </div>
-                      <Button variant="outline" size="sm" className="shrink-0" onClick={() => router.push(`/faculty/teams/${a.teamId}`)}>
+                      <Link href={`/faculty/teams/${a.teamId}`} className={buttonClasses('outline', 'sm') + ' shrink-0'}>
                         Open team
-                      </Button>
+                      </Link>
                     </li>
                   ))}
                 </ul>
               )}
-            </CardContent>
-          </Card>
+            </Section>
+          </div>
 
-          <section aria-labelledby="teams-heading" className="space-y-4">
-            <SectionHeader id="teams-heading" title="Your teams" description="Select a team to review their project proposals and weekly progress." />
-            <Card>
-              <CardContent className="p-0">
-                <div className="divide-y divide-border" data-testid="overview-teams">
-                  {teams.map((t) => (
-                    <div key={t.teamId} data-testid="overview-team" data-team-id={t.teamId} className="flex flex-col justify-between gap-4 p-5 transition-colors duration-fast hover:bg-hover sm:flex-row sm:items-center">
-                      <div className="space-y-2">
-                        <div className="flex flex-wrap items-center gap-3">
-                          <h3 className="text-h3 text-foreground">{t.name}</h3>
-                          {t.project ? <StatusBadge status={t.project.status} showIcon={false} /> : <span className="text-sm text-foreground-muted">No project yet</span>}
-                          {t.attention.length > 0 && (
-                            <Badge variant="warning" data-testid="team-attention-count">
-                              {t.attention.length} {t.attention.length === 1 ? 'item needs' : 'items need'} attention
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-foreground-muted">
-                          {t.project && <span>{t.project.title}</span>}
-                          <span data-testid="team-community">{t.project ? (t.hasCommunity ? 'Community registered' : 'No community yet') : 'Community: n/a'}</span>
-                          <span data-testid="team-weekly">
-                            Weekly: {t.weekly.reviewed}/{t.weekly.expected} reviewed
-                            {t.pendingReviews > 0 ? `, ${t.pendingReviews} awaiting review` : ''}
-                            {t.weekly.needsRevision > 0 ? `, ${t.weekly.needsRevision} in revision` : ''}
-                            {t.weekly.missing > 0 ? `, ${t.weekly.missing} missing` : ''}
-                          </span>
-                          <span>{fmt(t.lastActivityAt) ? `Last activity ${fmt(t.lastActivityAt)}` : 'No activity yet'}</span>
-                        </div>
-                      </div>
-                      <Button className="w-full shrink-0 sm:w-auto" onClick={() => router.push(`/faculty/teams/${t.teamId}`)}>
-                        Review progress
-                      </Button>
+          <Section title="Your teams" description="Open a team to review its project and weekly progress">
+            <ul className="divide-y divide-border border-y border-border" data-testid="overview-teams">
+              {teams.map((t) => (
+                <li
+                  key={t.teamId}
+                  data-testid="overview-team"
+                  data-team-id={t.teamId}
+                  className="flex flex-col justify-between gap-4 py-4 sm:flex-row sm:items-center"
+                >
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <h3 className="text-h3 text-foreground">{t.name}</h3>
+                      {t.project ? <StatusBadge status={t.project.status} showIcon={false} /> : <span className="text-sm text-foreground-muted">No project yet</span>}
+                      {t.attention.length > 0 && (
+                        <Badge variant="warning" data-testid="team-attention-count">
+                          {t.attention.length} {t.attention.length === 1 ? 'item needs' : 'items need'} attention
+                        </Badge>
+                      )}
                     </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </section>
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-foreground-muted">
+                      {t.project && <span>{t.project.title}</span>}
+                      <span data-testid="team-community">{t.project ? (t.hasCommunity ? 'Community registered' : 'No community yet') : 'Community: n/a'}</span>
+                      <span data-testid="team-weekly">
+                        Weekly: {t.weekly.reviewed}/{t.weekly.expected} reviewed
+                        {t.pendingReviews > 0 ? `, ${t.pendingReviews} awaiting review` : ''}
+                        {t.weekly.needsRevision > 0 ? `, ${t.weekly.needsRevision} in revision` : ''}
+                        {t.weekly.missing > 0 ? `, ${t.weekly.missing} missing` : ''}
+                      </span>
+                      <span>{fmt(t.lastActivityAt) ? `Last activity ${fmt(t.lastActivityAt)}` : 'No activity yet'}</span>
+                    </div>
+                  </div>
+                  <Link href={`/faculty/teams/${t.teamId}`} className={buttonClasses('primary', 'md') + ' w-full shrink-0 sm:w-auto'}>
+                    Review progress
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
         </>
       )}
+
+      <ReportPanel testId="faculty-report-panel" title="Faculty report" description="Generate a PDF and presentation summarising every team in your scope." scope={{ reportType: 'FACULTY' }} />
     </div>
   );
 }

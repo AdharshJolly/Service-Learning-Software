@@ -2,9 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CreateReportInput } from '@service-learning/validation';
 import { api, type ReportFormat, type ReportMeta } from '@/lib/api';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Section } from '@/components/layout/section';
 import { Button } from '@/components/ui/button';
-import { FileText, Presentation, Loader2, CheckCircle2, AlertTriangle } from 'lucide-react';
 
 /** Ready -> Generating -> Generated | Failed (docs/reporting.md). */
 type Phase = 'ready' | 'generating' | 'generated' | 'failed';
@@ -96,47 +95,41 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
   }
 
   return (
-    <Card className="border-border" data-testid={testId} data-phase={phase}>
-      <CardHeader className="pb-3">
-        <CardTitle as="h2" className="flex items-center"><FileText className="mr-2 h-4 w-4 text-primary" aria-hidden="true" />{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex items-center gap-3">
-          <Button onClick={generate} disabled={phase === 'generating'} data-testid="report-generate">
-            {phase === 'generating' && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-            {phase === 'generating' ? 'Generating...' : phase === 'failed' ? 'Try again' : phase === 'generated' ? 'Generate a new report' : 'Generate report'}
-          </Button>
-          <span className="text-sm text-foreground-muted" data-testid="report-status" role="status" aria-live="polite">
-            {phase === 'ready' && 'Ready'}
-            {phase === 'generating' && 'Generating...'}
-          </span>
-        </div>
-
-        {phase === 'failed' && error && (
-          <div className="flex items-start gap-2 text-sm text-danger-text" role="alert" data-testid="report-error">
-            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" /><span>{error}</span>
+    <div data-testid={testId} data-phase={phase}>
+      <Section title={title} description={description}>
+        <div className="space-y-4">
+          <div className="flex items-center gap-3">
+            <Button onClick={generate} disabled={phase === 'generating'} loading={phase === 'generating'} data-testid="report-generate">
+              {phase === 'generating' ? 'Generating...' : phase === 'failed' ? 'Try again' : phase === 'generated' ? 'Generate a new report' : 'Generate report'}
+            </Button>
+            <span className="text-sm text-foreground-muted" data-testid="report-status" role="status" aria-live="polite">
+              {phase === 'ready' && 'Ready'}
+              {phase === 'generating' && 'Generating...'}
+            </span>
           </div>
-        )}
 
-        {phase === 'generated' && report && (
-          <div className="rounded-md border border-border p-4 space-y-3" data-testid="report-result" data-report-id={report.id}>
-            <div className="flex items-center gap-2 font-medium"><CheckCircle2 className="w-4 h-4 text-success" />Report generated</div>
-            <p className="text-sm text-foreground-muted" data-testid="report-generated-at">
-              Generated at {fmtUtc(report.generatedAt)} · data as of {fmtUtc(report.dataCutoff)} · a snapshot: it will not change if the data does.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              {report.artifacts.map((a) => (
-                <Button key={a.format} variant="outline" size="sm" onClick={() => download(a.format)} disabled={downloading !== null} data-testid={`report-download-${a.format.toLowerCase()}`}>
-                  {a.format === 'PDF' ? <FileText className="w-4 h-4 mr-2" /> : <Presentation className="w-4 h-4 mr-2" />}
-                  {downloading === a.format ? 'Downloading...' : `Download ${a.format}`} <span className="ml-2 text-foreground-muted">{fmtSize(a.sizeBytes)}</span>
-                </Button>
-              ))}
+          {phase === 'failed' && error && (
+            <p className="text-sm text-danger-text" role="alert" data-testid="report-error">{error}</p>
+          )}
+
+          {phase === 'generated' && report && (
+            <div className="space-y-3 border-l-2 border-success pl-4" data-testid="report-result" data-report-id={report.id}>
+              <p className="font-medium text-foreground">Report generated</p>
+              <p className="max-w-prose text-sm text-foreground-muted" data-testid="report-generated-at">
+                Generated at {fmtUtc(report.generatedAt)}, data as of {fmtUtc(report.dataCutoff)}. This is a snapshot and will not change if the data does.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                {report.artifacts.map((a) => (
+                  <Button key={a.format} variant="outline" size="sm" onClick={() => download(a.format)} disabled={downloading !== null} data-testid={`report-download-${a.format.toLowerCase()}`}>
+                    {downloading === a.format ? 'Downloading...' : `Download ${a.format}`} <span className="ml-2 text-foreground-muted">{fmtSize(a.sizeBytes)}</span>
+                  </Button>
+                ))}
+              </div>
+              {downloadError && <p className="text-sm text-danger-text" role="alert" data-testid="report-download-error">{downloadError}</p>}
             </div>
-            {downloadError && <p className="text-sm text-danger-text" role="alert" data-testid="report-download-error">{downloadError}</p>}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+          )}
+        </div>
+      </Section>
+    </div>
   );
 }

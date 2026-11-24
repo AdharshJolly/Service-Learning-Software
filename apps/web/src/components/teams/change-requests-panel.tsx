@@ -2,14 +2,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import type { TeamChangeRequestRow, TeamFill } from '@/lib/api/types';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
-import { SectionHeader } from '@/components/layout/page-header';
+import { Section } from '@/components/layout/section';
 
 type Member = { id: string; name: string; rollNumber: string };
 type Target = { id: string; name: string; fill: TeamFill };
@@ -69,12 +68,11 @@ export function ChangeRequestsPanel({ teamId, members }: { teamId: string; membe
   }
 
   return (
-    <section aria-labelledby="change-requests-heading" data-testid="change-requests">
-      <SectionHeader id="change-requests-heading" title="Team change requests" description="Ask the admin to move a student. Only the admin changes teams." />
-      <Card>
-        <CardContent className="space-y-4 p-4">
+    <div data-testid="change-requests">
+      <Section title="Team change requests" description="Ask the admin to move a student. Only the admin changes teams.">
+        <div className="space-y-4">
           {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-          <form onSubmit={submit} className="space-y-3">
+          <form onSubmit={submit} className="max-w-prose space-y-3">
             <Field label="Student">
               <Select value={studentId} onChange={(e) => setStudentId(e.target.value)} required>
                 <option value="">Choose a student</option>
@@ -95,7 +93,7 @@ export function ChangeRequestsPanel({ teamId, members }: { teamId: string; membe
             <Button type="submit" size="sm" loading={busy} disabled={!studentId || !toTeamId || reason.trim().length < 3}>Send request</Button>
           </form>
           {mine.length > 0 && (
-            <ul className="divide-y divide-border" data-testid="my-requests">
+            <ul className="divide-y divide-border border-y border-border" data-testid="my-requests">
               {mine.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                   <span>
@@ -110,8 +108,8 @@ export function ChangeRequestsPanel({ teamId, members }: { teamId: string; membe
               ))}
             </ul>
           )}
-        </CardContent>
-      </Card>
-    </section>
+        </div>
+      </Section>
+    </div>
   );
 }
