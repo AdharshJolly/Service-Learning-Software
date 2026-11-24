@@ -6,13 +6,12 @@ import { api, ApiError, type AdminUser, type AdminUserPage, type AccountLinkResu
 import { Badge } from '@/components/ui/badge';
 import { CreateUserDialog } from '@/components/users/create-user-dialog';
 import { AccountLinkNotice } from '@/components/users/account-link-notice';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
-import { ChevronLeft, ChevronRight, Plus, Search, Users, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -103,7 +102,7 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Accounts" description="Search, filter and manage user accounts. Deactivation signs the user out immediately and keeps all of their records.">
-        <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" aria-hidden="true" /> Create user</Button>
+        <Button onClick={() => setCreateOpen(true)}>Create user</Button>
       </PageHeader>
       <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} />
 
@@ -143,14 +142,12 @@ export default function AdminUsersPage() {
       {notice && <InlineAlert tone="info">{notice}</InlineAlert>}
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-      <Card>
-        <CardContent className="p-0">
+      <div>
           {users.length === 0 ? (
             <EmptyState
-              icon={Users}
               title={filtered ? 'No matching accounts' : 'No accounts yet'}
-              description={filtered ? 'Try a different search or clear the filters.' : 'Accounts will appear here once they are created.'}
-              className="min-h-[240px] border-none"
+              description={filtered ? 'Try a different search or clear the filters.' : 'Create the first account to invite someone.'}
+              action={filtered ? undefined : <Button onClick={() => setCreateOpen(true)}>Create user</Button>}
             />
           ) : (
             <div className={fetching ? 'opacity-60 transition-opacity' : 'transition-opacity'} aria-busy={fetching}>
@@ -198,8 +195,7 @@ export default function AdminUsersPage() {
               </Table>
             </div>
           )}
-        </CardContent>
-      </Card>
+      </div>
 
       <nav aria-label="Pagination" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-foreground-muted" aria-live="polite">
