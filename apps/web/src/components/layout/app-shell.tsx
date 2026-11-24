@@ -1,0 +1,198 @@
+"use client";
+
+import { useEffect, useState } from 'react';
+import { useRouter, usePathname } from 'next/navigation';
+import Link from 'next/link';
+import Image from 'next/image';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { LogOut, Menu, X } from 'lucide-react';
+import { api, type Role } from '@/lib/api';
+import { NAV, isActive } from '@/lib/nav';
+import { cn } from '@/lib/utils';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { NotificationCenter } from '@/components/notifications/notification-center';
+import { Button } from '@/components/ui/button';
+
+const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Student', FACULTY: 'Faculty', ADMIN: 'Admin' };
+
+/** Pages that render without the rail and context bar. */
+const BARE_PATHS = ['/login', '/accept-invite', '/reset-password'];
+
+const RAIL_FOCUS = 'focus-visible:outline-white';
+
+function RailLogo({ className }: { className?: string }) {
+  return (
+    <Image
+      src="/images/christ-logo-white.png"
+      alt="CHRIST (Deemed to be University)"
+      width={300}
+      height={100}
+      priority
+      className={cn('h-auto', className)}
+    />
+  );
+}
+
+function RailNav({ role, pathname, onNavigate }: { role?: Role; pathname: string; onNavigate?: () => void }) {
+  const items = role ? NAV[role] ?? [] : [];
+  return (
+    <nav aria-label="Primary" className="flex flex-col gap-0.5">
+      {items.map((item) => {
+        const active = isActive(item, pathname);
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            onClick={onNavigate}
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+              'flex h-10 items-center gap-3 rounded-md px-3 text-sm transition-colors duration-fast max-lg:min-h-11',
+              RAIL_FOCUS,
+              active ? 'bg-rail-active font-semibold text-rail-foreground' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
+            )}
+          >
+            <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate">{item.label}</span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function RailAccount({ user, role, onLogout }: { user: { email: string }; role?: Role; onLogout: () => void }) {
+  return (
+    <div className="border-t border-rail-border pt-4">
+      <p className="truncate text-sm font-medium text-rail-foreground" title={user.email}>{user.email}</p>
+      <p className="text-caption text-rail-muted">{role ? ROLE_LABEL[role] : ''}</p>
+      <button
+        type="button"
+        onClick={onLogout}
+        className={cn(
+          'mt-3 flex h-9 w-full items-center gap-3 rounded-md px-3 text-sm text-rail-muted transition-colors duration-fast hover:bg-rail-hover hover:text-rail-foreground max-lg:min-h-11',
+          RAIL_FOCUS
+        )}
+      >
+        <LogOut className="h-4 w-4" aria-hidden="true" />
+        Sign out
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Application frame: a deep-blue navigation rail (the one bold surface), a thin context bar and a
+ * fluid content area with no width cap. Below 1024px the rail becomes an off-canvas drawer.
+ */
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [user, setUser] = useState<{ email: string; role: string } | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const bare = BARE_PATHS.includes(pathname);
+
+  useEffect(() => {
+    if (bare) return;
+    api
+      .getMe()
+      .then(({ user }) => setUser(user))
+      .catch(() => setUser(null));
+  }, [pathname, bare]);
+
+  useEffect(() => setMenuOpen(false), [pathname]);
+
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+    } finally {
+      setUser(null);
+      setMenuOpen(false);
+      router.push('/login');
+    }
+  };
+
+  const skipLink = (
+    <a
+      href="#main"
+      className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-md focus:bg-surface-raised focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-elev-2"
+    >
+      Skip to main content
+    </a>
+  );
+
+  if (bare) {
+    return (
+      <div className="flex min-h-screen flex-col bg-background text-foreground">
+        {skipLink}
+        <main id="main" tabIndex={-1} className="w-full flex-grow p-4 focus:outline-none sm:p-6 lg:p-8">
+          {children}
+        </main>
+      </div>
+    );
+  }
+
+  const role = user?.role as Role | undefined;
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      {skipLink}
+
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[232px] flex-col bg-rail px-4 py-5 text-rail-foreground lg:flex">
+        <Link href="/" aria-label="CHRIST University Service Learning, home" className={cn('mb-1 block rounded-md px-2', RAIL_FOCUS)}>
+          <RailLogo className="w-28" />
+        </Link>
+        <p className="mb-6 mt-2 px-2 text-caption text-rail-muted">Service Learning</p>
+        <div className="flex-1 overflow-y-auto">
+          <RailNav role={role} pathname={pathname} />
+        </div>
+        {user && <RailAccount user={user} role={role} onLogout={handleLogout} />}
+      </aside>
+
+      <div className="flex min-h-screen min-w-0 flex-col lg:pl-[232px]">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2 lg:hidden">
+            <DialogPrimitive.Root open={menuOpen} onOpenChange={setMenuOpen}>
+              <DialogPrimitive.Trigger asChild>
+                <Button variant="ghost" size="icon" aria-label="Open menu">
+                  <Menu className="h-5 w-5" aria-hidden="true" />
+                </Button>
+              </DialogPrimitive.Trigger>
+              <DialogPrimitive.Portal>
+                <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay" />
+                <DialogPrimitive.Content
+                  aria-describedby={undefined}
+                  className="fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col bg-rail px-4 py-5 text-rail-foreground focus:outline-none"
+                >
+                  <DialogPrimitive.Title className="sr-only">Menu</DialogPrimitive.Title>
+                  <div className="mb-6 flex items-start justify-between">
+                    <RailLogo className="w-28" />
+                    <DialogPrimitive.Close
+                      aria-label="Close menu"
+                      className={cn('flex h-11 w-11 items-center justify-center rounded-md text-rail-muted hover:bg-rail-hover hover:text-rail-foreground', RAIL_FOCUS)}
+                    >
+                      <X className="h-5 w-5" aria-hidden="true" />
+                    </DialogPrimitive.Close>
+                  </div>
+                  <div className="flex-1 overflow-y-auto">
+                    <RailNav role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
+                  </div>
+                  {user && <RailAccount user={user} role={role} onLogout={handleLogout} />}
+                </DialogPrimitive.Content>
+              </DialogPrimitive.Portal>
+            </DialogPrimitive.Root>
+            <span className="text-sm font-semibold">Service Learning</span>
+          </div>
+
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+            <ThemeToggle />
+            {user && role && <NotificationCenter role={role} />}
+          </div>
+        </header>
+
+        <main id="main" tabIndex={-1} className="w-full min-w-0 flex-grow p-4 focus:outline-none sm:p-6 lg:p-8">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}

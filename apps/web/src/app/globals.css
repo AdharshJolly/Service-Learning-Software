@@ -11,19 +11,19 @@
 @layer base {
   :root {
     /* Surfaces */
-    --background: 210 40% 98%;
+    --background: 220 20% 97%;
     --surface: 0 0% 100%;
     --surface-raised: 0 0% 100%;
-    --surface-sunken: 210 40% 96%;
-    --hover: 210 40% 94%;
+    --surface-sunken: 220 20% 95%;
+    --hover: 220 22% 93%;
     --selected: 214 100% 96%;
 
     /* Text */
-    --foreground: 222 84% 5%;
+    --foreground: 220 43% 11%;
     --foreground-muted: 215 19% 35%;
 
     /* Borders */
-    --border: 214 32% 88%;
+    --border: 219 23% 87%;
     --border-strong: 215 16% 56%;
 
     /* Brand */
@@ -33,6 +33,14 @@
     --secondary: 210 40% 96%;
     --secondary-foreground: 222 47% 11%;
     --focus: 217 91% 33%;
+
+    /* Navigation rail: the one bold surface (deep CHRIST blue) */
+    --rail: 218 82% 21%;
+    --rail-foreground: 0 0% 100%;
+    --rail-muted: 216 40% 80%;
+    --rail-hover: 0 0% 100% / 0.08;
+    --rail-active: 0 0% 100% / 0.16;
+    --rail-border: 0 0% 100% / 0.14;
 
     /* Disabled + overlay */
     --disabled: 210 40% 96%;
@@ -129,12 +137,19 @@
     --border: 217 25% 28%;
     --border-strong: 215 15% 45%;
 
-    --primary: 217 91% 66%;
+    --primary: 217 87% 69%;
     --primary-foreground: 222 40% 9%;
-    --primary-text: 217 91% 72%;
+    --primary-text: 217 87% 74%;
     --secondary: 222 32% 15%;
     --secondary-foreground: 210 40% 98%;
-    --focus: 217 91% 66%;
+    --focus: 217 87% 69%;
+
+    --rail: 219 78% 14%;
+    --rail-foreground: 0 0% 100%;
+    --rail-muted: 216 35% 74%;
+    --rail-hover: 0 0% 100% / 0.07;
+    --rail-active: 0 0% 100% / 0.14;
+    --rail-border: 0 0% 100% / 0.12;
 
     --disabled: 222 30% 15%;
     --disabled-foreground: 215 12% 55%;

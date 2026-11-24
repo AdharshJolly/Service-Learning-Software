@@ -43,7 +43,7 @@ export default function NewTeamPage() {
   };
 
   return (
-    <div className="mx-auto max-w-xl space-y-6">
+    <div className="space-y-6">
       <div>
         <Button variant="ghost" size="sm" onClick={() => router.push('/admin/teams')} className="-ml-3">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
