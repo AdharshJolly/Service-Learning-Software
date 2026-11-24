@@ -7,8 +7,8 @@ export interface StudentProfile {
   userId: string;
   rollNumber: string;
   name: string;
-  programme: string;
-  department: string;
+  programme: string | null;
+  department: string | null;
   section: string | null;
 }
 
@@ -215,7 +215,7 @@ export interface MonitoringWeeklyRow {
 export interface TeamMonitoring {
   generatedAt: string;
   team: { id: string; name: string; leaderId: string | null; createdAt: string; cycle: { id: string; name: string; academicYear: string } | null };
-  members: { id: string; name: string; rollNumber: string; programme: string; isLeader: boolean }[];
+  members: { id: string; name: string; rollNumber: string; className: string | null; isLeader: boolean }[];
   faculty: { id: string; name: string; department: string }[];
   project: (Project & { createdAt: string; updatedAt: string; history: { fromStatus: ProjectStatus | null; toStatus: ProjectStatus; comment: string | null; createdAt: string }[] }) | null;
   community: Community | null;
@@ -294,3 +294,27 @@ export interface NotificationItem {
   readAt: string | null;
 }
 export interface NotificationPage { notifications: NotificationItem[]; nextCursor: string | null }
+
+export interface BulkInviteInfo { sent: boolean; link: string; error?: string }
+export interface BulkRowResult {
+  registerNumber: string;
+  status: 'CREATED_USER' | 'REUSED' | 'ERROR' | 'SKIPPED';
+  code?: string;
+  message?: string;
+  email?: string;
+  invite?: BulkInviteInfo;
+}
+export interface BulkTeamResult {
+  name: string;
+  status: 'OK' | 'SKIPPED';
+  teamCreated: boolean;
+  faculty?: { email: string; status: 'CREATED_USER' | 'REUSED' | 'ERROR'; message?: string; invite?: BulkInviteInfo };
+  errors: { code: string; message: string }[];
+  rows: BulkRowResult[];
+  fill?: { size: number; min: number; max: number; incomplete: boolean; full: boolean; overLimit: boolean };
+}
+export interface BulkResult {
+  dryRun: boolean;
+  summary: { teamsOk: number; teamsSkipped: number; usersCreated: number; studentsPlaced: number; rowErrors: number; invitesSent: number; invitesNotSent: number };
+  teams: BulkTeamResult[];
+}

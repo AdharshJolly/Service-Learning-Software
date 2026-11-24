@@ -244,7 +244,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                         <p className="text-sm font-semibold text-foreground">
                           {m.name}{m.isLeader && <Badge variant="info" className="ml-2">Leader</Badge>}
                         </p>
-                        <p className="text-caption text-foreground-muted">{m.rollNumber} · {m.programme}</p>
+                        <p className="text-caption text-foreground-muted">{m.rollNumber}{m.className ? ` · ${m.className}` : ''}</p>
                       </div>
                     </div>
                   ))}
