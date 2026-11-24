@@ -51,6 +51,30 @@ Runs are serialised (`concurrency: deploy-staging`). To redeploy without a code 
 
 Two external HTTP monitors (UptimeRobot, 5-minute interval, email alerts): the API `/health/ready` (expects 200) and the web `/login` (expects 200). `/health/ready` checks Postgres, storage and, where configured, Redis and the scanner; see `production-readiness.md` section 8.
 
+## Account email (invites and password reset)
+
+Admins create accounts; each user gets a single-use link (default 48h) to set their own password. `MAIL_PROVIDER` selects delivery:
+
+- `log` (default): the message is written to the API log. A send failure never fails account creation; the admin UI shows a copyable invite link.
+- `smtp`: OCI Email Delivery, port 587 STARTTLS. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (an approved sender).
+- `webhook`: Google Apps Script web app. Set `MAIL_WEBHOOK_URL` (https) and `MAIL_WEBHOOK_SECRET`. Free quota is about 100 emails/day, so bulk invites that exceed it are reported as not sent.
+
+Apps Script (deploy as a web app, execute as you, access anyone):
+
+```js
+function doPost(e) {
+  var d = JSON.parse(e.postData.contents);
+  if (d.secret !== PropertiesService.getScriptProperties().getProperty('SECRET'))
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: 'forbidden' }));
+  try {
+    MailApp.sendEmail({ to: d.to, subject: d.subject, body: d.text, htmlBody: d.html, name: d.from });
+    return ContentService.createTextOutput(JSON.stringify({ ok: true }));
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) }));
+  }
+}
+```
+
 ## Known gaps
 
 - No database backups on staging.
