@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
 import type { TeamChangeRequestRow, TeamChangeStatus } from '@/lib/api/types';
-import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
@@ -12,7 +11,6 @@ import { InlineAlert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Inbox } from 'lucide-react';
 
 type Tab = 'PENDING' | 'HISTORY';
 
@@ -41,8 +39,8 @@ function RequestCard({ r, onDone }: { r: TeamChangeRequestRow; onDone: () => voi
   };
 
   return (
-    <Card data-testid={`request-${r.id}`}>
-      <CardContent className="space-y-3 p-4">
+    <li data-testid={`request-${r.id}`} className="border-t border-border first:border-t-0">
+      <div className="space-y-3 py-5 xl:grid xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] xl:gap-x-8 xl:space-y-0">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <p className="text-sm font-semibold">
@@ -80,8 +78,8 @@ function RequestCard({ r, onDone }: { r: TeamChangeRequestRow; onDone: () => voi
             <Button variant="outline" disabled={busy} onClick={() => setRejecting(true)}>Reject</Button>
           </div>
         ))}
-      </CardContent>
-    </Card>
+      </div>
+    </li>
   );
 }
 
@@ -117,9 +115,9 @@ export default function TeamRequestsPage() {
         <Button role="tab" aria-selected={tab === 'HISTORY'} variant={tab === 'HISTORY' ? 'default' : 'outline'} size="sm" onClick={() => setTab('HISTORY')}>History</Button>
       </div>
       {!requests ? <LoadingState message="Loading requests..." /> : requests.length === 0 ? (
-        <EmptyState icon={Inbox} title={tab === 'PENDING' ? 'No pending requests' : 'No decided requests yet'} description="Requests from faculty appear here." className="min-h-[200px]" />
+        <EmptyState title={tab === 'PENDING' ? 'No pending requests' : 'No decided requests yet'} description="When faculty ask to move a student, the request appears here for you to approve or reject." />
       ) : (
-        <div className="space-y-3">{requests.map((r) => <RequestCard key={r.id} r={r} onDone={load} />)}</div>
+        <ul className="border-y border-border">{requests.map((r) => <RequestCard key={r.id} r={r} onDone={load} />)}</ul>
       )}
     </div>
   );

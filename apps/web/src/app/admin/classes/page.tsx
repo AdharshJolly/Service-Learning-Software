@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, type ClassRow, type Cycle, type FacultyProfile } from '@/lib/api';
 import { PageHeader } from '@/components/layout/page-header';
-import { Card, CardContent } from '@/components/ui/card';
+import { Section } from '@/components/layout/section';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,7 +12,6 @@ import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
-import { GraduationCap } from 'lucide-react';
 
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -58,7 +57,7 @@ export default function AdminClassesPage() {
   if (classes === null) return <LoadingState message="Loading classes..." />;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-2">
       <PageHeader title="Classes" description="Group students inside a class and decide which faculty handle each class or group.">
         <Select aria-label="Cycle" value={cycleId} onChange={(e) => setCycleId(e.target.value)} className="w-56">
           {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -68,15 +67,11 @@ export default function AdminClassesPage() {
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
       {classes.length === 0 ? (
-        <EmptyState icon={GraduationCap} title="No classes yet" description="Classes appear once students with a class are placed in teams of this cycle." />
+        <EmptyState title="No classes yet" description="Classes appear once students with a class are placed in teams of this cycle. Create teams in bulk to add students." />
       ) : classes.map((cls) => (
-        <Card key={cls.className}>
-          <CardContent className="space-y-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-foreground">{cls.className}</h2>
-              <Badge variant="neutral">{cls.studentCount} students</Badge>
-            </div>
-
+        <Section key={cls.className} title={cls.className} description={`${cls.studentCount} students`}>
+          <div className="grid gap-x-12 gap-y-8 xl:grid-cols-2">
+            <div className="space-y-8">
             <section aria-label={`Groups in ${cls.className}`} className="space-y-3">
               <h3 className="text-sm font-semibold text-foreground">Groups</h3>
               <div className="flex flex-wrap gap-2">
@@ -124,12 +119,13 @@ export default function AdminClassesPage() {
               </div>
             </section>
 
+            </div>
             <section aria-label={`Students in ${cls.className}`} className="space-y-2">
               <h3 className="text-sm font-semibold text-foreground">Students</h3>
               <ul className="divide-y divide-border">
                 {cls.students.map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                    <span>{s.name} <span className="text-foreground-muted">· {s.rollNumber}, {s.teamName}</span></span>
+                    <span>{s.name} <span className="text-foreground-muted">{s.rollNumber}, {s.teamName}</span></span>
                     <Select aria-label={`Group for ${s.name}`} value={s.groupId ?? ''} disabled={busy || cls.groups.length === 0} className="w-40"
                       onChange={(e) => act(() => api.setStudentGroup(s.id, e.target.value || null), `Updated ${s.name}.`)}>
                       <option value="">No group</option>
@@ -139,8 +135,8 @@ export default function AdminClassesPage() {
                 ))}
               </ul>
             </section>
-          </CardContent>
-        </Card>
+          </div>
+        </Section>
       ))}
     </div>
   );

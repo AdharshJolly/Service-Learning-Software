@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import type { Cycle, FacultyProfile } from '@/lib/api/types';
-import { Card, CardContent } from '@/components/ui/card';
+import { Section } from '@/components/layout/section';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
@@ -50,8 +50,8 @@ export default function NewTeamPage() {
       </div>
       <PageHeader title="Create team" description="Create the team first, then add students from its page." />
       <form onSubmit={submit}>
-        <Card>
-          <CardContent className="space-y-5 p-6">
+        <Section title="Team details" description="Name, cycle and faculty">
+          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
             <Field label="Team name">
               <Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={255} />
             </Field>
@@ -67,10 +67,12 @@ export default function NewTeamPage() {
                 {faculty.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
               </Select>
             </Field>
-            {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-            <Button type="submit" loading={saving} disabled={!name.trim() || !cycleId} className="w-full">Create team</Button>
-          </CardContent>
-        </Card>
+          </div>
+          {error && <InlineAlert tone="danger" className="mt-6">{error}</InlineAlert>}
+          <div className="mt-6">
+            <Button type="submit" loading={saving} disabled={!name.trim() || !cycleId}>Create team</Button>
+          </div>
+        </Section>
       </form>
     </div>
   );
