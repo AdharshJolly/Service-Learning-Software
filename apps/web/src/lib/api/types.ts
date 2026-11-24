@@ -318,3 +318,32 @@ export interface BulkResult {
   summary: { teamsOk: number; teamsSkipped: number; usersCreated: number; studentsPlaced: number; rowErrors: number; invitesSent: number; invitesNotSent: number };
   teams: BulkTeamResult[];
 }
+
+export interface TeamFill { size: number; min: number; max: number; incomplete: boolean; full: boolean; overLimit: boolean }
+export interface TeamOverviewMember { studentId: string; name: string; registerNumber: string; className: string | null; isLeader: boolean }
+export interface TeamOverviewRow {
+  id: string;
+  name: string;
+  cycleId: string;
+  cycleName: string;
+  cycleStatus: string;
+  leaderId: string | null;
+  members: TeamOverviewMember[];
+  faculty: { facultyId: string; name: string }[];
+  projectStatus: ProjectStatus | null;
+  fill: TeamFill;
+  pendingRequest: boolean;
+}
+export interface TeamOverviewPage {
+  teams: TeamOverviewRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  settings: { minTeamSize: number; maxTeamSize: number };
+}
+export interface CreatedUserResult {
+  user: { id: string; email: string; role: Role; name: string; teamId?: string };
+  emailSent: boolean;
+  emailError?: string;
+  inviteLink: string;
+}

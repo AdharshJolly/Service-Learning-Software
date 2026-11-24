@@ -22,7 +22,7 @@ export const NAV: Record<Role, NavItem[]> = {
   FACULTY: [{ label: 'Dashboard', href: '/faculty/dashboard', icon: Home, match: ['/faculty/dashboard', '/faculty/teams'] }],
   ADMIN: [
     { label: 'Dashboard', href: '/admin/dashboard', icon: Settings, match: ['/admin/dashboard'], exact: true },
-    { label: 'Create team', href: '/admin/teams/create', icon: UsersRound, match: ['/admin/teams'] },
+    { label: 'Teams', href: '/admin/teams', icon: UsersRound, match: ['/admin/teams'] },
     { label: 'Accounts', href: '/admin/users', icon: UserCog, match: ['/admin/users'] },
   ],
 };

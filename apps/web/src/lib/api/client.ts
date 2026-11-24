@@ -1,12 +1,12 @@
 import type {
   CreateCycleInput, CreateReportingPeriodInput, CreateTeamInput, UpdateTeamInput, WeeklyUpdateInput,
   FacultyReviewInput, CreateProjectInput, UpdateProjectInput, UpdateProjectStatusInput, UpdateUserStatusInput, LoginInput,
-  UpsertCommunityInput, CreateFieldVisitInput, UpdateFieldVisitInput, CreateReportInput,
+  UpsertCommunityInput, CreateUserInput, CreateFieldVisitInput, UpdateFieldVisitInput, CreateReportInput,
 } from '@service-learning/validation';
 import { API_URL } from './config';
 import type {
   AdminUser, AdminUserPage, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
-  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage, BulkResult,
+  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage, BulkResult, TeamOverviewPage, CreatedUserResult,
 } from './types';
 
 /** Fired when the API answers 401 to an authenticated request. */
@@ -126,6 +126,20 @@ export const api = {
   createTeam: (body: CreateTeamInput) => request<{ team: Team }>('POST', '/api/teams', body),
   updateTeam: (id: string, body: UpdateTeamInput) =>
     request<{ team: Team }>('PATCH', `/api/teams/${encodeURIComponent(id)}`, body),
+
+  getTeamOverview: (opts: { q?: string; cycleId?: string; page?: number; pageSize?: number } = {}) => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(opts)) if (v !== undefined && v !== '') qs.set(k, String(v));
+    const q = qs.toString();
+    return request<TeamOverviewPage>('GET', `/api/admin/teams${q ? `?${q}` : ''}`);
+  },
+  addTeamMember: (teamId: string, studentId: string) =>
+    request<unknown>('POST', `/api/teams/${encodeURIComponent(teamId)}/members`, { studentId }),
+  removeTeamMember: (teamId: string, studentId: string) =>
+    request<unknown>('DELETE', `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(studentId)}`),
+  moveTeamMember: (teamId: string, studentId: string, toTeamId: string) =>
+    request<unknown>('POST', `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(studentId)}/move`, { toTeamId }),
+  createUser: (body: CreateUserInput) => request<CreatedUserResult>('POST', '/api/users', body),
 
   bulkSetup: (body: unknown, dryRun: boolean) => request<BulkResult>('POST', `/api/admin/teams/bulk?dryRun=${dryRun}`, body),
 
