@@ -16,9 +16,9 @@ function input(over: Partial<TeamReportInput> = {}): TeamReportInput {
     team: { name: 'Team A', createdAt: at(-90), leaderId: 's2' },
     cycle: { name: 'Cycle', academicYear: '2026-2027', department: 'CS', startDate: at(-100), endDate: at(200) },
     members: [
-      { id: 's1', name: 'Zed', rollNumber: '3', programme: 'BCA' },
-      { id: 's2', name: 'Amy', rollNumber: '2', programme: 'BCA' },
-      { id: 's3', name: 'Amy', rollNumber: '1', programme: 'BCA' },
+      { id: 's1', name: 'Zed', rollNumber: '3', className: 'BCA' },
+      { id: 's2', name: 'Amy', rollNumber: '2', className: 'BCA' },
+      { id: 's3', name: 'Amy', rollNumber: '1', className: 'BCA' },
     ],
     faculty: [{ id: 'f2', name: 'Prof B', department: 'CS' }, { id: 'f1', name: 'Dr A', department: 'CS' }],
     project: { title: 'Project', description: 'Desc', status: 'IN_PROGRESS', feedback: null, createdAt: at(-80), updatedAt: at(-70) },

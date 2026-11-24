@@ -122,8 +122,8 @@ function teamDocument(s: TeamReportSnapshot): ReportDocument {
           ['Project status', project ? projectStatus(project.status) : 'No project proposed'],
         ] },
         p.members.length
-          ? { type: 'table', columns: [{ header: 'Member', width: 0.4 }, { header: 'Roll number', width: 0.2 }, { header: 'Programme', width: 0.25 }, { header: 'Role', width: 0.15 }],
-              rows: p.members.map((m) => [m.name, m.rollNumber, m.programme, m.isLeader ? 'Team leader' : 'Member']) }
+          ? { type: 'table', columns: [{ header: 'Member', width: 0.4 }, { header: 'Roll number', width: 0.2 }, { header: 'Class', width: 0.25 }, { header: 'Role', width: 0.15 }],
+              rows: p.members.map((m) => [m.name, m.rollNumber, orNotProvided(m.className), m.isLeader ? 'Team leader' : 'Member']) }
           : { type: 'paragraph', text: 'No team members recorded.' },
       ],
     },
@@ -224,7 +224,7 @@ function teamDocument(s: TeamReportSnapshot): ReportDocument {
 function facultyDocument(s: FacultyReportSnapshot): ReportDocument {
   const p = s.payload;
   const sum = p.summary;
-  const scoped = p.faculty ? `${p.faculty.name} (${p.faculty.department})` : 'All teams';
+  const scoped = p.faculty ? `${p.faculty.name} ${p.faculty.department ? ` (${p.faculty.department})` : ''}` : 'All teams';
   const needing = p.teams.filter((t) => t.attention.length > 0);
 
   const sections: Section[] = [

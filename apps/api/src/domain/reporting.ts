@@ -42,8 +42,8 @@ export interface ReportSnapshotMeta<K extends ReportType, P> {
 export interface TeamReportPayloadV1 {
   kind: 'TEAM';
   team: { name: string; createdAt: string; cycle: { name: string; academicYear: string; department: string; startDate: string; endDate: string } | null };
-  members: { name: string; rollNumber: string; programme: string; isLeader: boolean }[];
-  faculty: { name: string; department: string }[];
+  members: { name: string; rollNumber: string; className: string | null; isLeader: boolean }[];
+  faculty: { name: string; department: string | null }[];
   project: {
     title: string; description: string; status: ProjectStatus; feedback: string | null; createdAt: string; updatedAt: string;
     history: { fromStatus: ProjectStatus | null; toStatus: ProjectStatus; comment: string | null; at: string }[];
@@ -81,7 +81,7 @@ export interface EvidenceV1 {
 
 export interface FacultyReportPayloadV1 {
   kind: 'FACULTY';
-  faculty: { name: string; department: string } | null;
+  faculty: { name: string; department: string | null } | null;
   summary: OverviewSummary;
   teams: {
     name: string; cycleName: string | null; project: { title: string; status: ProjectStatus } | null; hasCommunity: boolean;
@@ -109,8 +109,8 @@ export interface TeamReportInput {
   now: Date;
   team: { name: string; createdAt: Date; leaderId: string | null };
   cycle: { name: string; academicYear: string; department: string; startDate: Date; endDate: Date } | null;
-  members: { id: string; name: string; rollNumber: string; programme: string }[];
-  faculty: { id: string; name: string; department: string }[];
+  members: { id: string; name: string; rollNumber: string; className: string | null }[];
+  faculty: { id: string; name: string; department: string | null }[];
   project: { title: string; description: string; status: ProjectStatus; feedback: string | null; createdAt: Date; updatedAt: Date } | null;
   history: { fromStatus: ProjectStatus | null; toStatus: ProjectStatus; comment: string | null; createdAt: Date; id: string }[];
   community: { name: string; contactInfo: string | null; location: string | null } | null;
@@ -174,7 +174,7 @@ export function buildTeamPayload(input: TeamReportInput): TeamReportPayloadV1 {
       cycle: input.cycle ? { name: input.cycle.name, academicYear: input.cycle.academicYear, department: input.cycle.department, startDate: iso(input.cycle.startDate), endDate: iso(input.cycle.endDate) } : null,
     },
     members: [...input.members].sort((a, b) => cmp(a.name, b.name) || cmp(a.rollNumber, b.rollNumber))
-      .map((m) => ({ name: m.name, rollNumber: m.rollNumber, programme: m.programme, isLeader: m.id === input.team.leaderId })),
+      .map((m) => ({ name: m.name, rollNumber: m.rollNumber, className: m.className, isLeader: m.id === input.team.leaderId })),
     faculty: [...input.faculty].sort((a, b) => cmp(a.name, b.name) || cmp(a.id, b.id)).map((f) => ({ name: f.name, department: f.department })),
     project: input.project ? {
       title: input.project.title, description: input.project.description, status: input.project.status, feedback: input.project.feedback,
@@ -193,7 +193,7 @@ export function buildTeamPayload(input: TeamReportInput): TeamReportPayloadV1 {
 // ---------------------------------------------------------------------------------------------------------------------
 export interface FacultyReportInput {
   now: Date;
-  faculty: { name: string; department: string } | null;
+  faculty: { name: string; department: string | null } | null;
   teams: {
     id: string; name: string; createdAt: Date; cycle: { id: string; name: string } | null;
     project: { id: string; title: string; status: ProjectStatus } | null; hasCommunity: boolean;

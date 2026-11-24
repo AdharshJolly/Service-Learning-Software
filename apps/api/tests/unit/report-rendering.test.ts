@@ -17,7 +17,7 @@ function teamInput(over: Partial<TeamReportInput> = {}): TeamReportInput {
   return {
     now, team: { name: 'Team Alpha', createdAt: d('2026-01-05'), leaderId: 's1' },
     cycle: { name: 'Cycle 2026', academicYear: '2026-2027', department: 'Computer Science', startDate: d('2026-01-01'), endDate: d('2026-12-31') },
-    members: [{ id: 's1', name: 'Asha Rao', rollNumber: '2341001', programme: 'BCA' }, { id: 's2', name: 'Ben Carter', rollNumber: '2341002', programme: 'BSc' }],
+    members: [{ id: 's1', name: 'Asha Rao', rollNumber: '2341001', className: 'BCA' }, { id: 's2', name: 'Ben Carter', rollNumber: '2341002', className: 'BSc' }],
     faculty: [{ id: 'f1', name: 'Dr. John Doe', department: 'CS' }],
     project: { title: 'Clean water monitoring', description: LONG, status: 'IN_PROGRESS', feedback: 'Looks good', createdAt: d('2026-01-10'), updatedAt: d('2026-02-01') },
     history: [{ id: 'h1', fromStatus: null, toStatus: 'PROPOSED', comment: null, createdAt: d('2026-01-10') }],
@@ -186,7 +186,7 @@ describe('PDF renderer', () => {
   });
 
   it('renders text the base font cannot draw as "?" instead of failing', async () => {
-    const snap = teamSnapshot({ members: [{ id: 's1', name: 'Zoë नमस्ते \u{1F600}', rollNumber: '1', programme: 'BCA' }] });
+    const snap = teamSnapshot({ members: [{ id: 's1', name: 'Zoë नमस्ते \u{1F600}', rollNumber: '1', className: 'BCA' }] });
     const text = await pdfText(await renderPdf(snap));
     expect(text).toContain('Zoë');
     expect(text).toContain('?');
