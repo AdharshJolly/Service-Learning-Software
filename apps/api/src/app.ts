@@ -25,6 +25,7 @@ import { registerMonitoringRoutes } from './monitoring';
 import { registerFacultyOverviewRoutes } from './faculty-overview';
 import { registerReportRoutes } from './reports';
 import { registerNotificationRoutes } from './notifications/routes';
+import { registerClassAdminRoutes } from './modules/accounts/routes';
 import type { Env } from './shared/env';
 import { SESSION_COOKIE } from './shared/session-cookie';
 import { validationHook } from './shared/validation-hook';
@@ -159,6 +160,7 @@ export function createApp(ctx: AppContext): Hono<Env> {
   registerFacultyOverviewRoutes(app, { authMiddleware, roleMiddleware });
   registerReportRoutes(app, { authMiddleware, roleMiddleware, validationHook });
   registerNotificationRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+  registerClassAdminRoutes(app, { authMiddleware, roleMiddleware, validationHook });
 
   return app;
 }

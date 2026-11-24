@@ -370,3 +370,10 @@ export interface TeamChangeRequestRow {
   toTeam: { id: string; name: string; fill: TeamFill };
   requestedBy: { userId: string; name: string };
 }
+
+export interface TeamSizeSettings { minTeamSize: number; maxTeamSize: number }
+export interface ClassGroupRow { id: string; name: string; studentCount: number }
+export interface ClassStudentRow { id: string; name: string; rollNumber: string; groupId: string | null; teamId: string; teamName: string }
+export interface ClassFacultyRow { assignmentId: string; facultyId: string; name: string; groupId: string | null }
+export interface ClassRow { className: string; studentCount: number; groups: ClassGroupRow[]; faculty: ClassFacultyRow[]; students: ClassStudentRow[] }
+export interface FacultyClassAssignmentInput { className: string; groupId: string | null }
