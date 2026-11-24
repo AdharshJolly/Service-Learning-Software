@@ -88,7 +88,8 @@ export const bulkStudentRowSchema = z.object({
 
 export const bulkTeamSchema = z.object({
   name: z.string().trim().min(1, 'Team name is required').max(255),
-  faculty: z.object({ email: emailField, name: personName }).optional(),
+  // The name is only needed when the faculty account does not exist yet; the service checks that.
+  faculty: z.object({ email: emailField, name: bulkText(255) }).optional(),
   students: z.array(bulkStudentRowSchema).min(1, 'A team needs at least one student').max(50),
 });
 

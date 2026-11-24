@@ -19,13 +19,13 @@ const blankGrid = (n: number) => Array.from({ length: n }, blankRow);
 
 /** One request body from the filled rows: rows with the same team name are one team; the faculty comes from any row of the team. */
 function buildTeams(grid: string[][]) {
-  const teams = new Map<string, { name: string; faculty?: { email: string; name: string }; students: Record<string, string>[] }>();
+  const teams = new Map<string, { name: string; faculty?: { email: string; name?: string }; students: Record<string, string>[] }>();
   for (const r of grid) {
     const [team, reg, name, email, cls, group, fEmail, fName] = r.map((c) => c.trim());
     if (!team || !reg) continue;
     const key = team.toLowerCase();
     const t = teams.get(key) ?? { name: team, students: [] };
-    if (fEmail && !t.faculty) t.faculty = { email: fEmail, name: fName ?? '' };
+    if (fEmail && !t.faculty) t.faculty = fName ? { email: fEmail, name: fName } : { email: fEmail };
     t.students.push({ registerNumber: reg, name: name ?? '', email: email ?? '', className: cls ?? '', groupName: group ?? '' });
     teams.set(key, t);
   }
