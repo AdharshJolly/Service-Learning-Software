@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { PageHeader } from '@/components/layout/page-header';
-import { Card, CardContent } from '@/components/ui/card';
+import { Section } from '@/components/layout/section';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
@@ -49,25 +49,29 @@ export default function AdminSettingsPage() {
   if (!loaded) return <LoadingState message="Loading settings..." />;
 
   return (
-    <div className="space-y-6">
-      <PageHeader title="Settings" description="Team size limits apply to every cycle." />
-      <Card>
-        <CardContent>
-          <form onSubmit={save} className="space-y-4">
-            {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-            {saved && <InlineAlert tone="success">Settings saved.</InlineAlert>}
+    <div className="space-y-8">
+      <PageHeader title="Settings" description="Programme-wide rules that apply to every cycle." />
+      <form onSubmit={save}>
+        {error && <InlineAlert tone="danger" className="mb-4">{error}</InlineAlert>}
+        {saved && <InlineAlert tone="success" className="mb-4">Settings saved.</InlineAlert>}
+        <Section title="Team size" description="Limits for how many students a team holds.">
+          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
             <Field label="Minimum team size" description="Teams below this show an Incomplete badge. Nothing is blocked.">
               <Input type="number" min={1} max={50} value={min} onChange={(e) => { setMin(e.target.value); setSaved(false); }} required />
             </Field>
             <Field label="Maximum team size" description="Adding a student to a full team is refused.">
               <Input type="number" min={1} max={50} value={max} onChange={(e) => { setMax(e.target.value); setSaved(false); }} required />
             </Field>
-            <InlineAlert tone="info">Teams already outside the range are flagged, not changed. Nobody is removed when you lower the maximum.</InlineAlert>
+          </div>
+          <p className="mt-4 max-w-prose text-sm text-foreground-muted">
+            Teams already outside the range are flagged, not changed. Nobody is removed when you lower the maximum.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-4">
             <Button type="submit" loading={busy} disabled={!valid}>Save settings</Button>
             {!valid && <p className="text-caption text-foreground-muted">Use whole numbers from 1 to 50, with the minimum no larger than the maximum.</p>}
-          </form>
-        </CardContent>
-      </Card>
+          </div>
+        </Section>
+      </form>
     </div>
   );
 }
