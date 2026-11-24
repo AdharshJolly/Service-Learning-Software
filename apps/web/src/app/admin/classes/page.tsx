@@ -83,7 +83,7 @@ export default function AdminClassesPage() {
                 {cls.groups.length === 0 && <p className="text-sm text-foreground-muted">No groups. Groups are optional.</p>}
                 {cls.groups.map((g) => (
                   <Badge key={g.id} variant="info">
-                    {g.name} · {g.studentCount}
+                    {g.name}, {g.studentCount}
                     <button type="button" className="ml-2 underline" disabled={busy} onClick={() => act(() => api.deleteClassGroup(g.id), `Deleted group ${g.name}.`)}>Delete</button>
                   </Badge>
                 ))}
@@ -104,7 +104,7 @@ export default function AdminClassesPage() {
               <ul className="space-y-2">
                 {cls.faculty.map((f) => (
                   <li key={f.assignmentId} className="flex items-center justify-between gap-3 text-sm">
-                    <span>{f.name} · {f.groupId ? `Group ${cls.groups.find((g) => g.id === f.groupId)?.name ?? ''}` : 'Whole class'}</span>
+                    <span>{f.name}, {f.groupId ? `Group ${cls.groups.find((g) => g.id === f.groupId)?.name ?? ''}` : 'Whole class'}</span>
                     <Button size="sm" variant="outline" disabled={busy}
                       onClick={() => reassign(f.facultyId, (cur) => cur.filter((a) => !(a.className === cls.className && a.groupId === f.groupId)), `Removed ${f.name}.`)}>Remove</Button>
                   </li>
@@ -129,7 +129,7 @@ export default function AdminClassesPage() {
               <ul className="divide-y divide-border">
                 {cls.students.map((s) => (
                   <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                    <span>{s.name} <span className="text-foreground-muted">· {s.rollNumber} · {s.teamName}</span></span>
+                    <span>{s.name} <span className="text-foreground-muted">· {s.rollNumber}, {s.teamName}</span></span>
                     <Select aria-label={`Group for ${s.name}`} value={s.groupId ?? ''} disabled={busy || cls.groups.length === 0} className="w-40"
                       onChange={(e) => act(() => api.setStudentGroup(s.id, e.target.value || null), `Updated ${s.name}.`)}>
                       <option value="">No group</option>

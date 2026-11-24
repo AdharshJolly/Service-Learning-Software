@@ -166,7 +166,7 @@ export async function apiLogin(page: Page, email: string, password = PASSWORD): 
 /** Real login through the UI form. */
 export async function uiLogin(page: Page, email: string, password = PASSWORD) {
   await page.goto('/login');
-  await page.getByLabel('University Email').fill(email);
+  await page.getByLabel('University email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: /sign in/i }).click();
 }

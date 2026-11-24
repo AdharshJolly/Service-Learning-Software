@@ -7,7 +7,7 @@ import type { FacultyOverview } from '@/lib/api/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Users, ChevronRight, Activity, AlertTriangle, CheckCircle2, FolderKanban, ShieldAlert } from 'lucide-react';
+import { Users, Activity, AlertTriangle, CheckCircle2, FolderKanban, ShieldAlert } from 'lucide-react';
 import { ReportPanel } from '@/components/reports/report-panel';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
@@ -57,11 +57,11 @@ export default function FacultyDashboard() {
 
       <section aria-label="Summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-testid="overview-summary">
         <StatCard data-testid="stat-total-teams" title="Total Teams" value={summary.totalTeams.toString()} icon={Users} description="Assigned to you" />
-        <StatCard data-testid="stat-active-projects" title="Active Projects" value={summary.activeProjects.toString()} icon={FolderKanban}
+        <StatCard data-testid="stat-active-projects" title="Active projects" value={summary.activeProjects.toString()} icon={FolderKanban}
           description={summary.teamsWithoutActiveProject > 0 ? `${summary.teamsWithoutActiveProject} without an active project` : 'All teams are underway'} />
-        <StatCard data-testid="stat-pending-reviews" title="Pending Reviews" value={summary.pendingReviews.toString()} icon={Activity}
+        <StatCard data-testid="stat-pending-reviews" title="Pending reviews" value={summary.pendingReviews.toString()} icon={Activity}
           description={summary.pendingReviews === 1 ? 'Weekly update awaiting your feedback' : 'Weekly updates awaiting your feedback'} />
-        <StatCard data-testid="stat-needs-attention" title="Needs Attention" value={summary.teamsNeedingAttention.toString()} icon={AlertTriangle}
+        <StatCard data-testid="stat-needs-attention" title="Needs attention" value={summary.teamsNeedingAttention.toString()} icon={AlertTriangle}
           description={summary.teamsNeedingAttention === 1 ? 'Team requires action' : 'Teams require action'} />
       </section>
 
@@ -70,7 +70,7 @@ export default function FacultyDashboard() {
           <CardContent className="p-0">
             <EmptyState
               icon={Users}
-              title="No Teams Assigned"
+              title="No teams assigned"
               description="You have not been assigned any Service Learning teams for the current cycle. Check back later or contact the coordinator."
               className="border-none min-h-[300px]"
               data-testid="overview-empty"
@@ -95,11 +95,11 @@ export default function FacultyDashboard() {
                     <li key={`${a.teamId}-${a.code}-${a.reportingPeriodId ?? i}`} data-testid="overview-attention-item" data-code={a.code} data-team-id={a.teamId}
                       className="flex flex-col justify-between gap-2 py-3 text-sm sm:flex-row sm:items-center">
                       <div className="space-y-0.5">
-                        <p className="font-medium text-foreground">{a.teamName}{a.projectTitle ? <span className="font-normal text-foreground-muted"> · {a.projectTitle}</span> : null}</p>
+                        <p className="font-medium text-foreground">{a.teamName}{a.projectTitle ? <span className="font-normal text-foreground-muted">, {a.projectTitle}</span> : null}</p>
                         <p className="text-foreground-muted">{a.message}{fmt(a.since) ? ` (since ${fmt(a.since)})` : ''}</p>
                       </div>
                       <Button variant="outline" size="sm" className="shrink-0" onClick={() => router.push(`/faculty/teams/${a.teamId}`)}>
-                        Open team<ChevronRight className="h-4 w-4" aria-hidden="true" />
+                        Open team
                       </Button>
                     </li>
                   ))}
@@ -109,7 +109,7 @@ export default function FacultyDashboard() {
           </Card>
 
           <section aria-labelledby="teams-heading" className="space-y-4">
-            <SectionHeader id="teams-heading" title="Your Teams" description="Select a team to review their project proposals and weekly progress." />
+            <SectionHeader id="teams-heading" title="Your teams" description="Select a team to review their project proposals and weekly progress." />
             <Card>
               <CardContent className="p-0">
                 <div className="divide-y divide-border" data-testid="overview-teams">
@@ -138,7 +138,7 @@ export default function FacultyDashboard() {
                         </div>
                       </div>
                       <Button className="w-full shrink-0 sm:w-auto" onClick={() => router.push(`/faculty/teams/${t.teamId}`)}>
-                        Review Progress<ChevronRight className="h-4 w-4" aria-hidden="true" />
+                        Review progress
                       </Button>
                     </div>
                   ))}
