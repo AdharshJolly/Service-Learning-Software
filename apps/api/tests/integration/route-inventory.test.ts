@@ -50,6 +50,7 @@ const PROTECTED: Record<string, Role[]> = {
   'GET /api/users': A,
   'POST /api/users': A,
   'POST /api/admin/teams/bulk': A,
+  'GET /api/admin/teams': A,
   'POST /api/teams/:id/members': A,
   'DELETE /api/teams/:id/members/:studentId': A,
   'POST /api/teams/:id/members/:studentId/move': A,

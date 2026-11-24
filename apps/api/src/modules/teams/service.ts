@@ -112,7 +112,7 @@ export async function createTeam(body: CreateTeamInput) {
 }
 
 export async function updateTeam(teamId: string, body: UpdateTeamInput) {
-  const { name, cycleId, facultyId, studentRollNumbers } = body;
+  const { name, cycleId, facultyId, studentRollNumbers, leaderId } = body;
 
   const team = await db.transaction(async (tx) => {
     // Row lock: serializes against weekly-update/project writes (which share-lock the team), so the
@@ -171,6 +171,16 @@ export async function updateTeam(teamId: string, body: UpdateTeamInput) {
           await tx.insert(schema.teamMembers).values(membersData);
         }
       }
+    }
+
+    if (leaderId !== undefined) {
+      if (leaderId) {
+        const [m] = await tx.select({ s: schema.teamMembers.studentId }).from(schema.teamMembers)
+          .where(and(eq(schema.teamMembers.teamId, teamId), eq(schema.teamMembers.studentId, leaderId))).limit(1);
+        if (!m) throw new HttpError(400, 'The leader must be a member of the team', 'LEADER_NOT_MEMBER');
+      }
+      const [led] = await tx.update(schema.teams).set({ leaderId }).where(eq(schema.teams.id, teamId)).returning();
+      return led ?? updatedTeam;
     }
 
     return updatedTeam;

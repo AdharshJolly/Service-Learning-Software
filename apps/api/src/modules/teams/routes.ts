@@ -1,6 +1,6 @@
 import type { Hono, MiddlewareHandler } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { createCycleSchema, createTeamSchema, updateTeamSchema, createReportingPeriodSchema, teamMemberParamSchema, addTeamMemberSchema, moveTeamMemberSchema, uuidParamSchema, bulkSetupSchema, bulkQuerySchema } from '@service-learning/validation';
+import { createCycleSchema, createTeamSchema, updateTeamSchema, createReportingPeriodSchema, teamMemberParamSchema, addTeamMemberSchema, moveTeamMemberSchema, uuidParamSchema, bulkSetupSchema, bulkQuerySchema, teamOverviewQuerySchema } from '@service-learning/validation';
 import type { UserRow } from '../../sessions';
 import type { Env } from '../../shared/env';
 import type { AppContext } from '../../shared/app-context';
@@ -10,6 +10,7 @@ import {
   listCycles, createCycle, listTeams, createTeam, updateTeam, getTeamDetail, listStudents, listFaculty,
   listReportingPeriods, createReportingPeriod,
 } from './service';
+import { listTeamOverview } from './overview';
 import { addTeamMember, removeTeamMember, moveTeamMember } from './members';
 
 type Deps = {
@@ -27,6 +28,9 @@ export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
       const actor = c.get('user') as UserRow;
       return c.json(await bulkSetup(actor.id, c.req.valid('json'), c.req.valid('query').dryRun, ctx));
     });
+  app.get('/api/admin/teams', authMiddleware, roleMiddleware(['ADMIN']), zValidator('query', teamOverviewQuerySchema, validationHook), async (c) => {
+    return c.json(await listTeamOverview(c.req.valid('query')));
+  });
   app.get('/api/cycles', authMiddleware, async (c) => {
     return c.json(await listCycles(c.get('user') as UserRow));
   });
