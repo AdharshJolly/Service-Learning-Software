@@ -8,7 +8,7 @@ export function StatRow({ items, label, className }: { items: StatItem[]; label:
   return (
     <dl
       aria-label={label}
-      className={cn('grid divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface sm:grid-flow-col sm:auto-cols-fr sm:divide-x sm:divide-y-0', className)}
+      className={cn('grid divide-y divide-border overflow-hidden rounded-md border border-border bg-surface sm:grid-flow-col sm:auto-cols-fr sm:divide-x sm:divide-y-0', className)}
     >
       {items.slice(0, 4).map((s) => (
         <div key={s.label} className="p-4">

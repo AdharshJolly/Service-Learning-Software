@@ -10,7 +10,7 @@ interface PageHeaderProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'ti
 /** The single h1 of a page, with optional description and primary actions. */
 export function PageHeader({ title, description, children, className, ...props }: PageHeaderProps) {
   return (
-    <div className={cn('mb-6 flex flex-col justify-between gap-4 border-b border-border pb-4 sm:flex-row sm:items-end', className)} {...props}>
+    <div className={cn('mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end', className)} {...props}>
       <div className="min-w-0 space-y-1">
         <h1 className="text-h1 text-foreground">{title}</h1>
         {description && <p className="max-w-prose text-body-sm text-foreground-muted">{description}</p>}

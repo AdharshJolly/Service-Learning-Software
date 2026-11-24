@@ -91,7 +91,7 @@
     --ease-standard: cubic-bezier(0.2, 0, 0, 1);
     --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
-    --radius: 0.5rem;
+    --radius: 0.375rem;
 
     /* Legacy aliases -> semantic tokens */
     --card: var(--surface);
