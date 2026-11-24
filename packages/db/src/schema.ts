@@ -386,6 +386,7 @@ export const domainEventTypeEnum = pgEnum('domain_event_type', [
   'PROJECT_SUBMITTED', 'PROJECT_APPROVED', 'PROJECT_REJECTED', 'PROJECT_STARTED',
   'WEEKLY_UPDATE_SUBMITTED', 'WEEKLY_UPDATE_REVIEWED', 'WEEKLY_UPDATE_REVISION_REQUESTED', 'WEEKLY_UPDATE_RESUBMITTED',
   'FIELD_VISIT_RECORDED', 'EVIDENCE_UPLOADED', 'EVIDENCE_DELETED', 'COMMUNITY_ADDED', 'COMMUNITY_UPDATED',
+  'TEAM_CHANGE_APPROVED', 'TEAM_CHANGE_REJECTED',
 ]);
 
 // Milestone K (docs/notifications.md, ADR 25). The authoritative record that a workflow mutation happened: inserted by the

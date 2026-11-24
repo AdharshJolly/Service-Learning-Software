@@ -279,7 +279,8 @@ export interface ReportMeta {
 export type NotificationType =
   | 'PROJECT_SUBMITTED' | 'PROJECT_APPROVED' | 'PROJECT_REJECTED' | 'PROJECT_STARTED'
   | 'WEEKLY_UPDATE_SUBMITTED' | 'WEEKLY_UPDATE_REVIEWED' | 'WEEKLY_UPDATE_REVISION_REQUESTED' | 'WEEKLY_UPDATE_RESUBMITTED'
-  | 'FIELD_VISIT_RECORDED' | 'EVIDENCE_UPLOADED' | 'EVIDENCE_DELETED' | 'COMMUNITY_ADDED' | 'COMMUNITY_UPDATED';
+  | 'FIELD_VISIT_RECORDED' | 'EVIDENCE_UPLOADED' | 'EVIDENCE_DELETED' | 'COMMUNITY_ADDED' | 'COMMUNITY_UPDATED'
+  | 'TEAM_CHANGE_APPROVED' | 'TEAM_CHANGE_REJECTED';
 export interface NotificationItem {
   id: string;
   type: NotificationType;
@@ -346,4 +347,18 @@ export interface CreatedUserResult {
   emailSent: boolean;
   emailError?: string;
   inviteLink: string;
+}
+
+export type TeamChangeStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+export interface TeamChangeRequestRow {
+  id: string;
+  status: TeamChangeStatus;
+  reason: string;
+  decisionNote: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  student: { id: string; name: string; registerNumber: string; className: string | null };
+  fromTeam: { id: string; name: string };
+  toTeam: { id: string; name: string; fill: TeamFill };
+  requestedBy: { userId: string; name: string };
 }
