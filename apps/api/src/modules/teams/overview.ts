@@ -10,7 +10,7 @@ export async function listTeamOverview({ q, cycleId, page, pageSize }: TeamOverv
   const conditions = [];
   if (cycleId) conditions.push(eq(t.cycleId, cycleId));
   if (q) {
-    const like = `%${q.replace(/[\%_]/g, (m) => `\${m}`)}%`;
+    const like = `%${q.replace(/[\\%_]/g, (m) => '\\' + m)}%`;
     conditions.push(sql`(${t.name} ILIKE ${like} OR EXISTS (
       SELECT 1 FROM ${schema.teamMembers} tm JOIN ${schema.studentProfiles} sp ON sp.id = tm.student_id
       WHERE tm.team_id = ${t.id} AND (sp.name ILIKE ${like} OR sp.roll_number ILIKE ${like})))`);

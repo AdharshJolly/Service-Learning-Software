@@ -211,7 +211,7 @@ export default function BulkCreateTeamsPage() {
                 )}
               </div>
               {t.errors.map((e, i) => <p key={i} className="px-4 py-2 text-sm text-danger">{e.message}</p>)}
-              {t.faculty && <p className="px-4 py-2 text-sm">Faculty {t.faculty.email}: {t.faculty.status === 'ERROR' ? t.faculty.message : t.faculty.status === 'CREATED_USER' ? 'new account' : 'existing'}</p>}
+              {t.faculty && <p className="px-4 py-2 text-sm">Faculty {t.faculty.email}: {t.faculty.status === 'ERROR' || t.faculty.status === 'SKIPPED' ? t.faculty.message : t.faculty.status === 'CREATED_USER' ? 'new account' : 'existing'}</p>}
               <table className="w-full text-left text-sm">
                 <tbody>
                   {t.rows.map((r, i) => (

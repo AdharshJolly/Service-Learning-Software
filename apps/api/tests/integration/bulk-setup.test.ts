@@ -85,9 +85,10 @@ describe('POST /api/admin/teams/bulk', () => {
     const bad = stu({ email: undefined });
     const { body } = await run([
       { name: 'Good Team', students: [stu(), stu()] },
-      { name: 'Bad Team', students: [stu(), bad] },
+      { name: 'Bad Team', faculty: { email: 'skipfac@example.test', name: 'Skip Fac' }, students: [stu(), bad] },
     ], false);
     expect(body.teams.map((t) => t.status)).toEqual(['OK', 'SKIPPED']);
+    expect(body.teams[1]!.faculty?.status).toBe('SKIPPED');
     expect(body.teams[1]!.rows.map((r) => r.status)).toEqual(['SKIPPED', 'ERROR']);
     expect(body.teams[1]!.rows[1]!.code).toBe('MISSING_FIELDS');
     expect(await count(sql`SELECT count(*) c FROM teams WHERE name = 'Good Team'`)).toBe(1);

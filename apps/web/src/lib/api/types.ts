@@ -310,7 +310,7 @@ export interface BulkTeamResult {
   name: string;
   status: 'OK' | 'SKIPPED';
   teamCreated: boolean;
-  faculty?: { email: string; status: 'CREATED_USER' | 'REUSED' | 'ERROR'; message?: string; invite?: BulkInviteInfo };
+  faculty?: { email: string; status: 'CREATED_USER' | 'REUSED' | 'ERROR' | 'SKIPPED'; message?: string; invite?: BulkInviteInfo };
   errors: { code: string; message: string }[];
   rows: BulkRowResult[];
   fill?: { size: number; min: number; max: number; incomplete: boolean; full: boolean; overLimit: boolean };

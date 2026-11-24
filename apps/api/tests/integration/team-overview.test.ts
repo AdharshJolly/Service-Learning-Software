@@ -46,6 +46,8 @@ describe('GET /api/admin/teams', () => {
     const byReg = await get('?q=T-STU-A');
     expect(byReg.body.teams.map((t) => t.id)).toContain(FX.teamA);
     expect((await get('?q=%25')).body.total).toBe(0); // wildcard is escaped
+    expect((await get('?q=_')).body.total).toBe(0);
+    expect((await get('?q=%5C')).body.total).toBe(0); // backslash is escaped too
   });
 
   it('paginates and validates the query', async () => {

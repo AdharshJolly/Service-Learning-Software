@@ -61,6 +61,13 @@ describe('POST /api/users', () => {
     expect(await count(sql`SELECT count(*) c FROM admin_profiles WHERE name = 'New Admin'`)).toBe(1);
   });
 
+  it('/api/me returns the admin profile name for an admin account', async () => {
+    await rows(sql`INSERT INTO admin_profiles (user_id, name) VALUES (${FX.users.admin.id}, 'Seed Admin') ON CONFLICT (user_id) DO UPDATE SET name = 'Seed Admin'`);
+    const me = (await (await call('/api/me', { session: admin })).json()) as { user: { role: string; profile: { name: string } | null } };
+    expect(me.user.role).toBe('ADMIN');
+    expect(me.user.profile?.name).toBe('Seed Admin');
+  });
+
   it('rejects duplicate email, register number and employee id with stable codes and no orphan rows', async () => {
     const s = student(FX.teamA);
     expect((await post(s)).status).toBe(201);
@@ -70,11 +77,12 @@ describe('POST /api/users', () => {
     expect(((await dupEmail.json()) as { code: string }).code).toBe('EMAIL_TAKEN');
     const dupReg = await post({ ...student(FX.teamA), registerNumber: s.registerNumber });
     expect(((await dupReg.json()) as { code: string }).code).toBe('REGISTER_NUMBER_TAKEN');
-    const dupEmp = await post({ role: 'FACULTY', email: 'f-dup@example.test', name: 'X', employeeId: 'EMP-9' });
-    expect(dupEmp.status === 201 ? 'ok' : ((await dupEmp.json()) as { code: string }).code).toMatch(/ok|EMPLOYEE_ID_TAKEN/);
-    const dupEmp2 = await post({ role: 'FACULTY', email: 'f-dup2@example.test', name: 'X', employeeId: 'EMP-9' });
-    expect(dupEmp2.status).toBe(409);
-    expect(await count(sql`SELECT count(*) c FROM users`)).toBe(before + (dupEmp.status === 201 ? 1 : 0));
+    const firstEmp = await post({ role: 'FACULTY', email: 'f-dup@example.test', name: 'X', employeeId: 'EMP-DUP' });
+    expect(firstEmp.status).toBe(201);
+    const dupEmp = await post({ role: 'FACULTY', email: 'f-dup2@example.test', name: 'X', employeeId: 'EMP-DUP' });
+    expect(dupEmp.status).toBe(409);
+    expect(((await dupEmp.json()) as { code: string }).code).toBe('EMPLOYEE_ID_TAKEN');
+    expect(await count(sql`SELECT count(*) c FROM users`)).toBe(before + 1);
   });
 
   it('refuses a student without a team, with an unknown team and into a full team', async () => {
