@@ -23,7 +23,7 @@ export async function loadTeamFacts(team: TeamRow) {
   const [[cycle], members, faculty, [project], periods, updates] = await Promise.all([
     db.select({ id: schema.serviceLearningCycles.id, name: schema.serviceLearningCycles.name, academicYear: schema.serviceLearningCycles.academicYear })
       .from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, team.cycleId)).limit(1),
-    db.select({ id: schema.studentProfiles.id, name: schema.studentProfiles.name, rollNumber: schema.studentProfiles.rollNumber, programme: schema.studentProfiles.programme })
+    db.select({ id: schema.studentProfiles.id, name: schema.studentProfiles.name, rollNumber: schema.studentProfiles.rollNumber, className: schema.studentProfiles.section })
       .from(schema.teamMembers).innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
       .where(eq(schema.teamMembers.teamId, team.id)).orderBy(schema.studentProfiles.name),
     db.select({ id: schema.facultyProfiles.id, name: schema.facultyProfiles.name, department: schema.facultyProfiles.department })

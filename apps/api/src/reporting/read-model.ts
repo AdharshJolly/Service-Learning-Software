@@ -30,7 +30,7 @@ export async function readTeamReportInput(tx: Tx, teamId: string, now: Date): Pr
 
   const [[cycle], members, faculty, [project], periods, updates] = await Promise.all([
     tx.select().from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, team.cycleId)).limit(1),
-    tx.select({ id: schema.studentProfiles.id, name: schema.studentProfiles.name, rollNumber: schema.studentProfiles.rollNumber, programme: schema.studentProfiles.programme })
+    tx.select({ id: schema.studentProfiles.id, name: schema.studentProfiles.name, rollNumber: schema.studentProfiles.rollNumber, className: schema.studentProfiles.section })
       .from(schema.teamMembers).innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
       .where(eq(schema.teamMembers.teamId, team.id)),
     tx.select({ id: schema.facultyProfiles.id, name: schema.facultyProfiles.name, department: schema.facultyProfiles.department })
