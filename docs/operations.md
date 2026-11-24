@@ -75,7 +75,19 @@ function doPost(e) {
 }
 ```
 
+## Account management (admin)
+
+- **Create users**: Admin > Users > Create user (student, faculty, admin). A student needs name, email, register number, class and a team with room. Resend invite and Reset password are on each user row; reset revokes sessions.
+- **Bulk setup**: Admin > Teams > Create teams (bulk). One row per student (Team, Register no, Name, Email, Class, optional Group, optional Faculty email/name). Run **Preview** first (nothing is saved), then **Create**. A team with any bad row is skipped whole (its faculty row shows `SKIPPED`); other teams are saved. Max 300 rows per call. Existing students need only a register number; one already in another team fails the row, nothing is moved silently. Unsent invites appear in the result with copyable links.
+- **Team size** (Admin > Settings): minimum (default 2) only flags a team as "Incomplete"; maximum (default 6) is a hard block (`409 TEAM_FULL`) on create, add, move and request approval. 1 <= min <= max <= 50. Lowering the maximum never removes anyone; larger teams show "Over limit".
+- **Classes** (Admin > Classes): per cycle, create groups inside a class, put students in groups, and allot faculty to a whole class or specific groups (many-to-many). Faculty covering a team's class are listed first in the team's faculty picker; nothing is auto-assigned.
+- **Roster changes** are admin-only. Faculty raise a change request from their team page; the admin approves or rejects in Admin > Requests. Approval re-checks capacity (a full target returns `TEAM_FULL` and the request stays pending). The faculty member is notified of the decision.
+- Every account, membership, settings and request change is written to the append-only `audit_events` table.
+
 ## Known gaps
+
+- Invite sending is sequential and unthrottled beyond the mailer; on the `webhook` provider a large bulk run may exceed the daily quota (rows are reported as not sent).
+- Playwright does not cover the bulk, settings, classes or requests pages yet; they are covered by API integration tests only.
 
 - No database backups on staging.
 - Playwright end-to-end tests do not run in CI.
