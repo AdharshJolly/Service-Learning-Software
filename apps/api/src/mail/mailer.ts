@@ -18,11 +18,22 @@ export interface Mailer {
   send(message: MailMessage): Promise<MailResult>;
 }
 
-/** Development default: prints the message (including the link) to the server log. Nothing leaves the process. */
+/**
+ * Development default: prints the message (including the link) to the server log. Nothing leaves the process.
+ * With `redact` (production) the body, which holds a live account token, is never logged and the send is reported as
+ * not delivered, so the admin gets the copyable link instead of a false "email sent".
+ */
 export class LogMailer implements Mailer {
   readonly provider = 'log' as const;
-  constructor(private readonly write: (line: string) => void = (l) => console.info(l)) {}
+  constructor(
+    private readonly write: (line: string) => void = (l) => console.info(l),
+    private readonly redact = false,
+  ) {}
   async send(message: MailMessage): Promise<MailResult> {
+    if (this.redact) {
+      this.write(`[mail:log] to=${message.to} subject="${message.subject}" not sent: no mail provider configured`);
+      return { ok: false, error: 'No mail provider is configured (MAIL_PROVIDER=log)' };
+    }
     this.write(`[mail:log] to=${message.to} subject="${message.subject}"\n${message.text}`);
     return { ok: true };
   }
@@ -104,8 +115,8 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-export function createMailer(cfg: MailConfig): Mailer {
+export function createMailer(cfg: MailConfig, isProduction = false): Mailer {
   if (cfg.provider === 'smtp' && cfg.smtp) return new SmtpMailer(cfg.smtp, cfg.from);
   if (cfg.provider === 'webhook' && cfg.webhook) return new WebhookMailer(cfg.webhook, cfg.from);
-  return new LogMailer();
+  return new LogMailer(undefined, isProduction);
 }
