@@ -1,4 +1,5 @@
 import type { AppConfig } from '../config';
+import type { Mailer } from '../mail/mailer';
 import type { SessionEvents } from './session-events';
 
 /**
@@ -9,4 +10,5 @@ import type { SessionEvents } from './session-events';
 export interface AppContext {
   config: AppConfig;
   sessionEvents: SessionEvents;
+  mailer: Mailer;
 }

@@ -23,6 +23,7 @@
     "@service-learning/validation": "workspace:*",
     "argon2": "^0.45.2",
     "hono": "^4.13.19",
+    "nodemailer": "^10.6.1",
     "pdf-lib": "^1.17.1",
     "pptxgenjs": "^4.0.1"
   },
