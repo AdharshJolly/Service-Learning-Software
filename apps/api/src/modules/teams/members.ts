@@ -62,24 +62,28 @@ export async function removeTeamMember(actorUserId: string, teamId: string, stud
   });
 }
 
-/** Moves a student from `fromTeamId` to `toTeamId`. Both teams are locked in id order so concurrent moves cannot deadlock. */
+/** Moves a student between two teams inside the caller's transaction. Locks both teams in id order so concurrent moves cannot deadlock. */
+export async function moveMemberTx(tx: Tx, actorUserId: string, fromTeamId: string, studentId: string, toTeamId: string, metadata: Record<string, unknown> = {}) {
+  if (fromTeamId === toTeamId) throw new HttpError(400, 'Choose a different team', 'SAME_TEAM');
+  const locked = await tx.select().from(schema.teams).where(inArray(schema.teams.id, [fromTeamId, toTeamId])).orderBy(schema.teams.id).for('update');
+  const from = locked.find((t) => t.id === fromTeamId);
+  const to = locked.find((t) => t.id === toTeamId);
+  if (!from || !to) throw new HttpError(404, 'Team not found', 'TEAM_NOT_FOUND');
+  const [cycle] = await tx.select({ status: schema.serviceLearningCycles.status }).from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, to.cycleId));
+  if (cycle?.status === 'COMPLETED') throw new HttpError(409, 'This cycle is completed; its teams cannot gain members', 'CYCLE_COMPLETED');
+  const student = await loadStudent(tx, studentId);
+  const [membership] = await tx.select().from(schema.teamMembers).where(eq(schema.teamMembers.studentId, studentId));
+  if (!membership || membership.teamId !== fromTeamId) throw new HttpError(404, 'Student is not in this team', 'NOT_A_MEMBER');
+  await assertTeamHasRoom(tx, toTeamId);
+  await tx.delete(schema.teamMembers).where(eq(schema.teamMembers.studentId, studentId));
+  if (from.leaderId === studentId) await tx.update(schema.teams).set({ leaderId: null }).where(eq(schema.teams.id, fromTeamId));
+  await tx.insert(schema.teamMembers).values({ teamId: toTeamId, studentId });
+  await recordAudit(tx, { actorUserId, action: 'TEAM_MEMBER_MOVED', targetUserId: student.userId, teamId: toTeamId, metadata: { studentId, fromTeamId, toTeamId, ...metadata } });
+  return { teamId: toTeamId, studentId };
+}
+
+/** Moves a student from `fromTeamId` to `toTeamId` (admin action). */
 export async function moveTeamMember(actorUserId: string, fromTeamId: string, studentId: string, toTeamId: string) {
   if (fromTeamId === toTeamId) throw new HttpError(400, 'Choose a different team', 'SAME_TEAM');
-  return db.transaction(async (tx) => {
-    const locked = await tx.select().from(schema.teams).where(inArray(schema.teams.id, [fromTeamId, toTeamId])).orderBy(schema.teams.id).for('update');
-    const from = locked.find((t) => t.id === fromTeamId);
-    const to = locked.find((t) => t.id === toTeamId);
-    if (!from || !to) throw new HttpError(404, 'Team not found', 'TEAM_NOT_FOUND');
-    const [cycle] = await tx.select({ status: schema.serviceLearningCycles.status }).from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, to.cycleId));
-    if (cycle?.status === 'COMPLETED') throw new HttpError(409, 'This cycle is completed; its teams cannot gain members', 'CYCLE_COMPLETED');
-    const student = await loadStudent(tx, studentId);
-    const [membership] = await tx.select().from(schema.teamMembers).where(eq(schema.teamMembers.studentId, studentId));
-    if (!membership || membership.teamId !== fromTeamId) throw new HttpError(404, 'Student is not in this team', 'NOT_A_MEMBER');
-    await assertTeamHasRoom(tx, toTeamId);
-    await tx.delete(schema.teamMembers).where(eq(schema.teamMembers.studentId, studentId));
-    if (from.leaderId === studentId) await tx.update(schema.teams).set({ leaderId: null }).where(eq(schema.teams.id, fromTeamId));
-    await tx.insert(schema.teamMembers).values({ teamId: toTeamId, studentId });
-    await recordAudit(tx, { actorUserId, action: 'TEAM_MEMBER_MOVED', targetUserId: student.userId, teamId: toTeamId, metadata: { studentId, fromTeamId, toTeamId } });
-    return { teamId: toTeamId, studentId };
-  });
+  return db.transaction((tx) => moveMemberTx(tx, actorUserId, fromTeamId, studentId, toTeamId));
 }

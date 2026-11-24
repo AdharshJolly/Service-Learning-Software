@@ -7,10 +7,11 @@ export const DOMAIN_EVENT_TYPES = [
   'PROJECT_SUBMITTED', 'PROJECT_APPROVED', 'PROJECT_REJECTED', 'PROJECT_STARTED',
   'WEEKLY_UPDATE_SUBMITTED', 'WEEKLY_UPDATE_REVIEWED', 'WEEKLY_UPDATE_REVISION_REQUESTED', 'WEEKLY_UPDATE_RESUBMITTED',
   'FIELD_VISIT_RECORDED', 'EVIDENCE_UPLOADED', 'EVIDENCE_DELETED', 'COMMUNITY_ADDED', 'COMMUNITY_UPDATED',
+  'TEAM_CHANGE_APPROVED', 'TEAM_CHANGE_REJECTED',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
-export type EntityType = 'project' | 'weekly_update' | 'field_visit' | 'evidence' | 'community';
+export type EntityType = 'project' | 'weekly_update' | 'field_visit' | 'evidence' | 'community' | 'team_change_request';
 export type RecipientRole = 'STUDENT' | 'FACULTY' | 'ADMIN';
 
 /** Facts the caller already holds inside the mutation. Only what the sentence needs; never free text from a request body except titles. */
@@ -23,6 +24,9 @@ export interface EventPayload {
   visitTitle?: string;
   evidenceId?: string;
   communityName?: string;
+  studentName?: string;
+  toTeamName?: string;
+  note?: string;
 }
 
 export interface DomainEventInput {
@@ -94,6 +98,8 @@ export function describeNotification(
     case 'EVIDENCE_UPLOADED': return { title: 'Evidence uploaded', body: `${actor} uploaded evidence${p.visitTitle ? ` to “${p.visitTitle}”` : ''}${forTeam}.` };
     case 'EVIDENCE_DELETED': return { title: 'Evidence deleted', body: `${actor} deleted evidence${p.visitTitle ? ` from “${p.visitTitle}”` : ''}${forTeam}.` };
     case 'COMMUNITY_ADDED': return { title: 'Community added', body: `${actor} added the community${p.communityName ? ` “${p.communityName}”` : ''}${forTeam}.` };
+    case 'TEAM_CHANGE_APPROVED': return { title: 'Team change approved', body: `${actor} approved your request to move ${p.studentName ?? 'a student'} to ${p.toTeamName ?? 'another team'}.` };
+    case 'TEAM_CHANGE_REJECTED': return { title: 'Team change rejected', body: `${actor} rejected your request to move ${p.studentName ?? 'a student'} to ${p.toTeamName ?? 'another team'}${p.note ? `: ${p.note}` : '.'}` };
     case 'COMMUNITY_UPDATED': return { title: 'Community updated', body: `${actor} updated the community${p.communityName ? ` “${p.communityName}”` : ''}${forTeam}.` };
   }
 }

@@ -105,6 +105,28 @@ export async function recordDomainEvent(tx: Tx, input: DomainEventInput): Promis
     .returning();
 }
 
+/**
+ * Like `recordDomainEvent`, but for one named recipient instead of the team's members (used when only the requester
+ * should hear, e.g. the faculty who asked for a team change). Same transaction and dedupe guarantees.
+ */
+export async function recordDirectNotification(tx: Tx, input: DomainEventInput & { recipientUserId: string; recipientRole: RecipientRole }): Promise<NotificationRow[]> {
+  const [team] = await tx.select({ name: schema.teams.name }).from(schema.teams).where(eq(schema.teams.id, input.teamId)).limit(1);
+  if (!team) throw new Error('recordDirectNotification: unknown team');
+  const actorName = await actorDisplayName(tx, input.actorUserId);
+  const [event] = await tx.insert(schema.domainEvents).values({
+    type: input.type, actorUserId: input.actorUserId, actorDisplayName: actorName, teamId: input.teamId,
+    entityType: input.entityType, entityId: input.entityId, payload: input.payload,
+  }).returning({ id: schema.domainEvents.id });
+  if (!event) throw new Error('recordDirectNotification: event insert returned no row');
+  const text = describeNotification(input.type, { actor: actorName, teamName: team.name, payload: input.payload }, input.recipientRole);
+  return tx.insert(schema.notifications).values({
+    recipientUserId: input.recipientUserId, type: input.type, title: text.title, body: text.body,
+    actorUserId: input.actorUserId, actorDisplayName: actorName, entityType: input.entityType, entityId: input.entityId,
+    metadata: { teamId: input.teamId, teamName: team.name, ...input.payload }, sourceEventId: event.id,
+    dedupeKey: dedupeKeyFor(input.type, input.occurrenceKey),
+  }).onConflictDoNothing({ target: [schema.notifications.recipientUserId, schema.notifications.dedupeKey] }).returning();
+}
+
 /** Live delivery. Called only after the transaction committed; never throws (the rows are already durable). */
 export function publishNotifications(rows: readonly NotificationRow[]): void {
   for (const n of rows) {
