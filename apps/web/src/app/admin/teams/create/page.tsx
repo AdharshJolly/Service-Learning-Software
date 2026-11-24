@@ -3,134 +3,116 @@
 import { useState, useEffect, ClipboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
+import type { BulkResult, Cycle } from '@/lib/api/types';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
-import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
-import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Download, Eye } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 
-const NUM_STUDENTS = 6;
-const COLS = ['Team Name'];
-for (let i = 1; i <= NUM_STUDENTS; i++) {
-  COLS.push(`Student ${i} Name`);
-  COLS.push(`Student ${i} RegNo`);
+const COLS = ['Team', 'Register no', 'Name', 'Email', 'Class', 'Group (optional)', 'Faculty email', 'Faculty name'];
+const MAX_ROWS = 300;
+const blankRow = () => Array<string>(COLS.length).fill('');
+const blankGrid = (n: number) => Array.from({ length: n }, blankRow);
+
+/** One request body from the filled rows: rows with the same team name are one team; the faculty comes from any row of the team. */
+function buildTeams(grid: string[][]) {
+  const teams = new Map<string, { name: string; faculty?: { email: string; name: string }; students: Record<string, string>[] }>();
+  for (const r of grid) {
+    const [team, reg, name, email, cls, group, fEmail, fName] = r.map((c) => c.trim());
+    if (!team || !reg) continue;
+    const key = team.toLowerCase();
+    const t = teams.get(key) ?? { name: team, students: [] };
+    if (fEmail && !t.faculty) t.faculty = { email: fEmail, name: fName ?? '' };
+    t.students.push({ registerNumber: reg, name: name ?? '', email: email ?? '', className: cls ?? '', groupName: group ?? '' });
+    teams.set(key, t);
+  }
+  return Array.from(teams.values());
+}
+
+function downloadInviteCsv(result: BulkResult) {
+  const lines = ['team,register_no,email,sent,link'];
+  const q = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  for (const t of result.teams) {
+    if (t.faculty?.invite) lines.push([q(t.name), q('faculty'), q(t.faculty.email), String(t.faculty.invite.sent), q(t.faculty.invite.link)].join(','));
+    for (const r of t.rows) if (r.invite) lines.push([q(t.name), q(r.registerNumber), q(r.email ?? ''), String(r.invite.sent), q(r.invite.link)].join(','));
+  }
+  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'invite-links.csv';
+  a.click();
+  URL.revokeObjectURL(url);
 }
 
 export default function BulkCreateTeamsPage() {
   const router = useRouter();
-  const [grid, setGrid] = useState<string[][]>(Array(10).fill([]).map(() => Array(COLS.length).fill('')));
-  const [cycles, setCycles] = useState<any[]>([]);
-  const [faculty, setFaculty] = useState<any[]>([]);
-  
-  const [showModal, setShowModal] = useState(false);
-  const [selectedCycleId, setSelectedCycleId] = useState('');
-  const [selectedFacultyId, setSelectedFacultyId] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [grid, setGrid] = useState<string[][]>(blankGrid(12));
+  const [cycles, setCycles] = useState<Cycle[]>([]);
+  const [cycleId, setCycleId] = useState('');
+  const [busy, setBusy] = useState<'preview' | 'create' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<BulkResult | null>(null);
 
   useEffect(() => {
-    async function load() {
-      try {
-        const [cData, fData] = await Promise.all([api.getCycles(), api.getFaculty()]);
-        setCycles(cData.cycles);
-        setFaculty(fData.faculty);
-      } catch (err: unknown) {
-        // Submission stays blocked until a cycle/faculty is chosen, so say why the selectors are empty.
-        setFormError(err instanceof Error ? `Could not load cycles and faculty: ${err.message}` : 'Could not load cycles and faculty.');
-      }
-    }
-    load();
+    api.getCycles()
+      .then((d) => setCycles(d.cycles.filter((c) => c.status !== 'COMPLETED')))
+      .catch((err: unknown) => setError(err instanceof Error ? `Could not load cycles: ${err.message}` : 'Could not load cycles.'));
   }, []);
 
-  const handleCellChange = (rowIndex: number, colIndex: number, val: string) => {
-    const newGrid = [...grid];
-    newGrid[rowIndex] = [...newGrid[rowIndex]];
-    newGrid[rowIndex][colIndex] = val;
-    setGrid(newGrid);
+  const setCell = (r: number, c: number, v: string) => {
+    setResult(null); // an edited grid invalidates the preview
+    setGrid((g) => g.map((row, i) => (i === r ? row.map((x, j) => (j === c ? v : x)) : row)));
   };
 
   const handlePaste = (e: ClipboardEvent<HTMLInputElement>, startRow: number, startCol: number) => {
+    const text = e.clipboardData.getData('text/plain');
+    if (!text) return;
     e.preventDefault();
-    const pasteData = e.clipboardData.getData('text/plain');
-    if (!pasteData) return;
-
-    const rows = pasteData.split(/\r?\n/);
-    const newGrid = [...grid];
-
-    rows.forEach((rowStr, i) => {
-      const r = startRow + i;
-      if (r >= newGrid.length) {
-        newGrid.push(Array(COLS.length).fill('')); // add rows if needed
-      }
-      const cells = rowStr.split('\t');
-      newGrid[r] = [...newGrid[r]];
-      cells.forEach((cellVal, j) => {
-        const c = startCol + j;
-        if (c < COLS.length) {
-          newGrid[r][c] = cellVal.trim();
-        }
-      });
-    });
-
-    setGrid(newGrid);
-  };
-
-  const addMoreRows = () => {
-    setGrid([...grid, ...Array(5).fill([]).map(() => Array(COLS.length).fill(''))]);
-  };
-
-  const handleSubmit = async () => {
-    if (!selectedCycleId || !selectedFacultyId) {
-      setFormError('Please select both a Cycle and a Faculty member.');
-      return;
-    }
-    setSubmitting(true);
-    setFormError(null);
-
-    // Filter out rows without a team name
-    const validRows = grid.filter(row => row[0].trim() !== '');
-    const created: string[][] = [];
-
-    try {
-      for (const row of validRows) {
-        const teamName = row[0].trim();
-        const studentRollNumbers: string[] = [];
-        
-        // Extract roll numbers (columns 2, 4, 6, 8, 10, 12 based on 0-index)
-        for (let i = 1; i <= NUM_STUDENTS; i++) {
-          const regNoCol = i * 2;
-          const regNo = row[regNoCol]?.trim();
-          if (regNo) {
-            studentRollNumbers.push(regNo);
-          }
-        }
-
-        await api.createTeam({
-          name: teamName,
-          cycleId: selectedCycleId,
-          facultyId: selectedFacultyId,
-          studentRollNumbers: studentRollNumbers.length > 0 ? studentRollNumbers : undefined,
+    setResult(null);
+    const lines = text.replace(/\r?\n$/, '').split(/\r?\n/);
+    setGrid((g) => {
+      const next = g.map((r) => [...r]);
+      lines.forEach((line, i) => {
+        while (next.length <= startRow + i) next.push(blankRow());
+        line.split('\t').forEach((cell, j) => {
+          if (startCol + j < COLS.length) next[startRow + i]![startCol + j] = cell.trim();
         });
-        created.push(row);
+      });
+      return next;
+    });
+  };
+
+  const filled = grid.filter((r) => r[0]?.trim() && r[1]?.trim()).length;
+
+  const submit = async (dryRun: boolean) => {
+    if (!cycleId) return setError('Choose a cycle first.');
+    const teams = buildTeams(grid);
+    if (teams.length === 0) return setError('Add at least one row with a team and a register number.');
+    if (filled > MAX_ROWS) return setError(`At most ${MAX_ROWS} students per submit; you have ${filled}.`);
+    setBusy(dryRun ? 'preview' : 'create');
+    setError(null);
+    try {
+      const res = await api.bulkSetup({ cycleId, teams }, dryRun);
+      setResult(res);
+      if (!dryRun) {
+        // Keep only the rows of teams that were NOT saved, so a retry cannot create anything twice.
+        const saved = new Set(res.teams.filter((t) => t.status === 'OK').map((t) => t.name.toLowerCase()));
+        setGrid((g) => {
+          const left = g.filter((r) => !saved.has((r[0] ?? '').trim().toLowerCase()) || !(r[1] ?? '').trim());
+          return left.length ? left : blankGrid(5);
+        });
       }
-      router.push('/admin/dashboard');
     } catch (err: unknown) {
-      const failed = validRows[created.length]?.[0].trim();
-      const reason = err instanceof Error ? err.message : 'Request failed';
-      // Teams are created one by one. Drop the rows that already exist so a retry cannot create them twice.
-      if (created.length > 0) setGrid(grid.filter(row => !created.includes(row)));
-      setFormError(
-        `${created.length} of ${validRows.length} teams were created. Could not create "${failed}": ${reason}` +
-        (created.length > 0 ? ' The created teams were removed from the grid; fix the problem and submit again.' : ''),
-      );
-      setSubmitting(false);
+      setError(err instanceof Error ? err.message : 'Request failed');
+    } finally {
+      setBusy(null);
     }
   };
 
-  const teamCount = grid.filter(r => r[0].trim() !== '').length;
+  const committed = result && !result.dryRun;
 
   return (
     <div className="space-y-6 pb-20">
@@ -141,38 +123,44 @@ export default function BulkCreateTeamsPage() {
         </Button>
       </div>
       <PageHeader
-        title="Mass Create Teams"
-        description="Copy and paste team and student data from Excel. Each row represents a new team."
+        title="Bulk team setup"
+        description="Paste one row per student. Rows with the same team name form one team. New students get an invite email; existing students need only a register number."
       />
+
+      <Card className="space-y-4 p-4">
+        <Field label="Service Learning Cycle">
+          <Select value={cycleId} onChange={(e) => { setCycleId(e.target.value); setResult(null); }}>
+            <option value="">Select a cycle...</option>
+            {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </Select>
+        </Field>
+        {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+      </Card>
 
       <Card className="overflow-hidden">
         <div className="w-full overflow-x-auto">
           <table className="w-full min-w-max border-collapse text-left text-sm">
-            <caption className="sr-only">Teams to create, one row per team</caption>
+            <caption className="sr-only">Students to set up, one row per student</caption>
             <thead className="border-b border-border bg-surface-sunken text-caption uppercase text-foreground-muted">
               <tr>
                 <th scope="col" className="w-8 border-r border-border px-1 py-3 text-center">#</th>
-                {COLS.map((c, i) => (
-                  <th key={i} scope="col" className="border-r border-border px-4 py-3 font-semibold tracking-wider">
-                    {c}
-                  </th>
-                ))}
+                {COLS.map((c) => <th key={c} scope="col" className="border-r border-border px-4 py-3 font-semibold tracking-wider">{c}</th>)}
               </tr>
             </thead>
             <tbody>
-              {grid.map((row, rowIndex) => (
-                <tr key={rowIndex} className="border-b border-border hover:bg-hover">
-                  <td className="border-r border-border px-1 py-2 text-center text-foreground-muted">{rowIndex + 1}</td>
-                  {row.map((cell, colIndex) => (
-                    <td key={colIndex} className="border-r border-border p-0">
+              {grid.map((row, ri) => (
+                <tr key={ri} className="border-b border-border hover:bg-hover">
+                  <td className="border-r border-border px-1 py-2 text-center text-foreground-muted">{ri + 1}</td>
+                  {row.map((cell, ci) => (
+                    <td key={ci} className="border-r border-border p-0">
                       <input
                         type="text"
-                        aria-label={`Row ${rowIndex + 1} ${COLS[colIndex]}`}
-                        className="h-full min-h-[44px] lg:min-h-[40px] w-full bg-transparent px-3 py-2 transition-colors duration-fast focus:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                        aria-label={`Row ${ri + 1} ${COLS[ci]}`}
+                        className="h-full min-h-[44px] w-full min-w-[9rem] bg-transparent px-3 py-2 transition-colors duration-fast focus:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:min-h-[40px]"
                         value={cell}
-                        onChange={(e) => handleCellChange(rowIndex, colIndex, e.target.value)}
-                        onPaste={(e) => handlePaste(e, rowIndex, colIndex)}
-                        placeholder={rowIndex === 0 && colIndex === 0 ? "Paste from Excel here..." : ""}
+                        onChange={(e) => setCell(ri, ci, e.target.value)}
+                        onPaste={(e) => handlePaste(e, ri, ci)}
+                        placeholder={ri === 0 && ci === 0 ? 'Paste from Excel here...' : ''}
                       />
                     </td>
                   ))}
@@ -181,53 +169,72 @@ export default function BulkCreateTeamsPage() {
             </tbody>
           </table>
         </div>
-        <div className="flex items-center justify-between border-t border-border bg-surface-sunken p-4">
-          <Button variant="outline" size="sm" onClick={addMoreRows}>
-            + Add more rows
-          </Button>
-          <Button onClick={() => setShowModal(true)}>
-            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            Review & Submit
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-sunken p-4">
+          <Button variant="outline" size="sm" onClick={() => setGrid((g) => [...g, ...blankGrid(5)])}>+ Add more rows</Button>
+          <span className="text-sm text-foreground-muted">{filled} student rows</span>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => submit(true)} loading={busy === 'preview'} disabled={busy !== null}>
+              <Eye className="h-4 w-4" aria-hidden="true" />
+              Preview
+            </Button>
+            <Button onClick={() => submit(false)} loading={busy === 'create'} disabled={busy !== null}>
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              Create
+            </Button>
+          </div>
         </div>
       </Card>
 
-      <Dialog open={showModal} onOpenChange={(o) => { if (!submitting) setShowModal(o); }}>
-        <DialogContent
-          title="Assign Faculty & Cycle"
-          description={`Select the faculty member who will guide these ${teamCount} teams.`}
-        >
-          <div className="space-y-5">
-            <Field label="Service Learning Cycle">
-              <Select value={selectedCycleId} onChange={e => setSelectedCycleId(e.target.value)}>
-                <option value="">Select a cycle...</option>
-                {cycles.map(c => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </Select>
-            </Field>
-
-            <Field label="Faculty Advisor">
-              <Select value={selectedFacultyId} onChange={e => setSelectedFacultyId(e.target.value)}>
-                <option value="">Select a faculty member...</option>
-                {faculty.map(f => (
-                  <option key={f.id} value={f.id}>{f.name} ({f.department})</option>
-                ))}
-              </Select>
-            </Field>
-
-            {formError && <InlineAlert tone="danger">{formError}</InlineAlert>}
+      {result && (
+        <Card className="space-y-4 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">{committed ? 'Result' : 'Preview (nothing saved yet)'}</h2>
+            {committed && result.teams.some((t) => t.rows.some((r) => r.invite) || t.faculty?.invite) && (
+              <Button variant="outline" size="sm" onClick={() => downloadInviteCsv(result)}>
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Download invite links (CSV)
+              </Button>
+            )}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowModal(false)} disabled={submitting}>
-              Cancel
-            </Button>
-            <Button onClick={handleSubmit} loading={submitting}>
-              {submitting ? 'Assigning...' : 'Assign Teams'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          <p className="text-sm text-foreground-muted">
+            {result.summary.teamsOk} teams {committed ? 'saved' : 'ready'}, {result.summary.teamsSkipped} skipped; {result.summary.usersCreated} accounts {committed ? 'created' : 'to create'}, {result.summary.studentsPlaced} students placed, {result.summary.rowErrors} row errors.
+            {committed && ` Invites: ${result.summary.invitesSent} sent, ${result.summary.invitesNotSent} not sent (use the CSV).`}
+          </p>
+          {result.teams.map((t) => (
+            <div key={t.name} className="rounded-md border border-border">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-sunken px-4 py-2">
+                <span className="font-medium">{t.name} <span className="text-foreground-muted">({t.status === 'OK' ? (t.teamCreated ? 'new team' : 'existing team') : 'skipped, nothing saved'})</span></span>
+                {t.fill && (
+                  <span className="text-sm text-foreground-muted">
+                    {t.fill.size} / {t.fill.max}{t.fill.incomplete ? ` · below minimum of ${t.fill.min}` : ''}{t.fill.overLimit ? ' · over limit' : ''}
+                  </span>
+                )}
+              </div>
+              {t.errors.map((e, i) => <p key={i} className="px-4 py-2 text-sm text-danger">{e.message}</p>)}
+              {t.faculty && <p className="px-4 py-2 text-sm">Faculty {t.faculty.email}: {t.faculty.status === 'ERROR' ? t.faculty.message : t.faculty.status === 'CREATED_USER' ? 'new account' : 'existing'}</p>}
+              <table className="w-full text-left text-sm">
+                <tbody>
+                  {t.rows.map((r, i) => (
+                    <tr key={i} className="border-t border-border">
+                      <td className="px-4 py-2">{r.registerNumber}</td>
+                      <td className="px-4 py-2">{r.status === 'CREATED_USER' ? 'New account' : r.status === 'REUSED' ? 'Existing student' : r.status === 'SKIPPED' ? 'Not saved' : 'Error'}</td>
+                      <td className="px-4 py-2 text-foreground-muted">
+                        {r.message}
+                        {r.invite && (r.invite.sent ? ' Invite sent.' : ` Invite not sent${r.invite.error ? `: ${r.invite.error}` : ''}.`)}
+                      </td>
+                      <td className="px-4 py-2 text-right">
+                        {r.invite && !r.invite.sent && (
+                          <Button variant="ghost" size="sm" onClick={() => navigator.clipboard?.writeText(r.invite!.link)}>Copy link</Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </Card>
+      )}
     </div>
   );
 }

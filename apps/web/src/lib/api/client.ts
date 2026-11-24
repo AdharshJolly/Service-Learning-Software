@@ -6,7 +6,7 @@ import type {
 import { API_URL } from './config';
 import type {
   AdminUser, AdminUserPage, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
-  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage,
+  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage, BulkResult,
 } from './types';
 
 /** Fired when the API answers 401 to an authenticated request. */
@@ -126,6 +126,8 @@ export const api = {
   createTeam: (body: CreateTeamInput) => request<{ team: Team }>('POST', '/api/teams', body),
   updateTeam: (id: string, body: UpdateTeamInput) =>
     request<{ team: Team }>('PATCH', `/api/teams/${encodeURIComponent(id)}`, body),
+
+  bulkSetup: (body: unknown, dryRun: boolean) => request<BulkResult>('POST', `/api/admin/teams/bulk?dryRun=${dryRun}`, body),
 
   getUsers: (opts: { q?: string; role?: string; status?: string; page?: number; pageSize?: number } = {}) => {
     const qs = new URLSearchParams();
