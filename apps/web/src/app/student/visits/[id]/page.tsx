@@ -48,7 +48,7 @@ export default function StudentVisitDetailPage({ params }: { params: { id: strin
   return (
     <div className="space-y-8">
       <Breadcrumbs items={[{ label: 'Dashboard', href: '/student/dashboard' }, { label: 'Field visits', href: '/student/visits' }, { label: visit.title }]} />
-      <PageHeader title={visit.title} description={`${formatDateTimeLocal(visit.visitedAt)}${community ? ` · ${community.name}` : ''}`}>
+      <PageHeader title={visit.title} description={`${formatDateTimeLocal(visit.visitedAt)}${community ? `, ${community.name}` : ''}`}>
         <StatusBadge status={project.status} />
       </PageHeader>
 
@@ -79,7 +79,7 @@ export default function StudentVisitDetailPage({ params }: { params: { id: strin
               </div>
               <p className="text-caption text-foreground-muted">
                 Recorded {formatDateTimeLocal(visit.createdAt)}{visit.createdByName ? ` by ${visit.createdByName}` : ''}
-                {visit.updatedAt !== visit.createdAt ? ` · last edited ${formatDateTimeLocal(visit.updatedAt)}` : ''}
+                {visit.updatedAt !== visit.createdAt ? `, last edited ${formatDateTimeLocal(visit.updatedAt)}` : ''}
               </p>
             </div>
           )}

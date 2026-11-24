@@ -12,7 +12,7 @@ import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Search, Upload, UsersRound, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Search, Upload, UsersRound, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -83,12 +83,6 @@ export default function AdminTeamsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Button variant="ghost" size="sm" onClick={() => router.push('/admin/dashboard')} className="-ml-3">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Dashboard
-        </Button>
-      </div>
       <PageHeader
         title="Teams"
         description={`Members, faculty and status for every team. Team size is ${result.settings.minTeamSize} to ${result.settings.maxTeamSize} students.`}

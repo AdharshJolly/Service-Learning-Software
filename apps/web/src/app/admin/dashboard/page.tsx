@@ -4,13 +4,12 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api, ApiError, type Cycle, type Team } from '@/lib/api';
-import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { buttonClasses } from '@/components/ui/button';
 import { InlineAlert } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
-import { Users, BookOpen, Layers, Briefcase, ShieldCheck, UserCog, FileSpreadsheet } from 'lucide-react';
-import { PageHeader, SectionHeader } from '@/components/layout/page-header';
-import { StatCard } from '@/components/ui/stat-card';
+import { PageHeader } from '@/components/layout/page-header';
+import { Section } from '@/components/layout/section';
+import { StatRow } from '@/components/data/stat-row';
+import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -60,101 +59,112 @@ export default function AdminDashboard() {
   const cycles = data?.cycles ?? [];
   const teams = data?.teams ?? [];
   const teamCount = (cycleId: string) => teams.filter((t) => t.cycleId === cycleId).length;
-  const cycleName = (cycleId: string) => cycles.find((c) => c.id === cycleId);
+  const cycleOf = (cycleId: string) => cycles.find((c) => c.id === cycleId);
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Coordinator Dashboard" description="Overview of cycles, teams and enrolment.">
-        <Badge variant="info"><ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />Admin Access</Badge>
-      </PageHeader>
+      <PageHeader title="Dashboard" description="Cycles, teams and enrolment across the programme." />
 
       {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
 
-      <section aria-label="Summary" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard title="Cycles" value={cycles.length.toString()} icon={Layers} />
-        <StatCard title="Total Teams" value={teams.length.toString()} icon={Users} />
-        <StatCard title="Students Enrolled" value={(data?.students ?? 0).toString()} icon={BookOpen} />
-        <StatCard title="Faculty Members" value={(data?.faculty ?? 0).toString()} icon={Briefcase} />
-      </section>
+      <StatRow
+        label="Summary"
+        items={[
+          { label: 'Cycles', value: cycles.length },
+          { label: 'Teams', value: teams.length },
+          { label: 'Students', value: data?.students ?? 0 },
+          { label: 'Faculty', value: data?.faculty ?? 0 },
+        ]}
+      />
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
-        <div className="space-y-8 lg:col-span-2">
-          <section aria-labelledby="cycles-heading" className="space-y-4">
-            <SectionHeader id="cycles-heading" title="Cycles" description="Create a cycle each term, then open a reporting period each week.">
-              <CreateCycleDialog onCreated={load} />
-              <OpenPeriodDialog cycles={cycles} onOpened={setNotice} />
-            </SectionHeader>
-            <Card>
-              <CardContent className="p-0">
-                {cycles.length === 0 ? (
-                  <EmptyState icon={Layers} title="No cycles yet" description="Create your first cycle to start adding teams." className="min-h-[240px] border-none" />
-                ) : (
-                  <ul className="divide-y divide-border">
-                    {cycles.map((c) => (
-                      <li key={c.id} className="flex items-center justify-between gap-4 p-5">
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-foreground">{c.name}</p>
-                          <p className="mt-1 text-caption text-foreground-muted">
-                            {c.academicYear} · {c.department} · {teamCount(c.id)} {teamCount(c.id) === 1 ? 'team' : 'teams'}
-                          </p>
-                        </div>
-                        <StatusBadge status={c.status} showIcon={false} />
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-          </section>
+      <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-2">
+        <Section
+          title="Cycles"
+          description="Create a cycle each term, then open a reporting period each week."
+          actions={<><CreateCycleDialog onCreated={load} /><OpenPeriodDialog cycles={cycles} onOpened={setNotice} /></>}
+        >
+          {cycles.length === 0 ? (
+            <EmptyState title="No cycles yet" description="Create a cycle to start adding teams." />
+          ) : (
+            <Table label="Cycles">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Cycle</TableHead>
+                  <TableHead>Year</TableHead>
+                  <TableHead>Department</TableHead>
+                  <TableHead numeric>Teams</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {cycles.map((c) => (
+                  <TableRow key={c.id}>
+                    <TableCell className="font-medium">{c.name}</TableCell>
+                    <TableCell>{c.academicYear}</TableCell>
+                    <TableCell>{c.department}</TableCell>
+                    <TableCell numeric>{teamCount(c.id)}</TableCell>
+                    <TableCell><StatusBadge status={c.status} showIcon={false} /></TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </Section>
 
-          <section aria-labelledby="recent-teams-heading" className="space-y-4">
-            <SectionHeader id="recent-teams-heading" title="Recent Teams" description={`Latest ${Math.min(RECENT_TEAMS, teams.length)} of ${teams.length} teams across all cycles`} />
-            <Card>
-              <CardContent className="p-0">
-                {teams.length === 0 ? (
-                  <EmptyState icon={Users} title="No Teams Found" description="No teams have been created yet. Create a cycle and add teams to get started." className="min-h-[240px] border-none" />
-                ) : (
-                  <ul className="divide-y divide-border">
-                    {teams.slice(0, RECENT_TEAMS).map((t) => {
-                      const cycle = cycleName(t.cycleId);
-                      return (
-                        <li key={t.id}>
-                          <Link href={`/admin/teams/${t.id}`} className="flex items-center justify-between gap-4 p-5 transition-colors duration-fast hover:bg-hover">
-                            <div>
-                              <p className="text-sm font-semibold text-foreground">{t.name}</p>
-                              <p className="mt-1 text-caption text-foreground-muted">{cycle?.name || 'Unknown Cycle'}</p>
-                            </div>
-                            {/* A team has no status of its own; it follows its cycle (DRAFT / ACTIVE / COMPLETED). */}
-                            {cycle && <StatusBadge status={cycle.status} showIcon={false} data-testid="team-cycle-status" />}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-          </section>
-        </div>
-
-        <aside aria-labelledby="tools-heading" className="space-y-4">
-          <SectionHeader id="tools-heading" title="Everyday tools" description="Where most admin work happens" />
-          <Card>
-            <CardContent className="space-y-6 p-5">
-              <div className="space-y-3">
-                <h3 className="flex items-center text-h3 text-foreground"><UserCog className="mr-2 h-4 w-4 text-primary" aria-hidden="true" />Accounts</h3>
-                <p className="text-sm text-foreground-muted">Search, filter and deactivate or reactivate any user account.</p>
-                <Button onClick={() => router.push('/admin/users')} className="w-full">Manage Accounts</Button>
-              </div>
-              <div className="space-y-3 border-t border-border pt-6">
-                <h3 className="flex items-center text-h3 text-foreground"><FileSpreadsheet className="mr-2 h-4 w-4 text-primary" aria-hidden="true" />Team rosters</h3>
-                <p className="text-sm text-foreground-muted">Create teams and assign students and faculty advisors from an Excel spreadsheet.</p>
-                <Button variant="outline" onClick={() => router.push('/admin/teams/create')} className="w-full">Open Mass Assignment Tool</Button>
-              </div>
-            </CardContent>
-          </Card>
-        </aside>
+        <Section
+          title="Recent teams"
+          description={`Latest ${Math.min(RECENT_TEAMS, teams.length)} of ${teams.length}`}
+          actions={<Link href="/admin/teams" className={buttonClasses('outline', 'sm')}>All teams</Link>}
+        >
+          {teams.length === 0 ? (
+            <EmptyState
+              title="No teams yet"
+              description="Create teams in bulk from a spreadsheet."
+              action={<Link href="/admin/teams/create" className={buttonClasses()}>Create teams in bulk</Link>}
+            />
+          ) : (
+            <Table label="Recent teams">
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Team</TableHead>
+                  <TableHead>Cycle</TableHead>
+                  <TableHead>Status</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {teams.slice(0, RECENT_TEAMS).map((t) => {
+                  const cycle = cycleOf(t.cycleId);
+                  return (
+                    <TableRow key={t.id}>
+                      <TableCell className="font-medium">
+                        <Link href={`/admin/teams/${t.id}`} className="text-primary underline-offset-2 hover:underline">{t.name}</Link>
+                      </TableCell>
+                      <TableCell>{cycle?.name ?? 'Unknown cycle'}</TableCell>
+                      {/* A team has no status of its own; it follows its cycle. */}
+                      <TableCell>{cycle && <StatusBadge status={cycle.status} showIcon={false} data-testid="team-cycle-status" />}</TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </Section>
       </div>
+
+      <Section title="Everyday tools" description="Where most admin work happens">
+        <div className="grid gap-6 md:grid-cols-2">
+          <div>
+            <h3 className="text-sm font-semibold">Accounts</h3>
+            <p className="mt-1 max-w-prose text-sm text-foreground-muted">Search, filter, deactivate or reactivate any user account.</p>
+            <Link href="/admin/users" className={`${buttonClasses()} mt-3`}>Manage accounts</Link>
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold">Team rosters</h3>
+            <p className="mt-1 max-w-prose text-sm text-foreground-muted">Create teams and assign students and faculty from a spreadsheet.</p>
+            <Link href="/admin/teams/create" className={`${buttonClasses('outline')} mt-3`}>Create teams in bulk</Link>
+          </div>
+        </div>
+      </Section>
     </div>
   );
 }
