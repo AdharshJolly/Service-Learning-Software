@@ -46,12 +46,12 @@ function RailNav({ role, pathname, onNavigate }: { role?: Role; pathname: string
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'flex h-10 items-center gap-3 rounded-md px-3 text-sm transition-colors duration-fast max-lg:min-h-11',
+              'flex h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors duration-fast max-lg:min-h-11',
               RAIL_FOCUS,
               active ? 'bg-rail-active font-semibold text-rail-foreground' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
             )}
           >
-            <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <span className="truncate">{item.label}</span>
           </Link>
         );
@@ -64,16 +64,16 @@ function RailAccount({ user, role, onLogout }: { user: { email: string }; role?:
   return (
     <div className="border-t border-rail-border pt-4">
       <p className="truncate text-sm font-medium text-rail-foreground" title={user.email}>{user.email}</p>
-      <p className="text-caption text-rail-muted">{role ? ROLE_LABEL[role] : ''}</p>
+      <p className="text-sm text-rail-muted">{role ? ROLE_LABEL[role] : ''}</p>
       <button
         type="button"
         onClick={onLogout}
         className={cn(
-          'mt-3 flex h-9 w-full items-center gap-3 rounded-md px-3 text-sm text-rail-muted transition-colors duration-fast hover:bg-rail-hover hover:text-rail-foreground max-lg:min-h-11',
+          'mt-3 flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-rail-muted transition-colors duration-fast hover:bg-rail-hover hover:text-rail-foreground max-lg:min-h-11',
           RAIL_FOCUS
         )}
       >
-        <LogOut className="h-4 w-4" aria-hidden="true" />
+        <LogOut className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
         Sign out
       </button>
     </div>
@@ -139,9 +139,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[232px] flex-col bg-rail px-4 py-5 text-rail-foreground lg:flex">
         <Link href="/" aria-label="CHRIST University Service Learning, home" className={cn('mb-1 block rounded-md px-2', RAIL_FOCUS)}>
-          <RailLogo className="w-28" />
+          <RailLogo className="w-36" />
         </Link>
-        <p className="mb-6 mt-2 px-2 text-caption text-rail-muted">Service Learning</p>
+        <p className="mb-7 mt-2 px-2 text-sm text-rail-muted">Service Learning</p>
         <div className="flex-1 overflow-y-auto">
           <RailNav role={role} pathname={pathname} />
         </div>
@@ -149,7 +149,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-col lg:pl-[232px]">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 sm:px-6 lg:px-10">
           <div className="flex items-center gap-2 lg:hidden">
             <DialogPrimitive.Root open={menuOpen} onOpenChange={setMenuOpen}>
               <DialogPrimitive.Trigger asChild>
@@ -183,13 +183,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="text-sm font-semibold">Service Learning</span>
           </div>
 
+          <p className="hidden text-sm text-foreground-muted lg:block">{role ? `${ROLE_LABEL[role]} workspace` : ''}</p>
+
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <ThemeToggle />
             {user && role && <NotificationCenter role={role} />}
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="w-full min-w-0 flex-grow p-4 focus:outline-none sm:p-6 lg:p-8">
+        <main id="main" tabIndex={-1} className="w-full min-w-0 flex-grow p-4 focus:outline-none sm:p-6 lg:px-10 lg:py-9">
           {children}
         </main>
       </div>

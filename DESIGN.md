@@ -5,13 +5,15 @@ Mode: Operate. Students, faculty and admins complete tasks; scanning and consist
 ## Layout
 - Rail: 232px deep blue (`--rail`), fixed from `lg`. Below `lg` it becomes a drawer. A thin context bar sits above the content.
 - Content is fluid and full width. No page-level max-width. Two columns from `2xl` where a page has a main body plus a secondary list.
-- Page structure: `PageHeader` then `Section`s. A `Section` is a 180px label column (title, description, actions) beside the content, separated by hairlines. No wrapper cards.
+- Page structure: `PageHeader` then `Section`s. A `Section` is a 220px label column (title, description) beside the content, separated by hairlines. Section actions sit above the content, right-aligned. No wrapper cards. Content padding is 40px on `lg`.
 - Mobile: drawer navigation, tables become stacked rows, every control is at least 44px.
 
 ## Type
 - IBM Plex Sans (400, 500, 600), loaded through `next/font`.
 - Sentence case everywhere. No ALL-CAPS eyebrows, no middot-joined meta strings.
-- Scale tokens: `text-h1`, `text-h2`, `text-h3`, `text-sm`, `text-caption`, `text-data-lg` (stat figures, tabular numerals).
+- Scale: body `text-sm` 15px, `text-body-sm` 14px, `text-caption` 13px, h1 30px, h2 22px, h3 17px, `text-data-lg` 32px (stat figures, tabular numerals). Nothing below 13px.
+- Icons: lucide, 18px, 1.75 stroke, in nav and controls. Nav rows are 44px high.
+- Tables and stat strips are hairline (top and bottom borders only), header text 15px medium muted, no grey header fill. Badges are soft tinted, 24px high, `rounded-md`, no border.
 
 ## Colour
 - Tokens are HSL variables in `globals.css`, light and dark. Primary blue 217 91% 33%; rail 218 82% 21%.
@@ -27,5 +29,5 @@ Mode: Operate. Students, faculty and admins complete tasks; scanning and consist
 - Identical bordered cards in a grid, decorative icons, gradient washes, hover lift, ALL-CAPS labels, a page-wide width cap.
 
 ## Verification
-- `bunx playwright test` in `apps/web` (112 tests, includes `accessibility.spec.ts`: contrast, overflow and 44px targets in light and dark at 390 and 1440).
+- `bunx playwright test` in `apps/web` (113 tests, includes `accessibility.spec.ts`: contrast, overflow and 44px targets in light and dark at 390 and 1440).
 - `impeccable detect --json` returns `[]`.

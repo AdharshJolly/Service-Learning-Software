@@ -18,11 +18,11 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 }
 
 const tones = {
-  neutral: 'border-border-strong/60 bg-surface-sunken text-foreground',
-  info: 'border-info-border/60 bg-info-subtle text-info-text',
-  success: 'border-success-border/60 bg-success-subtle text-success-text',
-  warning: 'border-warning-border/60 bg-warning-subtle text-warning-text',
-  danger: 'border-danger-border/60 bg-danger-subtle text-danger-text',
+  neutral: 'border-transparent bg-surface-sunken text-foreground',
+  info: 'border-transparent bg-info-subtle text-info-text',
+  success: 'border-transparent bg-success-subtle text-success-text',
+  warning: 'border-transparent bg-warning-subtle text-warning-text',
+  danger: 'border-transparent bg-danger-subtle text-danger-text',
   outline: 'border-border-strong/60 bg-transparent text-foreground',
 };
 
@@ -37,7 +37,7 @@ function Badge({ className, variant = 'neutral', ...props }: BadgeProps) {
   const tone = variant === 'default' || variant === 'secondary' || variant === 'destructive' ? alias[variant] : variant;
   return (
     <span
-      className={cn('inline-flex h-5 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 text-label-sm', tones[tone], className)}
+      className={cn('inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 text-label-sm', tones[tone], className)}
       {...props}
     />
   );

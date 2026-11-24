@@ -14,7 +14,7 @@ The product keeps what already works and replaces what does not.
 
 **Change:**
 1. Colour: one semantic token set with a `-subtle` / `-text` / `-border` / `-icon` trio per status. Fixes the warning failure (measured 1.11:1 today).
-2. Type: 8 text styles on a fixed scale; no text below 12px.
+2. Type: 8 text styles on a fixed scale; no text below 13px (body 15px, caption 13px).
 3. Shape and depth: 6px controls, 8px containers, borders instead of shadows, pills only for status.
 4. Navigation: left sidebar on desktop, off-canvas drawer on mobile, role-specific items.
 5. Components: Select, Dialog, Popover, Tooltip, Toast, Alert, Skeleton, Table, Tabs, Calendar/DatePicker family, FileUpload added; Badge/StatusBadge/Input/Button/States redesigned.
@@ -193,7 +193,7 @@ Not needed now. If added (`dataviz`), derive from neutral + `primary` + status t
 | Numerals | `font-variant-numeric: tabular-nums` on all Data styles, table numeric columns, dates and counts |
 | Weights | 400 regular, 500 medium, 600 semibold. 700 is not used |
 | Case | Sentence case everywhere. `uppercase` only for Overline |
-| Minimum size | 12px (`text-xs`). `text-[10px]`/`[11px]` MUST NOT be used |
+| Minimum size | 13px (`text-xs`, `text-caption`). `text-[10px]`/`[11px]` MUST NOT be used |
 
 | Style | Size / line-height | Weight | Tracking | Usage |
 |---|---|---|---|---|
@@ -453,7 +453,7 @@ Replaces the 6 native selects. Trigger looks like Input with a trailing `Chevron
 Label style. Always associated with its control. No uppercase labels except Overline.
 
 ### 14.11 Badge
-Non-interactive `span`, Label Small, height 20, padding-x 8, `radius-full`. Variants only: `neutral`, `info`, `success`, `warning`, `danger`, plus `outline` for plain tags. Subtle fill + `*-text` + 1px `*-border` at 60% + optional leading 12px icon.
+Non-interactive `span`, Label Small, height 24, padding-x 10, `rounded-md`. Variants only: `neutral`, `info`, `success`, `warning`, `danger`, plus `outline` for plain tags. Subtle fill + `*-text` + transparent border + optional leading 12px icon.
 
 ### 14.12 StatusBadge (one registry)
 Single table maps domain status → tone, icon, label. Replaces the string `switch`. **Text label is always shown.**

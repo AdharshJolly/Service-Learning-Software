@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Activity, GraduationCap, Home, Inbox, MapPinned, Settings, SlidersHorizontal, UserCog, UsersRound } from 'lucide-react';
+import { ArrowLeftRight, BookOpen, ClipboardCheck, LayoutDashboard, MapPin, Settings, UserCog, Users } from 'lucide-react';
 import type { Role } from '@/lib/api';
 
 export interface NavItem {
@@ -15,18 +15,18 @@ export interface NavItem {
 /** Navigation exists only for routes that exist. Role gating of the pages themselves stays server-side. */
 export const NAV: Record<Role, NavItem[]> = {
   STUDENT: [
-    { label: 'Dashboard', href: '/student/dashboard', icon: Home, match: ['/student/dashboard'], exact: true },
-    { label: 'Progress', href: '/student/progress', icon: Activity, match: ['/student/progress'] },
-    { label: 'Field visits', href: '/student/visits', icon: MapPinned, match: ['/student/visits'] },
+    { label: 'Dashboard', href: '/student/dashboard', icon: LayoutDashboard, match: ['/student/dashboard'], exact: true },
+    { label: 'Progress', href: '/student/progress', icon: ClipboardCheck, match: ['/student/progress'] },
+    { label: 'Field visits', href: '/student/visits', icon: MapPin, match: ['/student/visits'] },
   ],
-  FACULTY: [{ label: 'Dashboard', href: '/faculty/dashboard', icon: Home, match: ['/faculty/dashboard', '/faculty/teams'] }],
+  FACULTY: [{ label: 'Dashboard', href: '/faculty/dashboard', icon: LayoutDashboard, match: ['/faculty/dashboard', '/faculty/teams'] }],
   ADMIN: [
-    { label: 'Dashboard', href: '/admin/dashboard', icon: Settings, match: ['/admin/dashboard'], exact: true },
-    { label: 'Teams', href: '/admin/teams', icon: UsersRound, match: ['/admin/teams'] },
-    { label: 'Requests', href: '/admin/team-requests', icon: Inbox, match: ['/admin/team-requests'] },
-    { label: 'Classes', href: '/admin/classes', icon: GraduationCap, match: ['/admin/classes'] },
+    { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard, match: ['/admin/dashboard'], exact: true },
+    { label: 'Teams', href: '/admin/teams', icon: Users, match: ['/admin/teams'] },
+    { label: 'Requests', href: '/admin/team-requests', icon: ArrowLeftRight, match: ['/admin/team-requests'] },
+    { label: 'Classes', href: '/admin/classes', icon: BookOpen, match: ['/admin/classes'] },
     { label: 'Accounts', href: '/admin/users', icon: UserCog, match: ['/admin/users'] },
-    { label: 'Settings', href: '/admin/settings', icon: SlidersHorizontal, match: ['/admin/settings'] },
+    { label: 'Settings', href: '/admin/settings', icon: Settings, match: ['/admin/settings'] },
   ],
 };
 

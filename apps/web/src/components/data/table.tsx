@@ -20,7 +20,7 @@ export function Table({ label, dense = false, stickyFirst = false, className, ch
       role="region"
       aria-label={label}
       tabIndex={0}
-      className="relative overflow-x-auto rounded-md border border-border bg-surface focus-visible:outline-none"
+      className="relative overflow-x-auto border-y border-border bg-surface focus-visible:outline-none"
     >
       <TableContext.Provider value={{ dense, stickyFirst }}>
         <table className={cn('w-full border-collapse text-left text-sm', className)} {...props}>
@@ -32,7 +32,7 @@ export function Table({ label, dense = false, stickyFirst = false, className, ch
 }
 
 export function TableHeader({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn('bg-surface-sunken', className)} {...props} />;
+  return <thead className={cn('border-b border-border-strong/50', className)} {...props} />;
 }
 
 export function TableBody({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
@@ -57,10 +57,10 @@ export function TableHead({ numeric, sort, onSort, className, children, ...props
       scope="col"
       aria-sort={onSort ? sort ?? 'none' : undefined}
       className={cn(
-        'whitespace-nowrap px-4 text-caption font-semibold text-foreground-muted',
-        dense ? 'py-2' : 'py-3',
+        'whitespace-nowrap px-4 text-sm font-medium text-foreground-muted',
+        dense ? 'py-2' : 'py-3.5',
         numeric && 'text-right',
-        stickyFirst && 'first:sticky first:left-0 first:z-10 first:bg-surface-sunken',
+        stickyFirst && 'first:sticky first:left-0 first:z-10 first:bg-surface',
         className
       )}
       {...props}
@@ -83,7 +83,7 @@ export function TableCell({ numeric, className, ...props }: React.TdHTMLAttribut
     <td
       className={cn(
         'px-4 align-middle text-sm text-foreground',
-        dense ? 'py-2' : 'py-3',
+        dense ? 'py-2' : 'py-4',
         numeric && 'tabular text-right',
         stickyFirst && 'first:sticky first:left-0 first:z-10 first:bg-surface',
         className
