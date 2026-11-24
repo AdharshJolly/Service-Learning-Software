@@ -16,7 +16,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
 
 export function buttonClasses(variant: ButtonVariant = 'primary', size: ButtonSize = 'md') {
   return cn(
-    'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium',
+    'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg text-sm font-medium active:scale-[0.98]',
     'transition-colors duration-fast ease-standard',
     'disabled:cursor-not-allowed disabled:bg-disabled disabled:text-disabled-foreground',
     'aria-disabled:cursor-not-allowed',
@@ -31,10 +31,10 @@ export function buttonClasses(variant: ButtonVariant = 'primary', size: ButtonSi
     variant === 'link'
       ? null
       : {
-          'h-9 px-4 max-lg:h-11': size === 'md' || size === 'default',
-          'h-8 px-3 max-lg:h-11': size === 'sm',
-          'h-10 px-5 max-lg:h-11': size === 'lg',
-          'h-9 w-9 px-0 max-lg:h-11 max-lg:w-11': size === 'icon',
+          'h-10 px-5 max-lg:h-11': size === 'md' || size === 'default',
+          'h-9 px-4 max-lg:h-11': size === 'sm',
+          'h-11 px-6 max-lg:h-11': size === 'lg',
+          'h-10 w-10 px-0 max-lg:h-11 max-lg:w-11': size === 'icon',
         }
   );
 }
