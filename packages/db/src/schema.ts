@@ -9,7 +9,8 @@ export const projectStatusEnum = pgEnum('project_status', ['PROPOSED', 'APPROVED
 export const users = pgTable('users', {
   id: uuid('id').primaryKey().defaultRandom(),
   email: varchar('email', { length: 255 }).notNull().unique(),
-  passwordHash: varchar('password_hash', { length: 255 }).notNull(),
+  // NULL = invited, password not set yet (account cannot log in until the invite is accepted).
+  passwordHash: varchar('password_hash', { length: 255 }),
   role: roleEnum('role').default('STUDENT').notNull(),
   status: statusEnum('status').default('ACTIVE').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -37,18 +38,69 @@ export const studentProfiles = pgTable('student_profiles', {
   userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull().unique(),
   rollNumber: varchar('roll_number', { length: 50 }).notNull().unique(),
   name: varchar('name', { length: 255 }).notNull(),
-  programme: varchar('programme', { length: 255 }).notNull(),
-  department: varchar('department', { length: 255 }).notNull(),
+  // Programme and department are no longer collected (kept nullable for older rows and possible future use).
+  programme: varchar('programme', { length: 255 }),
+  department: varchar('department', { length: 255 }),
+  // "Class" in the UI (e.g. 3BCA A). Required by the API for new students; older rows may be NULL.
   section: varchar('section', { length: 50 }),
-});
+  // Optional group inside the class (see class_groups).
+  groupId: uuid('group_id').references(() => classGroups.id, { onDelete: 'set null' }),
+}, (t) => ({
+  sectionIdx: index('student_profiles_section_idx').on(t.section),
+}));
 
 export const facultyProfiles = pgTable('faculty_profiles', {
   id: uuid('id').primaryKey().defaultRandom(),
   userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull().unique(),
-  employeeId: varchar('employee_id', { length: 50 }).notNull().unique(),
+  employeeId: varchar('employee_id', { length: 50 }).unique(),
   name: varchar('name', { length: 255 }).notNull(),
-  department: varchar('department', { length: 255 }).notNull(),
+  department: varchar('department', { length: 255 }),
 });
+
+export const adminProfiles = pgTable('admin_profiles', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull().unique(),
+  name: varchar('name', { length: 255 }).notNull(),
+});
+
+// Deployment-wide settings editable by admins (min_team_size, max_team_size).
+export const appSettings = pgTable('app_settings', {
+  key: varchar('key', { length: 100 }).primaryKey(),
+  value: jsonb('value').notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const accountTokenPurposeEnum = pgEnum('account_token_purpose', ['INVITE', 'RESET']);
+
+// Single-use invite / password-reset tokens. Only the SHA-256 hash of the token is stored.
+export const accountTokens = pgTable('account_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  purpose: accountTokenPurposeEnum('purpose').notNull(),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdBy: uuid('created_by').references(() => users.id),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => ({
+  tokenHashUnique: uniqueIndex('account_tokens_token_hash_unique').on(t.tokenHash),
+  userIdx: index('account_tokens_user_idx').on(t.userId, t.purpose),
+}));
+
+// Append-only audit trail of account, membership, settings and request changes (immutable by trigger).
+export const auditEvents = pgTable('audit_events', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  actorUserId: uuid('actor_user_id').references(() => users.id),
+  action: varchar('action', { length: 80 }).notNull(),
+  targetUserId: uuid('target_user_id').references(() => users.id),
+  teamId: uuid('team_id').references(() => teams.id),
+  metadata: jsonb('metadata').notNull().default(sql`'{}'::jsonb`),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => ({
+  createdIdx: index('audit_events_created_idx').on(t.createdAt),
+  targetIdx: index('audit_events_target_idx').on(t.targetUserId),
+}));
 
 export const serviceLearningCycles = pgTable('service_learning_cycles', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -86,6 +138,50 @@ export const facultyAssignments = pgTable('faculty_assignments', {
 }, (t) => ({
   pk: primaryKey({ columns: [t.teamId, t.facultyId] }),
   facultyIdx: index('faculty_assignments_faculty_id_idx').on(t.facultyId),
+}));
+
+// Optional named subdivision of a class (section) inside a cycle, e.g. class "3BCA A", group "G1".
+export const classGroups = pgTable('class_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  cycleId: uuid('cycle_id').references(() => serviceLearningCycles.id).notNull(),
+  className: varchar('class_name', { length: 50 }).notNull(),
+  name: varchar('name', { length: 100 }).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+  unique: uniqueIndex('class_groups_cycle_class_name_unique').on(t.cycleId, t.className, t.name),
+}));
+
+// Which faculty handle which class (groupId NULL = the whole class). Many-to-many, decided by the admin.
+export const facultyClassAssignments = pgTable('faculty_class_assignments', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  cycleId: uuid('cycle_id').references(() => serviceLearningCycles.id).notNull(),
+  facultyId: uuid('faculty_id').references(() => facultyProfiles.id, { onDelete: 'cascade' }).notNull(),
+  className: varchar('class_name', { length: 50 }).notNull(),
+  groupId: uuid('group_id').references(() => classGroups.id, { onDelete: 'cascade' }),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (t) => ({
+  facultyIdx: index('faculty_class_assignments_faculty_idx').on(t.facultyId),
+}));
+
+export const teamChangeRequestStatusEnum = pgEnum('team_change_request_status', ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']);
+
+// A faculty member asks for a student to move teams; only an admin can approve (and perform) the move.
+export const teamChangeRequests = pgTable('team_change_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  studentId: uuid('student_id').references(() => studentProfiles.id, { onDelete: 'cascade' }).notNull(),
+  fromTeamId: uuid('from_team_id').references(() => teams.id).notNull(),
+  toTeamId: uuid('to_team_id').references(() => teams.id).notNull(),
+  requestedBy: uuid('requested_by').references(() => users.id).notNull(),
+  reason: text('reason').notNull(),
+  status: teamChangeRequestStatusEnum('status').default('PENDING').notNull(),
+  decidedBy: uuid('decided_by').references(() => users.id),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  decisionNote: text('decision_note'),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => ({
+  // At most one open request per student.
+  onePendingPerStudent: uniqueIndex('team_change_requests_one_pending_unique').on(t.studentId).where(sql`status = 'PENDING'`),
+  statusIdx: index('team_change_requests_status_idx').on(t.status, t.createdAt),
 }));
 
 export const projects = pgTable('projects', {
