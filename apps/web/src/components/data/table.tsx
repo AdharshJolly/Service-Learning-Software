@@ -20,7 +20,7 @@ export function Table({ label, dense = false, stickyFirst = false, className, ch
       role="region"
       aria-label={label}
       tabIndex={0}
-      className="relative overflow-x-auto rounded-lg border border-border bg-surface focus-visible:outline-none"
+      className="relative overflow-x-auto rounded-md border border-border bg-surface focus-visible:outline-none"
     >
       <TableContext.Provider value={{ dense, stickyFirst }}>
         <table className={cn('w-full border-collapse text-left text-sm', className)} {...props}>
@@ -57,7 +57,7 @@ export function TableHead({ numeric, sort, onSort, className, children, ...props
       scope="col"
       aria-sort={onSort ? sort ?? 'none' : undefined}
       className={cn(
-        'whitespace-nowrap px-4 text-sm font-medium text-foreground',
+        'whitespace-nowrap px-4 text-caption font-semibold text-foreground-muted',
         dense ? 'py-2' : 'py-3',
         numeric && 'text-right',
         stickyFirst && 'first:sticky first:left-0 first:z-10 first:bg-surface-sunken',
@@ -82,7 +82,7 @@ export function TableCell({ numeric, className, ...props }: React.TdHTMLAttribut
   return (
     <td
       className={cn(
-        'px-4 align-middle text-foreground',
+        'px-4 align-middle text-sm text-foreground',
         dense ? 'py-2' : 'py-3',
         numeric && 'tabular text-right',
         stickyFirst && 'first:sticky first:left-0 first:z-10 first:bg-surface',
