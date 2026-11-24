@@ -43,6 +43,11 @@ export async function login({ email, password }: LoginInput, req: RequestInfo, {
     await verifyAgainstDummy(password);
     return await loginFailed('unknown_user');
   }
+  // An invited account has no password yet: spend the same time verifying a dummy hash, then fail generically.
+  if (!user.passwordHash) {
+    await verifyAgainstDummy(password);
+    return await loginFailed('bad_password', user.id);
+  }
   const isValid = await verifyPassword(user.passwordHash, password);
   if (!isValid) return await loginFailed('bad_password', user.id);
   if (user.status !== 'ACTIVE') return await loginFailed('inactive', user.id);
@@ -77,6 +82,9 @@ export async function getMe(user: UserRow, sessionToken: string, { config }: Pic
     profile = p ?? null;
   } else if (user.role === 'FACULTY') {
     const [p] = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id));
+    profile = p ?? null;
+  } else if (user.role === 'ADMIN') {
+    const [p] = await db.select().from(schema.adminProfiles).where(eq(schema.adminProfiles.userId, user.id));
     profile = p ?? null;
   }
   return {

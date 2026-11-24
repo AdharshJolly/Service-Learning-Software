@@ -6,6 +6,7 @@ import { HttpError } from '../../errors';
 import { requireTeamAccess, visibleCycleIds } from '../../access';
 import type { UserRow } from '../../sessions';
 import { availableTransitions } from '../../domain/project-workflow';
+import { assertTeamHasRoom } from '../accounts/settings';
 import { canWriteCommunity, canRecordFieldWork } from '../../domain/field-work';
 
 /**
@@ -97,6 +98,7 @@ export async function createTeam(body: CreateTeamInput) {
           throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`, 'STUDENT_ALREADY_ASSIGNED');
         }
 
+        await assertTeamHasRoom(tx, newTeam.id, students.length);
         const membersData = students.map(s => ({
           teamId: newTeam.id,
           studentId: s.id,
@@ -164,6 +166,7 @@ export async function updateTeam(teamId: string, body: UpdateTeamInput) {
             throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`, 'STUDENT_ALREADY_ASSIGNED');
           }
 
+          await assertTeamHasRoom(tx, teamId, students.length);
           const membersData = students.map(s => ({ teamId, studentId: s.id }));
           await tx.insert(schema.teamMembers).values(membersData);
         }
