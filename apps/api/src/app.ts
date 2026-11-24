@@ -30,10 +30,12 @@ import { SESSION_COOKIE } from './shared/session-cookie';
 import { validationHook } from './shared/validation-hook';
 import type { AppContext } from './shared/app-context';
 import { securitySessionEvents } from './shared/session-events';
+import { createMailer } from './mail/mailer';
 
 /** Composition root: the one place concrete dependencies are chosen. Everything below receives them through `ctx`. */
 export function createAppContext(): AppContext {
-  return { config: getConfig(), sessionEvents: securitySessionEvents };
+  const config = getConfig();
+  return { config, sessionEvents: securitySessionEvents, mailer: createMailer(config.mail) };
 }
 
 /** Builds the Hono app (middleware order, error mapping, route registration) from an explicit context. */
@@ -147,7 +149,7 @@ export function createApp(ctx: AppContext): Hono<Env> {
   });
 
   registerAuthRoutes(app, { authMiddleware, roleMiddleware, validationHook, ctx });
-  registerTeamRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+  registerTeamRoutes(app, { authMiddleware, roleMiddleware, validationHook, ctx });
   registerProjectRoutes(app, { authMiddleware, roleMiddleware, validationHook });
   registerWeeklyUpdateRoutes(app, { authMiddleware, roleMiddleware, validationHook });
   registerUserRoutes(app, { authMiddleware, roleMiddleware, validationHook, ctx });

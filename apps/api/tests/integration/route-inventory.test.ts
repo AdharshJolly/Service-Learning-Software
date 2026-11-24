@@ -26,6 +26,8 @@ const PUBLIC_ROUTES = [
   'GET /health/live',
   'GET /health/ready',
   'POST /api/auth/login',
+  'POST /api/auth/accept-invite',
+  'POST /api/auth/reset-password',
   'POST /api/auth/logout',
 ];
 
@@ -46,6 +48,11 @@ const PROTECTED: Record<string, Role[]> = {
   'GET /api/reporting-periods': ALL,
   'POST /api/reporting-periods': A,
   'GET /api/users': A,
+  'POST /api/users': A,
+  'POST /api/admin/teams/bulk': A,
+  'POST /api/teams/:id/members': A,
+  'DELETE /api/teams/:id/members/:studentId': A,
+  'POST /api/teams/:id/members/:studentId/move': A,
   'PATCH /api/users/:id/status': A,
   'POST /api/projects': S,
   'PATCH /api/projects/:id': S,

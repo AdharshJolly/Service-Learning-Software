@@ -1,21 +1,32 @@
 import type { Hono, MiddlewareHandler } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { createCycleSchema, createTeamSchema, updateTeamSchema, createReportingPeriodSchema } from '@service-learning/validation';
+import { createCycleSchema, createTeamSchema, updateTeamSchema, createReportingPeriodSchema, teamMemberParamSchema, addTeamMemberSchema, moveTeamMemberSchema, uuidParamSchema, bulkSetupSchema, bulkQuerySchema } from '@service-learning/validation';
 import type { UserRow } from '../../sessions';
 import type { Env } from '../../shared/env';
+import type { AppContext } from '../../shared/app-context';
 import type { ValidationHook } from '../../shared/validation-hook';
+import { bulkSetup } from '../accounts/bulk';
 import {
   listCycles, createCycle, listTeams, createTeam, updateTeam, getTeamDetail, listStudents, listFaculty,
   listReportingPeriods, createReportingPeriod,
 } from './service';
+import { addTeamMember, removeTeamMember, moveTeamMember } from './members';
 
 type Deps = {
   authMiddleware: MiddlewareHandler<Env>;
   roleMiddleware: (roles: string[]) => MiddlewareHandler<Env>;
   validationHook: ValidationHook;
+  ctx: AppContext;
 };
 
-export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook }: Deps) {
+export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook, ctx }: Deps) {
+  // Bulk setup: creates missing students/faculty, places them in teams (per-team transaction). dryRun=true saves nothing.
+  app.post('/api/admin/teams/bulk', authMiddleware, roleMiddleware(['ADMIN']),
+    zValidator('query', bulkQuerySchema, validationHook), zValidator('json', bulkSetupSchema, validationHook),
+    async (c) => {
+      const actor = c.get('user') as UserRow;
+      return c.json(await bulkSetup(actor.id, c.req.valid('json'), c.req.valid('query').dryRun, ctx));
+    });
   app.get('/api/cycles', authMiddleware, async (c) => {
     return c.json(await listCycles(c.get('user') as UserRow));
   });
@@ -35,6 +46,17 @@ export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
     const teamId = c.req.param('id');
     const body = c.req.valid('json');
     return c.json(await updateTeam(teamId, body));
+  });
+  app.post('/api/teams/:id/members', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), zValidator('json', addTeamMemberSchema, validationHook), async (c) => {
+    return c.json(await addTeamMember((c.get('user') as UserRow).id, c.req.valid('param').id, c.req.valid('json').studentId), 201);
+  });
+  app.delete('/api/teams/:id/members/:studentId', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', teamMemberParamSchema, validationHook), async (c) => {
+    const { id, studentId } = c.req.valid('param');
+    return c.json(await removeTeamMember((c.get('user') as UserRow).id, id, studentId));
+  });
+  app.post('/api/teams/:id/members/:studentId/move', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', teamMemberParamSchema, validationHook), zValidator('json', moveTeamMemberSchema, validationHook), async (c) => {
+    const { id, studentId } = c.req.valid('param');
+    return c.json(await moveTeamMember((c.get('user') as UserRow).id, id, studentId, c.req.valid('json').toTeamId));
   });
   app.get('/api/teams/:id', authMiddleware, async (c) => {
     const teamId = c.req.param('id');
