@@ -45,21 +45,39 @@ export default function LoginPage() {
 
   return (
     <div className="fixed inset-0 z-50 flex bg-background">
-      {/* Brand panel: hidden below lg. Decorative text only, so it carries no headings. */}
-      <div className="hidden w-1/2 flex-col justify-between bg-rail p-12 text-rail-foreground lg:flex">
-        <div>
-          <Image src="/images/christ-logo-white.png" alt="CHRIST (Deemed to be University)" width={300} height={100} priority className="h-auto w-72" />
-        </div>
+      {/* Brand panel: hidden below lg. Decorative, so it carries no headings. */}
+      <div className="hidden w-[52%] flex-col justify-between overflow-hidden bg-rail p-14 text-rail-foreground lg:flex">
+        <Image src="/images/christ-logo-white.png" alt="CHRIST (Deemed to be University)" width={300} height={100} priority className="h-auto w-56" />
 
         <div>
-          <p className="mb-4 text-h1">Service Learning<br />Management Platform</p>
-          <p className="max-w-prose text-body-sm text-rail-muted">
-            Bridging academic rigor with meaningful community service to foster holistic student development.
+          <p className="max-w-[16ch] text-[3.5rem] font-medium leading-[1.02] tracking-[-0.035em]">
+            Service learning, from team to final report.
+          </p>
+          <p className="mt-6 max-w-[44ch] text-base text-rail-muted">
+            Form teams, get projects approved, log hours and submit reports in one place.
+          </p>
+        </div>
+
+        <div aria-hidden="true" className="max-w-xl rounded-xl border border-rail-border p-6">
+          <div className="flex items-center justify-between text-sm">
+            <span className="font-medium">Team Aarogya</span>
+            <span className="rounded-md bg-[hsl(140_55%_52%/0.16)] px-2 py-0.5 text-caption font-medium text-[hsl(140_60%_72%)]">In progress</span>
+          </div>
+          <ol className="mt-5 grid grid-cols-4 gap-2">
+            {['Team formed', 'Project approved', 'Hours logged', 'Report'].map((step, i) => (
+              <li key={step}>
+                <span className={`block h-1.5 rounded-full ${i < 3 ? 'bg-[hsl(140_55%_52%)]' : 'bg-white/20'}`} />
+                <span className={`mt-2 block text-caption ${i < 3 ? 'text-rail-foreground' : 'text-rail-muted'}`}>{step}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-5 font-mono text-data-md font-medium">
+            42<span className="text-rail-muted"> / 60 hours</span>
           </p>
         </div>
       </div>
 
-      <div className="relative flex w-full flex-col items-center justify-center overflow-y-auto p-6 sm:p-8 lg:w-1/2">
+      <div className="relative flex w-full flex-col items-center justify-center overflow-y-auto p-6 sm:p-8 lg:w-[48%]">
         <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
           <ThemeToggle />
         </div>
@@ -67,8 +85,8 @@ export default function LoginPage() {
         <div className="w-full max-w-md space-y-8">
           <div className="text-center lg:text-left">
             <div className="mb-5 flex justify-center lg:hidden"><BrandLogo priority className="w-44" /></div>
-            <h1 className="text-h1 text-foreground">Welcome back</h1>
-            <p className="mt-2 text-foreground-muted">Sign in to your university account</p>
+            <h1 className="text-h1 text-foreground">Sign in</h1>
+            <p className="mt-2 text-foreground-muted">Use your university account</p>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-5">

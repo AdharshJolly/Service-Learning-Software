@@ -128,8 +128,8 @@ const config = {
         },
       },
       fontFamily: {
-        sans: ["var(--font-sans)", "IBM Plex Sans", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
-        mono: ["ui-monospace", "SF Mono", "Menlo", "Consolas", "monospace"],
+        sans: ["var(--font-sans)", "Instrument Sans", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
+        mono: ["var(--font-mono)", "ui-monospace", "SF Mono", "Menlo", "Consolas", "monospace"],
       },
       fontSize: {
         xs: ["0.8125rem", { lineHeight: "1.25rem" }],

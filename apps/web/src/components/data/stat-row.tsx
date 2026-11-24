@@ -14,7 +14,7 @@ export function StatRow({ items, label, className }: { items: StatItem[]; label:
         <div key={s.label} className="px-0 py-5 sm:px-6 sm:first:pl-0" data-testid={s.testId}>
           <dt className="text-sm text-foreground-muted">{s.label}</dt>
           <dd className="mt-2">
-            <span className="tabular block text-data-lg text-foreground">{s.value}</span>
+            <span className="tabular block font-mono text-data-lg font-medium text-foreground">{s.value}</span>
             {s.hint ? <span className="mt-1 block text-body-sm text-foreground-muted">{s.hint}</span> : null}
           </dd>
         </div>
