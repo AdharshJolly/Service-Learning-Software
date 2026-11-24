@@ -46,9 +46,9 @@ function RailNav({ role, pathname, onNavigate }: { role?: Role; pathname: string
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'flex h-11 items-center gap-3 rounded-md px-3 text-sm transition-colors duration-fast max-lg:min-h-11',
+              'relative flex h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-fast max-lg:min-h-11',
               RAIL_FOCUS,
-              active ? 'bg-rail-active font-semibold text-rail-foreground' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
+              active ? 'bg-rail-active font-medium text-rail-foreground before:absolute before:left-0 before:top-3 before:h-5 before:w-[3px] before:rounded-full before:bg-[hsl(140_55%_52%)]' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
             )}
           >
             <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -141,7 +141,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Link href="/" aria-label="CHRIST University Service Learning, home" className={cn('mb-1 block rounded-md px-2', RAIL_FOCUS)}>
           <RailLogo className="w-36" />
         </Link>
-        <p className="mb-7 mt-2 px-2 text-sm text-rail-muted">Service Learning</p>
+        <p className="mb-8 mt-3 px-2 text-sm font-medium tracking-tight text-rail-muted">Service Learning</p>
         <div className="flex-1 overflow-y-auto">
           <RailNav role={role} pathname={pathname} />
         </div>
