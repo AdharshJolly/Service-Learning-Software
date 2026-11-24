@@ -97,7 +97,7 @@ test.describe('student', () => {
     await expect.poll(async () => (await update())?.status).toBe('DRAFT');
 
     await page.getByLabel('Summary of Progress').fill('Final summary');
-    await page.getByRole('button', { name: /Submit for Review/ }).click();
+    await page.getByRole('button', { name: /Submit for review/i }).click();
     await expect(page.getByText('Update Locked')).toBeVisible();
     expect(await update()).toMatchObject({ status: 'SUBMITTED', summary: 'Final summary' });
   });
@@ -137,7 +137,7 @@ test.describe('faculty', () => {
 
     await page.goto(`/faculty/teams/${IDS.teamA}`);
     await expect(page.getByText('Please review me')).toBeVisible();
-    await page.locator('.overflow-hidden', { hasText: 'Please review me' }).getByRole('button', { name: 'Review', exact: true }).click();
+    await page.getByTestId('weekly-row').filter({ hasText: 'Please review me' }).getByRole('button', { name: 'Review', exact: true }).click();
     await page.getByLabel('Remarks').fill('Well done');
     await page.getByRole('button', { name: 'Submit Review' }).click();
     await expect(page.getByText('Well done')).toBeVisible();

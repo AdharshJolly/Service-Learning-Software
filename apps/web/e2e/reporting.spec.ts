@@ -16,7 +16,7 @@ async function signIn(page: Page, email: string, landing: string) {
 async function arrange() {
   const sql = testSql();
   try {
-    await sql`TRUNCATE TABLE report_artifacts, reports`; // TRUNCATE is exempt from the row-level immutability trigger
+    await sql`TRUNCATE TABLE report_artifacts, report_jobs, reports`; // TRUNCATE is exempt from the row-level immutability trigger
     await sql`UPDATE projects SET title = CASE WHEN id = ${IDS.projectA} THEN 'Project A' ELSE 'Project B' END WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
     await sql`INSERT INTO faculty_assignments (team_id, faculty_id) SELECT ${IDS.teamA}, id FROM faculty_profiles WHERE user_id = ${USERS.faculty1.id} ON CONFLICT DO NOTHING`;
   } finally {
@@ -28,12 +28,26 @@ test.beforeEach(async () => { await resetAccountState(); await arrange(); });
 test.afterAll(async () => {
   const sql = testSql();
   try {
-    await sql`TRUNCATE TABLE report_artifacts, reports`;
+    await sql`TRUNCATE TABLE report_artifacts, report_jobs, reports`;
     await sql`UPDATE projects SET title = CASE WHEN id = ${IDS.projectA} THEN 'Project A' ELSE 'Project B' END WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
   } finally {
     await sql.end();
   }
 });
+
+async function makeReport(page: import('@playwright/test').Page, csrf: string, body: Record<string, unknown>) {
+  const queued = await apiFetch(page, '/api/reports/jobs', { method: 'POST', csrf, body });
+  if (queued.status !== 202) return { status: queued.status, body: queued.body, report: null as null | { id: string; artifacts: { format: string; contentSha256: string }[] } };
+  const jobId = queued.body.job.id as string;
+  let reportId: string | null = null;
+  await expect.poll(async () => {
+    const job = await apiFetch(page, `/api/reports/jobs/${jobId}`);
+    reportId = job.body.job.reportId;
+    return job.body.job.status;
+  }, { timeout: 60_000 }).toBe('SUCCEEDED');
+  const full = await apiFetch(page, `/api/reports/${reportId}`);
+  return { status: 201, body: full.body, report: full.body.report as { id: string; artifacts: { format: string; contentSha256: string }[] } };
+}
 
 async function saved(download: import('@playwright/test').Download): Promise<Buffer> {
   const path = await download.path();
@@ -108,14 +122,14 @@ test.describe('reporting', () => {
   test('61. an unauthorized faculty member is denied the team, the generation API, and another faculty member\'s report', async ({ page }) => {
     // faculty1 makes a report through the API
     const csrf1 = await apiLogin(page, USERS.faculty1.email);
-    const made = await apiFetch(page, '/api/reports', { method: 'POST', csrf: csrf1, body: { reportType: 'TEAM', teamId: IDS.teamA } });
+    const made = await makeReport(page, csrf1, { reportType: 'TEAM', teamId: IDS.teamA });
     expect(made.status).toBe(201);
-    const id = made.body.report.id as string;
+    const id = made.report!.id;
 
     // faculty2 (assigned to team B only)
     await page.context().clearCookies();
     const csrf2 = await apiLogin(page, USERS.faculty2.email);
-    const create = await apiFetch(page, '/api/reports', { method: 'POST', csrf: csrf2, body: { reportType: 'TEAM', teamId: IDS.teamA } });
+    const create = await makeReport(page, csrf2, { reportType: 'TEAM', teamId: IDS.teamA });
     expect(create.status).toBe(403);
     expect(create.body.code).toBe('REPORT_ACCESS_DENIED');
     for (const path of [`/api/reports/${id}`, `/api/reports/${id}/file?format=PDF`, `/api/reports/${id}/file?format=PPTX`]) {
@@ -130,7 +144,7 @@ test.describe('reporting', () => {
 
   test('62. a student cannot reach report endpoints', async ({ page }) => {
     const csrf = await apiLogin(page, USERS.studentA.email);
-    const res = await apiFetch(page, '/api/reports', { method: 'POST', csrf, body: { reportType: 'TEAM', teamId: IDS.teamA } });
+    const res = await apiFetch(page, '/api/reports/jobs', { method: 'POST', csrf, body: { reportType: 'TEAM', teamId: IDS.teamA } });
     expect(res.status).toBe(403);
   });
 
@@ -154,9 +168,9 @@ test.describe('reporting', () => {
 
   test('64. snapshot: an old report is unchanged after the data changes, and a new report shows the change', async ({ page }) => {
     const csrf = await apiLogin(page, USERS.faculty1.email);
-    const first = await apiFetch(page, '/api/reports', { method: 'POST', csrf, body: { reportType: 'TEAM', teamId: IDS.teamA } });
+    const first = await makeReport(page, csrf, { reportType: 'TEAM', teamId: IDS.teamA });
     expect(first.status).toBe(201);
-    const oldReport = first.body.report as { id: string; artifacts: { format: string; contentSha256: string }[] };
+    const oldReport = first.report!;
 
     const sql = testSql();
     try {
@@ -180,16 +194,16 @@ test.describe('reporting', () => {
     const meta = await apiFetch(page, `/api/reports/${oldReport.id}`);
     expect(meta.body.report).toEqual(oldReport);
 
-    const second = await apiFetch(page, '/api/reports', { method: 'POST', csrf, body: { reportType: 'TEAM', teamId: IDS.teamA } });
+    const second = await makeReport(page, csrf, { reportType: 'TEAM', teamId: IDS.teamA });
     expect(second.status).toBe(201);
-    expect(second.body.report.id).not.toBe(oldReport.id);
+    expect(second.report!.id).not.toBe(oldReport.id);
 
     const check = testSql();
     try {
       const snap = async (id: string) => { const [r] = await check`SELECT snapshot FROM reports WHERE id = ${id}`; return JSON.stringify(typeof r!.snapshot === 'string' ? JSON.parse(r!.snapshot) : r!.snapshot); };
       expect(await snap(oldReport.id)).toContain('Project A');
       expect(await snap(oldReport.id)).not.toContain('renamed after report');
-      expect(await snap(second.body.report.id)).toContain('Project A renamed after report');
+      expect(await snap(second.report!.id)).toContain('Project A renamed after report');
     } finally {
       await check.end();
     }
