@@ -65,8 +65,7 @@ async function main() {
       userId: u.id,
       rollNumber: `24BCS00${i + 1}`,
       name: `Student ${i + 1}`,
-      programme: 'BCA',
-      department: 'Computer Science',
+      section: i < 4 ? '3BCA A' : '3BCA B',
     }))
   ).returning();
 

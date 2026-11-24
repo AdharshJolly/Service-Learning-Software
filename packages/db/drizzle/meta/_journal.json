@@ -85,6 +85,13 @@
       "when": 1793942148151,
       "tag": "0011_clear_zodiak",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1795498575131,
+      "tag": "0012_fancy_mojo",
+      "breakpoints": true
     }
   ]
 }

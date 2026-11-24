@@ -12,6 +12,13 @@ export const loginSchema = z.object({
   password: z.string().min(6, 'Password must be at least 6 characters'),
 });
 
+// Accept-invite and reset-password share one body: the emailed single-use token plus the password the user chooses.
+export const setPasswordSchema = z.object({
+  token: z.string().min(20, 'Invalid link').max(200, 'Invalid link'),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(128, 'Password must be at most 128 characters'),
+});
+export type SetPasswordInput = z.infer<typeof setPasswordSchema>;
+
 export const createCycleSchema = z.object({
   name: z.string().min(1, 'Name is required').max(255),
   academicYear: z.string().min(1, 'Academic Year is required').max(50),
@@ -35,23 +42,74 @@ export const updateTeamSchema = z.object({
   studentRollNumbers: z.array(z.string().min(1).max(50)).max(50).optional(),
 });
 
+// Accounts are created by an admin and activated by an emailed invite link, so there is no password here.
+// Programme and department are intentionally not collected.
+const emailField = z.string().trim().toLowerCase().email().max(255);
+const personName = z.string().trim().min(1, 'Name is required').max(255);
+
 export const createStudentSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-  name: z.string().min(1),
-  rollNumber: z.string().min(1),
-  programme: z.string().min(1),
-  department: z.string().min(1),
-  section: z.string().optional(),
+  role: z.literal('STUDENT'),
+  email: emailField,
+  name: personName,
+  registerNumber: z.string().trim().min(1, 'Register number is required').max(50),
+  className: z.string().trim().min(1, 'Class is required').max(50),
+  groupName: z.string().trim().min(1).max(100).optional(),
+  teamId: z.string().uuid('Choose a team'),
 });
 
 export const createFacultySchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(6),
-  name: z.string().min(1),
-  employeeId: z.string().min(1),
-  department: z.string().min(1),
+  role: z.literal('FACULTY'),
+  email: emailField,
+  name: personName,
+  employeeId: z.string().trim().min(1).max(50).optional(),
 });
+
+export const createAdminSchema = z.object({
+  role: z.literal('ADMIN'),
+  email: emailField,
+  name: personName,
+});
+
+export const createUserSchema = z.discriminatedUnion('role', [createStudentSchema, createFacultySchema, createAdminSchema]);
+
+export const BULK_MAX_ROWS = 300;
+const bulkText = (max: number) => z.string().trim().max(max).optional().transform((v) => (v ? v : undefined));
+
+// Existing students need only a register number; new ones need name, email and class (checked per row so one bad row does not reject the batch).
+export const bulkStudentRowSchema = z.object({
+  registerNumber: z.string().trim().min(1, 'Register number is required').max(50),
+  name: bulkText(255),
+  email: z.string().trim().toLowerCase().max(255).optional().transform((v) => (v ? v : undefined)),
+  className: bulkText(50),
+  groupName: bulkText(100),
+});
+
+export const bulkTeamSchema = z.object({
+  name: z.string().trim().min(1, 'Team name is required').max(255),
+  faculty: z.object({ email: emailField, name: personName }).optional(),
+  students: z.array(bulkStudentRowSchema).min(1, 'A team needs at least one student').max(50),
+});
+
+export const bulkSetupSchema = z.object({
+  cycleId: z.string().uuid(),
+  teams: z.array(bulkTeamSchema).min(1).max(100),
+}).superRefine((v, ctx) => {
+  const rows = v.teams.reduce((n, t) => n + t.students.length, 0);
+  if (rows > BULK_MAX_ROWS) ctx.addIssue({ code: 'custom', message: `At most ${BULK_MAX_ROWS} students per request (got ${rows})` });
+  const seen = new Set<string>();
+  for (const t of v.teams) {
+    const k = t.name.toLowerCase();
+    if (seen.has(k)) ctx.addIssue({ code: 'custom', message: `Team "${t.name}" appears more than once` });
+    seen.add(k);
+  }
+});
+
+export const bulkQuerySchema = z.object({ dryRun: z.enum(['true', 'false']).default('true').transform((v) => v === 'true') });
+
+export const teamSizeSettingsSchema = z.object({
+  minTeamSize: z.number().int().min(1).max(50),
+  maxTeamSize: z.number().int().min(1).max(50),
+}).refine((v) => v.minTeamSize <= v.maxTeamSize, { message: 'Minimum cannot exceed maximum', path: ['minTeamSize'] });
 
 export const createReportingPeriodSchema = z.object({
   cycleId: z.string().uuid(),
@@ -109,12 +167,17 @@ export const listUsersQuerySchema = z.object({
 export type ListUsersQuery = z.output<typeof listUsersQuerySchema>;
 
 export const uuidParamSchema = z.object({ id: z.string().uuid() });
+export const teamMemberParamSchema = z.object({ id: z.string().uuid(), studentId: z.string().uuid() });
+export const addTeamMemberSchema = z.object({ studentId: z.string().uuid() });
+export const moveTeamMemberSchema = z.object({ toTeamId: z.string().uuid() });
 
 // Browser-safe request contract types (input side of each schema, i.e. what a client sends).
 export type LoginInput = z.input<typeof loginSchema>;
 export type CreateCycleInput = z.input<typeof createCycleSchema>;
 export type CreateReportingPeriodInput = z.input<typeof createReportingPeriodSchema>;
 export type CreateTeamInput =z.input<typeof createTeamSchema>;
+export type BulkSetupInput = z.output<typeof bulkSetupSchema>;
+export type CreateUserInput = z.output<typeof createUserSchema>;
 export type UpdateTeamInput = z.input<typeof updateTeamSchema>;
 export type WeeklyUpdateInput = z.input<typeof weeklyUpdateSchema>;
 export type FacultyReviewInput = z.input<typeof facultyReviewSchema>;
