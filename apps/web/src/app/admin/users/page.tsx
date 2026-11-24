@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
-import { ArrowLeft, ChevronLeft, ChevronRight, Plus, Search, Users, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Search, Users, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -102,12 +102,6 @@ export default function AdminUsersPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Button variant="ghost" size="sm" onClick={() => router.push('/admin/dashboard')} className="-ml-3">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Dashboard
-        </Button>
-      </div>
       <PageHeader title="Accounts" description="Search, filter and manage user accounts. Deactivation signs the user out immediately and keeps all of their records.">
         <Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" aria-hidden="true" /> Create user</Button>
       </PageHeader>

@@ -116,7 +116,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
       <Breadcrumbs items={[{ label: 'Dashboard', href: '/faculty/dashboard' }, { label: data.team.name }]} />
       <PageHeader
         title={data.team.name}
-        description={`Monitoring${data.team.cycle ? ` · ${data.team.cycle.name} (${data.team.cycle.academicYear})` : ''}`}
+        description={`Monitoring${data.team.cycle ? `, ${data.team.cycle.name} (${data.team.cycle.academicYear})` : ''}`}
       />
 
       <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId }} />
@@ -137,7 +137,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
               {data.attention.map((a, i) => (
                 <li key={`${a.code}-${a.reportingPeriodId ?? i}`} data-testid="attention-item" data-code={a.code} className="flex items-start gap-2 text-sm">
                   <span aria-hidden="true" className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-warning-solid" />
-                  <span>{a.message}{a.since ? <span className="text-foreground-muted"> · since {fmtDate(a.since)}</span> : null}</span>
+                  <span>{a.message}{a.since ? <span className="text-foreground-muted">, since {fmtDate(a.since)}</span> : null}</span>
                 </li>
               ))}
             </ul>
@@ -164,7 +164,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                       <p className="mt-1 text-sm leading-relaxed text-foreground">{project.description}</p>
                     </div>
                     <div>
-                      <h3 className={overline}>Community Partner</h3>
+                      <h3 className={overline}>Community partner</h3>
                       {community ? (
                         <div className="mt-1 text-sm" data-testid="monitoring-community">
                           <p className="font-medium text-foreground">{community.name}</p>
@@ -219,7 +219,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                         <h3 className={overline}>Status history</h3>
                         <ul className="mt-2 space-y-1 text-caption text-foreground-muted">
                           {project.history.map((h, i) => (
-                            <li key={i}>{fmtDate(h.createdAt)} · {h.fromStatus ? `${h.fromStatus} → ${h.toStatus}` : `Created as ${h.toStatus}`}</li>
+                            <li key={i}>{fmtDate(h.createdAt)}, {h.fromStatus ? `${h.fromStatus} to ${h.toStatus}` : `Created as ${h.toStatus}`}</li>
                           ))}
                         </ul>
                       </div>
@@ -245,7 +245,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                         <p className="text-sm font-semibold text-foreground">
                           {m.name}{m.isLeader && <Badge variant="info" className="ml-2">Leader</Badge>}
                         </p>
-                        <p className="text-caption text-foreground-muted">{m.rollNumber}{m.className ? ` · ${m.className}` : ''}</p>
+                        <p className="text-caption text-foreground-muted">{m.rollNumber}{m.className ? `, ${m.className}` : ''}</p>
                       </div>
                     </div>
                   ))}
@@ -267,7 +267,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
           <SectionHeader
             id="visits-heading"
             title="Field Visits & Evidence"
-            description={`${fieldWork.visitCount} visit${fieldWork.visitCount === 1 ? '' : 's'} · ${fieldWork.evidenceCount} evidence file${fieldWork.evidenceCount === 1 ? '' : 's'}${fieldWork.lastVisitAt ? ` · last visit ${fmtDate(fieldWork.lastVisitAt)}` : ''}. Read-only.`}
+            description={`${fieldWork.visitCount} visit${fieldWork.visitCount === 1 ? '' : 's'}, ${fieldWork.evidenceCount} evidence file${fieldWork.evidenceCount === 1 ? '' : 's'}${fieldWork.lastVisitAt ? `, last visit ${fmtDate(fieldWork.lastVisitAt)}` : ''}. Read-only.`}
           />
           {fieldWork.recentVisits.length === 0 ? (
             <EmptyState icon={MapPinned} title="No Field Visits" description="The team has not recorded any field visits yet." className="p-8 min-h-[160px]" />
@@ -277,7 +277,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                 <Card key={v.id} data-testid="faculty-visit">
                   <CardHeader className="border-b border-border">
                     <CardTitle as="h3">{v.title}</CardTitle>
-                    <CardDescription>{fmtDateTime(v.visitedAt)}{v.createdByName ? ` · recorded by ${v.createdByName}` : ''}</CardDescription>
+                    <CardDescription>{fmtDateTime(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4 pt-4">
                     <p className="whitespace-pre-wrap text-sm text-foreground">{v.purpose}</p>
@@ -297,7 +297,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
           <SectionHeader
             id="weekly-heading"
             title="Weekly Progress"
-            description={`${weekly.summary.expected} expected · ${weekly.summary.reviewed} reviewed · ${weekly.summary.submitted} awaiting review · ${weekly.summary.needsRevision} need revision · ${weekly.summary.missing} missing`}
+            description={`${weekly.summary.expected} expected, ${weekly.summary.reviewed} reviewed, ${weekly.summary.submitted} awaiting review, ${weekly.summary.needsRevision} need revision, ${weekly.summary.missing} missing`}
           />
           {periodsWithContent.length === 0 ? (
             <EmptyState icon={Clock} title="No Reporting Periods" description="There are no reporting periods for this team's cycle yet." />
@@ -310,7 +310,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                     <CardHeader className="flex-row items-center justify-between gap-3 border-b border-border">
                       <div className="space-y-1.5">
                         <CardTitle as="h3">{formatWeekLabel(period.weekNumber)}</CardTitle>
-                        <CardDescription>{fmtDate(period.startDate)} – {fmtDate(period.endDate)}{update?.submittedAt ? ` · submitted ${fmtDateTime(update.submittedAt)}` : ''}</CardDescription>
+                        <CardDescription>{fmtDate(period.startDate)} – {fmtDate(period.endDate)}{update?.submittedAt ? `, submitted ${fmtDateTime(update.submittedAt)}` : ''}</CardDescription>
                         <div className="flex items-center"><ProgressBadge progress={progress} /></div>
                       </div>
                       {progress === 'SUBMITTED' && update && !reviewingId && (
@@ -349,7 +349,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                         <div className="border-t border-border pt-5">
                           <h4 className="mb-3 flex items-center text-label-sm text-foreground">
                             <MessageSquare className="mr-2 h-4 w-4 text-foreground-muted" aria-hidden="true" />
-                            Faculty Feedback · {review.reviewerName} · {fmtDate(review.reviewedAt)}
+                            Faculty feedback, {review.reviewerName}, {fmtDate(review.reviewedAt)}
                           </h4>
                           <div className="rounded-lg bg-selected p-4">
                             <p className="text-sm leading-relaxed text-foreground">&quot;{review.remarks}&quot;</p>

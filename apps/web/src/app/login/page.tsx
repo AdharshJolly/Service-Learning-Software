@@ -9,7 +9,6 @@ import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { LogIn } from 'lucide-react';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { dashboardFor } from '@/lib/routes';
 
@@ -47,14 +46,14 @@ export default function LoginPage() {
   return (
     <div className="fixed inset-0 z-50 flex bg-background">
       {/* Brand panel: hidden below lg. Decorative text only, so it carries no headings. */}
-      <div className="hidden w-1/2 flex-col justify-between bg-[hsl(217_91%_28%)] p-12 text-white lg:flex">
+      <div className="hidden w-1/2 flex-col justify-between bg-rail p-12 text-rail-foreground lg:flex">
         <div>
           <Image src="/images/christ-logo-white.png" alt="CHRIST (Deemed to be University)" width={300} height={100} priority className="h-auto w-72" />
         </div>
 
         <div>
-          <p className="mb-4 text-3xl font-light tracking-tight">Service Learning<br />Management Platform</p>
-          <p className="max-w-md text-lg">
+          <p className="mb-4 text-h1">Service Learning<br />Management Platform</p>
+          <p className="max-w-prose text-body-sm text-rail-muted">
             Bridging academic rigor with meaningful community service to foster holistic student development.
           </p>
         </div>
@@ -75,7 +74,7 @@ export default function LoginPage() {
           <form onSubmit={handleLogin} className="space-y-5">
             {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-            <Field label="University Email">
+            <Field label="University email">
               <Input
                 type="email"
                 placeholder="name@christuniversity.in"
@@ -99,7 +98,7 @@ export default function LoginPage() {
             </Field>
 
             <Button type="submit" loading={loading} className="w-full">
-              {loading ? 'Authenticating...' : (<><LogIn className="h-4 w-4" aria-hidden="true" /> Sign In</>)}
+              {loading ? 'Signing in...' : 'Sign in'}
             </Button>
           </form>
 

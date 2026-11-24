@@ -82,7 +82,7 @@ test.describe('faculty overview', () => {
     await expect(page.getByTestId('stat-pending-reviews')).toContainText('0');
     await expect(page.getByTestId('stat-needs-attention')).toContainText('0');
     await expect(page.getByTestId('overview-attention')).toContainText('Nothing needs your attention');
-    await page.getByTestId('overview-team').getByRole('button', { name: /Review Progress/ }).click();
+    await page.getByTestId('overview-team').getByRole('button', { name: /Review progress/ }).click();
     await expect(page).toHaveURL(`${APP}/faculty/teams/${IDS.teamA}`);
   });
 
@@ -108,7 +108,7 @@ test.describe('faculty overview', () => {
     const sql = testSql();
     try { await sql`DELETE FROM faculty_assignments WHERE team_id = ${IDS.teamA}`; } finally { await sql.end(); }
     await signIn(page, USERS.faculty1.email, '/faculty/dashboard');
-    await expect(page.getByTestId('overview-empty')).toContainText('No Teams Assigned');
+    await expect(page.getByTestId('overview-empty')).toContainText('No teams assigned');
     await expect(page.getByTestId('stat-total-teams')).toContainText('0');
     await expect(page.getByTestId('stat-pending-reviews')).toContainText('0');
     await expect(page.getByTestId('overview-team')).toHaveCount(0);

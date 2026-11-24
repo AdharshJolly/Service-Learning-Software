@@ -8,7 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Breadcrumbs } from '@/components/layout/breadcrumbs';
 import { formatDateTimeLocal } from '@/lib/datetime';
-import { ChevronRight, MapPinned, Paperclip } from 'lucide-react';
+import { MapPinned, Paperclip } from 'lucide-react';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -120,9 +120,8 @@ export default function StudentVisitsPage() {
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
                               <CardTitle as="h3">{v.title}</CardTitle>
-                              <CardDescription>{formatDateTimeLocal(v.visitedAt)}{v.createdByName ? ` · recorded by ${v.createdByName}` : ''}</CardDescription>
+                              <CardDescription>{formatDateTimeLocal(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</CardDescription>
                             </div>
-                            <ChevronRight className="h-5 w-5 shrink-0 text-foreground-muted" aria-hidden="true" />
                           </div>
                         </CardHeader>
                         <CardContent>

@@ -106,12 +106,12 @@ export default function StudentDashboard() {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Student Dashboard"
+          title="Dashboard"
           description="Welcome to your Service Learning workspace."
         />
         <EmptyState
           icon={Users}
-          title="Waiting for Team Assignment"
+          title="No team yet"
           description="You have not been assigned to a Service Learning team yet. Once the faculty coordinator assigns you to a team, your project workspace will appear here."
         />
       </div>
@@ -146,17 +146,17 @@ export default function StudentDashboard() {
   return (
     <div className="space-y-8">
       <PageHeader
-        title="Student Dashboard"
+        title="Dashboard"
         description={data.studentProfile ? `Welcome back, ${data.studentProfile.name.split(' ')[0]}` : 'Manage your Service Learning project'}
       />
 
       <StatRow
         label="Overview"
         items={[
-          { label: 'My Team', value: data.team.name },
-          { label: 'Project Status', value: data.project ? (PROJECT_STEP_LABELS[data.project.status] ?? data.project.status.replace(/_/g, ' ').toLowerCase()) : 'No project', hint: data.project ? data.project.title : 'Action required' },
+          { label: 'Team', value: data.team.name },
+          { label: 'Project status', value: data.project ? (PROJECT_STEP_LABELS[data.project.status] ?? data.project.status.replace(/_/g, ' ').toLowerCase()) : 'No project', hint: data.project ? data.project.title : 'Action required' },
           {
-            label: 'Current Week',
+            label: 'Current week',
             value: activePeriod ? formatWeekLabel(activePeriod.weekNumber) : 'N/A',
             hint: !activePeriod ? 'No active reporting period'
               : openPeriods.length > 1 ? `${openPeriods.length} periods open, ${pendingCount} need an update`
@@ -167,7 +167,7 @@ export default function StudentDashboard() {
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         <section aria-labelledby="workspace-heading" className="space-y-4 lg:col-span-2">
-          <SectionHeader title="Project Workspace" description="Your team's central service learning project." id="workspace-heading" className="mb-0" />
+          <SectionHeader title="Project" description="Your team's central service learning project." id="workspace-heading" className="mb-0" />
 
           {!needsProposal ? <StepIndicator label="Project progress" steps={steps} /> : null}
 
@@ -175,7 +175,7 @@ export default function StudentDashboard() {
             <Card>
               <CardHeader className="border-b border-border">
                 <CardTitle>
-                  {data.project?.status === 'REJECTED' ? 'Revise Your Project Proposal' : 'Propose a Project'}
+                  {data.project?.status === 'REJECTED' ? 'Revise your project proposal' : 'Propose a project'}
                 </CardTitle>
                 <CardDescription>
                   {data.project?.status === 'REJECTED'
@@ -185,11 +185,11 @@ export default function StudentDashboard() {
               </CardHeader>
               <CardContent className="pt-5">
                 {data.project?.status === 'REJECTED' && data.project?.feedback && (
-                  <InlineAlert tone="danger" title="Faculty Feedback" className="mb-5">{data.project.feedback}</InlineAlert>
+                  <InlineAlert tone="danger" title="Faculty feedback" className="mb-5">{data.project.feedback}</InlineAlert>
                 )}
                 <form onSubmit={handleCreateProject} className="space-y-5">
                   {proposeError && <InlineAlert tone="danger">{proposeError}</InlineAlert>}
-                  <Field label="Project Title">
+                  <Field label="Project title">
                     <Input
                       name="title"
                       required
@@ -198,7 +198,7 @@ export default function StudentDashboard() {
                       disabled={proposing}
                     />
                   </Field>
-                  <Field label="Project Description">
+                  <Field label="Project description">
                     <Textarea
                       name="description"
                       required
@@ -209,7 +209,7 @@ export default function StudentDashboard() {
                     />
                   </Field>
                   <Button type="submit" loading={proposing} className="w-full sm:w-auto">
-                    {proposing ? 'Submitting...' : (data.project ? 'Resubmit Proposal' : 'Submit Proposal')}
+                    {proposing ? 'Submitting...' : (data.project ? 'Resubmit proposal' : 'Submit proposal')}
                   </Button>
                 </form>
               </CardContent>
@@ -225,12 +225,12 @@ export default function StudentDashboard() {
               </CardHeader>
               <CardContent className="space-y-4 pt-5">
                 {data.project.status === 'PROPOSED' && (
-                  <InlineAlert tone="info" title="Proposal Under Review">
+                  <InlineAlert tone="info" title="Proposal under review">
                     Your project proposal has been submitted. You can begin submitting weekly updates once approved.
                   </InlineAlert>
                 )}
                 <div className="space-y-1">
-                  <h4 className="text-overline text-foreground-muted">Description &amp; Objectives</h4>
+                  <h4 className="text-overline text-foreground-muted">Description and objectives</h4>
                   <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{data.project.description}</p>
                 </div>
               </CardContent>
@@ -240,7 +240,7 @@ export default function StudentDashboard() {
 
         <div className="space-y-8 lg:col-span-1">
           <section aria-labelledby="weekly-heading">
-            <SectionHeader title="Weekly Action" id="weekly-heading" />
+            <SectionHeader title="Weekly update" id="weekly-heading" />
             <Card>
               <CardContent className="pt-5">
                 {!activePeriod ? (
@@ -270,7 +270,7 @@ export default function StudentDashboard() {
                       href="/student/progress"
                       className={cn(buttonClasses(pendingCount === 0 ? 'outline' : 'primary', 'md'), 'w-full')}
                     >
-                      {pendingCount === 0 ? 'View Progress Form' : 'Fill Weekly Update'}
+                      {pendingCount === 0 ? 'View progress form' : 'Fill in weekly update'}
                     </Link>
                   </div>
                 )}

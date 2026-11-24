@@ -99,7 +99,7 @@ export function ChangeRequestsPanel({ teamId, members }: { teamId: string; membe
               {mine.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
                   <span>
-                    {r.student.name}: {r.fromTeam.name} → {r.toTeam.name}
+                    {r.student.name}: {r.fromTeam.name} to {r.toTeam.name}
                     {r.decisionNote && <span className="block text-caption text-foreground-muted">Admin note: {r.decisionNote}</span>}
                   </span>
                   <span className="flex items-center gap-2">

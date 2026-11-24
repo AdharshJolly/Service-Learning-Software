@@ -167,7 +167,7 @@ test.describe('admin', () => {
 
       await uiLogin(page, USERS.admin.email);
       await expect(page).toHaveURL(`${APP}/admin/dashboard`);
-      await page.getByRole('button', { name: 'Manage Accounts' }).click();
+      await page.getByRole('link', { name: 'Manage accounts' }).click();
       const row = page.getByTestId(`user-row-${USERS.spare.email}`);
       await row.getByRole('button', { name: 'Deactivate' }).click();
       await expect(page.getByRole('status')).toContainText('deactivated');

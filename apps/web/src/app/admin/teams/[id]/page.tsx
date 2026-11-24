@@ -12,7 +12,7 @@ import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogFooter, ConfirmDialog } from '@/components/ui/dialog';
-import { ArrowLeft, Crown, Save, UserMinus, UserPlus, MoveRight } from 'lucide-react';
+import { Crown, Save, UserMinus, UserPlus, MoveRight } from 'lucide-react';
 import { ReportPanel } from '@/components/reports/report-panel';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
@@ -104,8 +104,7 @@ export default function AdminTeamPage({ params }: { params: { id: string } }) {
     <div className="space-y-6 pb-20">
       <div>
         <Button variant="ghost" size="sm" onClick={() => router.push('/admin/teams')} className="-ml-3">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Teams
+          Teams
         </Button>
       </div>
       <PageHeader title={team.name} description={`${cycle?.name ?? 'Cycle'} · Only admins change the roster or the faculty.`} />

@@ -10,7 +10,6 @@ import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
-import { ArrowLeft } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 
 /** Creates an empty team. Students are added from the team page, where capacity and class are visible. */
@@ -46,8 +45,7 @@ export default function NewTeamPage() {
     <div className="space-y-6">
       <div>
         <Button variant="ghost" size="sm" onClick={() => router.push('/admin/teams')} className="-ml-3">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Teams
+          Teams
         </Button>
       </div>
       <PageHeader title="Create team" description="Create the team first, then add students from its page." />

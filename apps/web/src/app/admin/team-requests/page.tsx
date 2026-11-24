@@ -47,11 +47,11 @@ function RequestCard({ r, onDone }: { r: TeamChangeRequestRow; onDone: () => voi
           <div>
             <p className="text-sm font-semibold">
               {r.student.name}
-              <span className="font-normal text-foreground-muted"> · {r.student.registerNumber}{r.student.className ? ` · ${r.student.className}` : ''}</span>
+              <span className="font-normal text-foreground-muted">, {r.student.registerNumber}{r.student.className ? `, ${r.student.className}` : ''}</span>
             </p>
             <p className="mt-1 text-sm">
               <Link href={`/admin/teams/${r.fromTeam.id}`} className="underline-offset-2 hover:underline">{r.fromTeam.name}</Link>
-              {' → '}
+              {' to '}
               <Link href={`/admin/teams/${r.toTeam.id}`} className="underline-offset-2 hover:underline">{r.toTeam.name}</Link>
               <span className="text-foreground-muted"> ({r.toTeam.fill.size} / {r.toTeam.fill.max})</span>
             </p>
@@ -64,7 +64,7 @@ function RequestCard({ r, onDone }: { r: TeamChangeRequestRow; onDone: () => voi
         <p className="text-sm"><span className="text-foreground-muted">Reason: </span>{r.reason}</p>
         <p className="text-caption text-foreground-muted">
           Requested by {r.requestedBy.name} on {new Date(r.createdAt).toLocaleDateString()}
-          {r.decidedAt ? ` · decided ${new Date(r.decidedAt).toLocaleDateString()}` : ''}
+          {r.decidedAt ? `, decided ${new Date(r.decidedAt).toLocaleDateString()}` : ''}
         </p>
         {r.decisionNote && <p className="text-sm"><span className="text-foreground-muted">Note: </span>{r.decisionNote}</p>}
         {error && <InlineAlert tone="danger">{error}</InlineAlert>}

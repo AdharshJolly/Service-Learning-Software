@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
-import { ArrowLeft, CheckCircle2, Download, Eye } from 'lucide-react';
+import { CheckCircle2, Download, Eye } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 
 const COLS = ['Team', 'Register no', 'Name', 'Email', 'Class', 'Group (optional)', 'Faculty email', 'Faculty name'];
@@ -116,12 +116,6 @@ export default function BulkCreateTeamsPage() {
 
   return (
     <div className="space-y-6 pb-20">
-      <div>
-        <Button variant="ghost" size="sm" onClick={() => router.push('/admin/dashboard')} className="-ml-3">
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Dashboard
-        </Button>
-      </div>
       <PageHeader
         title="Bulk team setup"
         description="Paste one row per student. Rows with the same team name form one team. New students get an invite email; existing students need only a register number."
@@ -141,10 +135,10 @@ export default function BulkCreateTeamsPage() {
         <div className="w-full overflow-x-auto">
           <table className="w-full min-w-max border-collapse text-left text-sm">
             <caption className="sr-only">Students to set up, one row per student</caption>
-            <thead className="border-b border-border bg-surface-sunken text-caption uppercase text-foreground-muted">
+            <thead className="border-b border-border bg-surface-sunken text-caption text-foreground-muted">
               <tr>
                 <th scope="col" className="w-8 border-r border-border px-1 py-3 text-center">#</th>
-                {COLS.map((c) => <th key={c} scope="col" className="border-r border-border px-4 py-3 font-semibold tracking-wider">{c}</th>)}
+                {COLS.map((c) => <th key={c} scope="col" className="border-r border-border px-4 py-3 font-semibold">{c}</th>)}
               </tr>
             </thead>
             <tbody>
