@@ -60,7 +60,7 @@ test.describe('RBAC', () => {
       expect((await apiFetch(page, path)).status, path).toBe(200);
     }
     await page.goto('/admin/dashboard');
-    await expect(page.getByText('Admin Access')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
   });
 
   test('28. changing resource IDs cannot bypass ownership checks (IDOR sweep)', async ({ page }) => {

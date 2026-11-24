@@ -360,16 +360,17 @@ Technology-independent. All values are tokens; implementation may be CSS transit
 | Tier | Width | Tailwind | Layout |
 |---|---|---|---|
 | Mobile | < 640 | default | Single column; drawer nav; 16px gutter |
-| Tablet | 640–1023 | `sm`/`md` | Single main column with 2-col grids for stats/forms; drawer nav (sidebar not shown) |
-| Laptop | 1024–1279 | `lg` | **Sidebar visible (240px)**; content max 960 |
-| Desktop | 1280–1535 | `xl` | Sidebar 240; content max 1120 |
-| Wide | ≥ 1536 | `2xl` | Content capped at 1200 (never stretch); extra space is margin |
+| Tablet | 640-1023 | `sm`/`md` | Single main column with 2-col grids for stats and forms; drawer nav (rail not shown) |
+| Laptop | 1024-1535 | `lg`/`xl` | Rail visible (232px); content fills the remaining width, no max-width |
+| Wide | >= 1536 | `2xl` | Content still fills the width; pages with a main body plus a secondary list switch to two columns |
+
+Content is never capped. Readable line length is kept on the text itself (`max-w-prose` on paragraphs and descriptions), not on the page or on tables and forms.
 
 Navigation switches at **`lg` (1024px)**, not `md` (the current `md` break leaves tablets with a cramped top nav). The existing `md:`-only usage is replaced.
 
 | Element | Mobile | Tablet | Laptop+ |
 |---|---|---|---|
-| Sidebar | Hidden; drawer | Hidden; drawer | Persistent 240px, sticky full height |
+| Sidebar | Hidden; drawer | Hidden; drawer | Persistent 232px, sticky full height |
 | Header | 56px: menu button, product name, bell, avatar menu | 56px, same | 56px: breadcrumb/page context left; bell, theme, avatar menu right (no brand; brand lives in sidebar) |
 | Page header | Stacked: title, description, actions below as full-width primary + overflow menu | Title left, actions right | same |
 | Tables | Convert to stacked rows ("row cards") under 640: key columns shown, others in a disclosure; **wide tables (team create grid) scroll horizontally inside a bordered container with a sticky first column** | Table with horizontal scroll fallback | Full table |

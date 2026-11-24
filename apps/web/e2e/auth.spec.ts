@@ -51,7 +51,7 @@ test.describe('authentication', () => {
   test('6. logout succeeds and returns the user to /login', async ({ page }) => {
     await uiLogin(page, USERS.studentA.email);
     await expect(page).toHaveURL(`${APP}/student/dashboard`);
-    await page.getByRole('button', { name: 'Logout' }).click();
+    await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(`${APP}/login`);
     const me = await apiFetch(page, '/api/me');
     expect(me.status).toBe(401);
@@ -71,7 +71,7 @@ test.describe('authentication', () => {
     expect((await apiFetch(thiefPage, '/api/me')).status).toBe(200);
 
     // ...the victim logs out...
-    await page.getByRole('button', { name: 'Logout' }).click();
+    await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(`${APP}/login`);
 
     // ...and the stolen token is dead server-side.
