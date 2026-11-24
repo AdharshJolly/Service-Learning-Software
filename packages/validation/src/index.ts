@@ -180,6 +180,16 @@ export const teamMemberParamSchema = z.object({ id: z.string().uuid(), studentId
 export const addTeamMemberSchema = z.object({ studentId: z.string().uuid() });
 export const moveTeamMemberSchema = z.object({ toTeamId: z.string().uuid() });
 
+export const TEAM_CHANGE_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] as const;
+export const createTeamChangeRequestSchema = z.object({
+  studentId: z.string().uuid(),
+  toTeamId: z.string().uuid(),
+  reason: z.string().trim().min(3, 'Give a short reason').max(1000),
+});
+export const teamChangeRequestQuerySchema = z.object({ status: z.enum(TEAM_CHANGE_STATUSES).optional() });
+export const approveTeamChangeSchema = z.object({ note: z.string().trim().max(1000).optional() });
+export const rejectTeamChangeSchema = z.object({ note: z.string().trim().min(3, 'Give a reason for rejecting').max(1000) });
+
 // Browser-safe request contract types (input side of each schema, i.e. what a client sends).
 export type LoginInput = z.input<typeof loginSchema>;
 export type CreateCycleInput = z.input<typeof createCycleSchema>;

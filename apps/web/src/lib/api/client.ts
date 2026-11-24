@@ -7,6 +7,7 @@ import { API_URL } from './config';
 import type {
   AdminUser, AdminUserPage, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
   StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage, BulkResult, TeamOverviewPage, CreatedUserResult,
+  TeamChangeRequestRow, TeamChangeStatus, TeamFill,
 } from './types';
 
 /** Fired when the API answers 401 to an authenticated request. */
@@ -139,6 +140,18 @@ export const api = {
     request<unknown>('DELETE', `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(studentId)}`),
   moveTeamMember: (teamId: string, studentId: string, toTeamId: string) =>
     request<unknown>('POST', `/api/teams/${encodeURIComponent(teamId)}/members/${encodeURIComponent(studentId)}/move`, { toTeamId }),
+  createTeamChangeRequest: (body: { studentId: string; toTeamId: string; reason: string }) =>
+    request<{ request: { id: string; status: TeamChangeStatus } }>('POST', '/api/faculty/team-change-requests', body),
+  getChangeTargets: (teamId: string) =>
+    request<{ teams: { id: string; name: string; fill: TeamFill }[] }>('GET', `/api/faculty/teams/${encodeURIComponent(teamId)}/change-targets`),
+  getMyTeamChangeRequests: () => request<{ requests: TeamChangeRequestRow[] }>('GET', '/api/faculty/team-change-requests'),
+  cancelTeamChangeRequest: (id: string) => request<unknown>('DELETE', `/api/faculty/team-change-requests/${encodeURIComponent(id)}`),
+  getTeamChangeRequests: (status?: TeamChangeStatus) =>
+    request<{ requests: TeamChangeRequestRow[]; pendingCount: number }>('GET', `/api/admin/team-change-requests${status ? `?status=${status}` : ''}`),
+  approveTeamChangeRequest: (id: string, note?: string) =>
+    request<unknown>('POST', `/api/admin/team-change-requests/${encodeURIComponent(id)}/approve`, note ? { note } : {}),
+  rejectTeamChangeRequest: (id: string, note: string) =>
+    request<unknown>('POST', `/api/admin/team-change-requests/${encodeURIComponent(id)}/reject`, { note }),
   createUser: (body: CreateUserInput) => request<CreatedUserResult>('POST', '/api/users', body),
 
   bulkSetup: (body: unknown, dryRun: boolean) => request<BulkResult>('POST', `/api/admin/teams/bulk?dryRun=${dryRun}`, body),

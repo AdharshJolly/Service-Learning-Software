@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Activity, Home, MapPinned, Settings, UserCog, UsersRound } from 'lucide-react';
+import { Activity, Home, Inbox, MapPinned, Settings, UserCog, UsersRound } from 'lucide-react';
 import type { Role } from '@/lib/api';
 
 export interface NavItem {
@@ -23,6 +23,7 @@ export const NAV: Record<Role, NavItem[]> = {
   ADMIN: [
     { label: 'Dashboard', href: '/admin/dashboard', icon: Settings, match: ['/admin/dashboard'], exact: true },
     { label: 'Teams', href: '/admin/teams', icon: UsersRound, match: ['/admin/teams'] },
+    { label: 'Requests', href: '/admin/team-requests', icon: Inbox, match: ['/admin/team-requests'] },
     { label: 'Accounts', href: '/admin/users', icon: UserCog, match: ['/admin/users'] },
   ],
 };

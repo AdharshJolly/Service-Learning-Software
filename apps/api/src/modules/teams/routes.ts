@@ -1,6 +1,7 @@
 import type { Hono, MiddlewareHandler } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { createCycleSchema, createTeamSchema, updateTeamSchema, createReportingPeriodSchema, teamMemberParamSchema, addTeamMemberSchema, moveTeamMemberSchema, uuidParamSchema, bulkSetupSchema, bulkQuerySchema, teamOverviewQuerySchema } from '@service-learning/validation';
+import { createCycleSchema, createTeamSchema, updateTeamSchema, createReportingPeriodSchema, teamMemberParamSchema, addTeamMemberSchema, moveTeamMemberSchema, uuidParamSchema, bulkSetupSchema, bulkQuerySchema, teamOverviewQuerySchema, createTeamChangeRequestSchema, teamChangeRequestQuerySchema, approveTeamChangeSchema, rejectTeamChangeSchema } from '@service-learning/validation';
+import { createRequest, listChangeTargets, listFacultyRequests, cancelRequest, listAdminRequests, approveRequest, rejectRequest } from './change-requests';
 import type { UserRow } from '../../sessions';
 import type { Env } from '../../shared/env';
 import type { AppContext } from '../../shared/app-context';
@@ -30,6 +31,31 @@ export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
     });
   app.get('/api/admin/teams', authMiddleware, roleMiddleware(['ADMIN']), zValidator('query', teamOverviewQuerySchema, validationHook), async (c) => {
     return c.json(await listTeamOverview(c.req.valid('query')));
+  });
+  // Team-change requests: faculty ask, admin decides.
+  app.post('/api/faculty/team-change-requests', authMiddleware, roleMiddleware(['FACULTY']), zValidator('json', createTeamChangeRequestSchema, validationHook), async (c) => {
+    return c.json(await createRequest((c.get('user') as UserRow).id, c.req.valid('json')), 201);
+  });
+  app.get('/api/faculty/team-change-requests', authMiddleware, roleMiddleware(['FACULTY']), async (c) => {
+    return c.json(await listFacultyRequests((c.get('user') as UserRow).id));
+  });
+  app.get('/api/faculty/teams/:id/change-targets', authMiddleware, roleMiddleware(['FACULTY']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+    return c.json(await listChangeTargets((c.get('user') as UserRow).id, c.req.valid('param').id));
+  });
+  app.delete('/api/faculty/team-change-requests/:id', authMiddleware, roleMiddleware(['FACULTY']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+    return c.json(await cancelRequest((c.get('user') as UserRow).id, c.req.valid('param').id));
+  });
+  app.get('/api/admin/team-change-requests', authMiddleware, roleMiddleware(['ADMIN']), zValidator('query', teamChangeRequestQuerySchema, validationHook), async (c) => {
+    return c.json(await listAdminRequests(c.req.valid('query').status));
+  });
+  app.post('/api/admin/team-change-requests/:id/approve', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+    const raw = await c.req.json().catch(() => ({}));
+    const parsed = approveTeamChangeSchema.safeParse(raw ?? {});
+    if (!parsed.success) return c.json({ error: 'Invalid note', code: 'VALIDATION_ERROR' }, 400);
+    return c.json(await approveRequest((c.get('user') as UserRow).id, c.req.valid('param').id, parsed.data.note));
+  });
+  app.post('/api/admin/team-change-requests/:id/reject', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), zValidator('json', rejectTeamChangeSchema, validationHook), async (c) => {
+    return c.json(await rejectRequest((c.get('user') as UserRow).id, c.req.valid('param').id, c.req.valid('json').note));
   });
   app.get('/api/cycles', authMiddleware, async (c) => {
     return c.json(await listCycles(c.get('user') as UserRow));

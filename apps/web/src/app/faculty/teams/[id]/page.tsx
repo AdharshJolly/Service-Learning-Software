@@ -14,6 +14,7 @@ import { formatDateOnly, formatDateTimeLocal, formatWeekLabel } from '@/lib/date
 import { Clock, MessageSquare, ClipboardCheck, FolderKanban, MapPinned, AlertTriangle, CheckCircle2, Activity } from 'lucide-react';
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
+import { ChangeRequestsPanel } from '@/components/teams/change-requests-panel';
 import { ReportPanel } from '@/components/reports/report-panel';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -256,6 +257,8 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
               </CardContent>
             </Card>
           </section>
+
+          <ChangeRequestsPanel teamId={teamId} members={data.members} />
         </div>
 
         {/* Right column: weekly progress, field work */}
