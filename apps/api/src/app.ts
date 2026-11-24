@@ -35,7 +35,7 @@ import { createMailer } from './mail/mailer';
 /** Composition root: the one place concrete dependencies are chosen. Everything below receives them through `ctx`. */
 export function createAppContext(): AppContext {
   const config = getConfig();
-  return { config, sessionEvents: securitySessionEvents, mailer: createMailer(config.mail) };
+  return { config, sessionEvents: securitySessionEvents, mailer: createMailer(config.mail, config.isProduction) };
 }
 
 /** Builds the Hono app (middleware order, error mapping, route registration) from an explicit context. */
