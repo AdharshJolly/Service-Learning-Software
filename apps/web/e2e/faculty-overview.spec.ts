@@ -70,7 +70,7 @@ test.describe('faculty overview', () => {
     await expect(row.getByTestId('team-attention-count')).toContainText('1 item needs attention');
 
     // Drill-down is the existing G monitoring page; reviewing there changes the dashboard.
-    await item.getByRole('button', { name: /Open team/ }).click();
+    await item.getByRole('link', { name: /Open team/ }).click();
     await expect(page).toHaveURL(`${APP}/faculty/teams/${IDS.teamA}`);
     const weekly = page.getByTestId('weekly-row').filter({ hasText: 'Overview summary A' });
     await weekly.getByRole('button', { name: 'Review', exact: true }).click();
@@ -82,7 +82,7 @@ test.describe('faculty overview', () => {
     await expect(page.getByTestId('stat-pending-reviews')).toContainText('0');
     await expect(page.getByTestId('stat-needs-attention')).toContainText('0');
     await expect(page.getByTestId('overview-attention')).toContainText('Nothing needs your attention');
-    await page.getByTestId('overview-team').getByRole('button', { name: /Review progress/ }).click();
+    await page.getByTestId('overview-team').getByRole('link', { name: /Review progress/ }).click();
     await expect(page).toHaveURL(`${APP}/faculty/teams/${IDS.teamA}`);
   });
 
