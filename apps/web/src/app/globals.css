@@ -16,7 +16,7 @@
     --surface-raised: 0 0% 100%;
     --surface-sunken: 0 0% 94%;
     --hover: 0 0% 92%;
-    --selected: 140 32% 93%;
+    --selected: 218 75% 95%;
 
     /* Text */
     --foreground: 0 0% 4%;
@@ -27,20 +27,21 @@
     --border-strong: 0 0% 48%;
 
     /* Brand */
-    --primary: 140 55% 27%;
+    --primary: 220 72% 31%;
     --primary-foreground: 0 0% 100%;
-    --primary-text: 140 55% 25%;
+    --primary-text: 220 72% 28%;
     --secondary: 0 0% 94%;
     --secondary-foreground: 0 0% 4%;
-    --focus: 140 55% 27%;
+    --focus: 220 72% 40%;
 
-    /* Navigation rail: the one bold surface (deep CHRIST blue) */
-    --rail: 0 0% 6%;
-    --rail-foreground: 0 0% 100%;
-    --rail-muted: 0 0% 72%;
-    --rail-hover: 0 0% 100% / 0.08;
-    --rail-active: 0 0% 100% / 0.16;
-    --rail-border: 0 0% 100% / 0.14;
+    /* Navigation rail: light blue tint in light theme, deep navy in dark. Gold marks the active item. */
+    --rail: 216 55% 96%;
+    --rail-foreground: 222 50% 14%;
+    --rail-muted: 220 18% 34%;
+    --rail-hover: 220 72% 31% / 0.07;
+    --rail-active: 220 72% 31% / 0.12;
+    --rail-border: 218 30% 86%;
+    --rail-marker: 42 92% 48%;
 
     /* Disabled + overlay */
     --disabled: 0 0% 94%;
@@ -129,7 +130,7 @@
     --surface-raised: 0 0% 12%;
     --surface-sunken: 0 0% 13%;
     --hover: 0 0% 17%;
-    --selected: 140 30% 14%;
+    --selected: 220 45% 17%;
 
     --foreground: 0 0% 96%;
     --foreground-muted: 0 0% 68%;
@@ -137,19 +138,20 @@
     --border: 0 0% 22%;
     --border-strong: 0 0% 48%;
 
-    --primary: 140 50% 56%;
-    --primary-foreground: 0 0% 5%;
-    --primary-text: 140 55% 66%;
+    --primary: 215 92% 68%;
+    --primary-foreground: 222 55% 9%;
+    --primary-text: 215 92% 76%;
     --secondary: 0 0% 13%;
     --secondary-foreground: 0 0% 96%;
-    --focus: 140 50% 56%;
+    --focus: 215 92% 68%;
 
-    --rail: 0 0% 4%;
+    --rail: 222 45% 8%;
     --rail-foreground: 0 0% 100%;
-    --rail-muted: 0 0% 70%;
+    --rail-muted: 220 15% 72%;
     --rail-hover: 0 0% 100% / 0.07;
     --rail-active: 0 0% 100% / 0.14;
     --rail-border: 0 0% 100% / 0.12;
+    --rail-marker: 42 95% 58%;
 
     --disabled: 0 0% 13%;
     --disabled-foreground: 0 0% 55%;
