@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 export type BadgeVariant =
   | 'neutral'
   | 'info'
+  | 'brand'
   | 'success'
   | 'warning'
   | 'danger'
@@ -20,6 +21,7 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
 const tones = {
   neutral: 'border-transparent bg-surface-sunken text-foreground',
   info: 'border-transparent bg-info-subtle text-info-text',
+  brand: 'border-transparent bg-selected text-primary-text',
   success: 'border-transparent bg-success-subtle text-success-text',
   warning: 'border-transparent bg-warning-subtle text-warning-text',
   danger: 'border-transparent bg-danger-subtle text-danger-text',
@@ -27,7 +29,7 @@ const tones = {
 };
 
 const alias: Record<'default' | 'secondary' | 'destructive', keyof typeof tones> = {
-  default: 'info',
+  default: 'brand',
   secondary: 'neutral',
   destructive: 'danger',
 };

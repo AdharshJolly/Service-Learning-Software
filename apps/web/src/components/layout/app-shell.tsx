@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import Image from 'next/image';
+import { BrandLogo } from '@/components/brand-logo';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { LogOut, Menu, X } from 'lucide-react';
 import { api, type Role } from '@/lib/api';
@@ -18,18 +18,11 @@ const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Student', FACULTY: 'Faculty
 /** Pages that render without the rail and context bar. */
 const BARE_PATHS = ['/login', '/accept-invite', '/reset-password'];
 
-const RAIL_FOCUS = 'focus-visible:outline-white';
+const RAIL_FOCUS = 'focus-visible:outline-focus';
 
 function RailLogo({ className }: { className?: string }) {
   return (
-    <Image
-      src="/images/christ-logo-white.png"
-      alt="CHRIST (Deemed to be University)"
-      width={300}
-      height={100}
-      priority
-      className={cn('h-auto', className)}
-    />
+    <BrandLogo priority className={className} />
   );
 }
 
@@ -48,7 +41,7 @@ function RailNav({ role, pathname, onNavigate }: { role?: Role; pathname: string
             className={cn(
               'relative flex h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-fast max-lg:min-h-11',
               RAIL_FOCUS,
-              active ? 'bg-rail-active font-medium text-rail-foreground before:absolute before:left-0 before:top-3 before:h-5 before:w-[3px] before:rounded-full before:bg-[hsl(140_55%_52%)]' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
+              active ? 'bg-rail-active font-medium text-rail-foreground before:absolute before:left-0 before:top-3 before:h-5 before:w-[3px] before:rounded-full before:bg-rail-marker' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
             )}
           >
             <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -137,7 +130,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-background text-foreground">
       {skipLink}
 
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[232px] flex-col bg-rail px-4 py-5 text-rail-foreground lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[232px] flex-col border-r border-rail-border bg-rail px-4 py-5 text-rail-foreground lg:flex">
         <Link href="/" aria-label="CHRIST University Service Learning, home" className={cn('mb-1 block rounded-md px-2', RAIL_FOCUS)}>
           <RailLogo className="w-36" />
         </Link>
@@ -161,7 +154,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay" />
                 <DialogPrimitive.Content
                   aria-describedby={undefined}
-                  className="fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col bg-rail px-4 py-5 text-rail-foreground focus:outline-none"
+                  className="fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[85vw] flex-col border-r border-rail-border bg-rail px-4 py-5 text-rail-foreground focus:outline-none"
                 >
                   <DialogPrimitive.Title className="sr-only">Menu</DialogPrimitive.Title>
                   <div className="mb-6 flex items-start justify-between">
