@@ -43,6 +43,7 @@ const config = {
           hover: "hsl(var(--rail-hover))",
           active: "hsl(var(--rail-active))",
           border: "hsl(var(--rail-border))",
+          marker: "hsl(var(--rail-marker))",
         },
         hover: "hsl(var(--hover))",
         selected: "hsl(var(--selected))",
