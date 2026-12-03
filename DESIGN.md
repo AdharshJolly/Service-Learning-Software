@@ -1,34 +1,41 @@
 # Design system: Service Learning web app
 
-Mode: Operate. Students, faculty and admins complete tasks; scanning and consistency beat expression.
+Mode: Operate, with a public landing page in Persuade mode. Students, faculty and admins complete tasks; the look follows the CHRIST University Service Learning Portal references (light and dark).
 
 ## Layout
-- Rail: 232px, themed: light blue tint with a hairline edge in the light theme, deep navy in the dark theme (`--rail`). Gold active marker, fixed from `lg`. Below `lg` it becomes a drawer. A thin context bar sits above the content.
-- Content is fluid and full width. No page-level max-width. Two columns from `2xl` where a page has a main body plus a secondary list.
-- Page structure: `PageHeader` then `Section`s. A `Section` is a 220px label column (title, description) beside the content, separated by hairlines. Section actions sit above the content, right-aligned. No wrapper cards. Content padding is 40px on `lg`.
+- Rail: 232px, navy in both themes (`--rail`), white text, muted rail text (`--rail-muted`), a solid blue active pill (`--rail-active`) and a gold marker. Fixed from `lg`; below `lg` it is a drawer.
+- Top bar: page title, notification bell, theme toggle, and the signed-in name, email and role.
+- Content is fluid and full width. No page-level max-width.
+- Page structure: `PageHeader` (the only `h1`) then `Section`s. Content sits on rounded cards with soft shadows (`shadow-elev-1`, `-2`, `-3`).
+- Dashboards: a KPI grid of icon tiles (`StatGrid`), charts, a quick-actions block and a recent-activity table.
 - Mobile: drawer navigation, tables become stacked rows, every control is at least 44px.
 
 ## Type
-- Instrument Sans (400, 500, 600) for UI and DM Mono (400, 500) for stat figures, both through `next/font`.
-- Sentence case everywhere. No ALL-CAPS eyebrows, no middot-joined meta strings.
-- Scale: body `text-sm` 15px, `text-body-sm` 14px, `text-caption` 13px, h1 30px, h2 22px, h3 17px, `text-data-lg` 32px (stat figures, DM Mono, tabular numerals). Nothing below 13px.
-- Icons: lucide, 18px, 1.75 stroke, in nav and controls. Nav rows are 44px high.
-- Tables and stat strips are hairline (top and bottom borders only), header text 15px medium muted, no grey header fill. Badges are soft tinted, 24px high, `rounded-md`, no border.
+- Instrument Sans for UI (`--font-sans`), DM Mono for figures (`--font-mono`), Source Serif 4 for display headings on the landing and login pages (`--font-display`), all through `next/font`.
+- Sentence case. Scale: `text-h1`, `text-h2`, `text-h3`, `text-body-sm`, `text-caption` (13px), `text-overline`. Nothing below 13px.
+- Icons: lucide, `aria-hidden` when decorative.
 
 ## Colour
-- Tokens are HSL variables in `globals.css`, light and dark. CHRIST University palette: white, blue and gold, black for text. Primary blue 220 72% 31% (dark theme 215 92% 68%); gold 42 92% 48% is used only as a marker, rule or fill, never as text on white. Rail 216 55% 96% (dark 222 45% 8%).
-- Status colours (success, warning, danger, info) each have subtle, text, icon, border and solid steps. Status is never colour alone: badges carry text.
-- No gradients, no shadows on content, radius 0.5rem.
+- Tokens are HSL variables in `apps/web/src/app/globals.css` (`:root` and `.dark`), mapped in `tailwind.config.ts`. Theme comes from next-themes (`class`, default `system`).
+- Palette: white, CHRIST blue (primary 220 72% 31%, dark theme 215 92% 68%), gold marker, navy rail. Light background 214 38% 97%; dark background 222 42% 8%.
+- Status: amber for Pending, green for Submitted and Approved, plus danger and info. Each has subtle, text, icon, border and solid steps. Status is never colour alone: badges carry text.
+- Radius 0.625rem. Shadows only on cards and overlays.
 
 ## Components
-- `AppShell`, `PageHeader`, `Section`, `StatRow` (up to four figures on one strip), `Table` (hairline, stacked on mobile), `EmptyState`, `InlineAlert`, `Field`, `Select`, `Badge`, `StatusBadge`, `buttonClasses(variant, size)` (rounded-lg, 40px, 44px below `lg`, press scales to 0.98).
-- Login: navy brand panel with a gold rule, the headline and logo beside the sign-in form. No sample data (students sign in here too).
-- Lifecycle stepper for team and project progress; inline alerts instead of toasts for page errors.
-- Links styled as buttons use `buttonClasses`; they are `link` role in tests, not `button`.
+- `AppShell`, `PageHeader`, `Section`, `StatGrid`, `Card`, `Table` (focusable scroll region, stacked on mobile), `StatusBadge`, `Badge`, `Field`, `Select`, `EmptyState`, `InlineAlert`, `ConfirmDialog`, `buttonClasses(variant, size)`.
+- Charts (`ui/charts.tsx`): `ProgressDonut`, `BarChart`, `LineChart`. Plain SVG, no dependency. They show an honest empty state when the API returns no data.
+- Notifications: a bell with `aria-expanded` and `aria-controls`; the panel takes focus on open and Escape returns focus to the bell.
+- Destructive actions (deactivate user, delete class group) use `ConfirmDialog`. Row actions carry row-specific `aria-label`s.
+- Every route has a title through the root template plus per-route `metadata`, and the app has `error.tsx`, `global-error.tsx` and `not-found.tsx`.
+- Links styled as buttons use `buttonClasses`; they have the `link` role in tests, not `button`.
+
+## Accessibility
+- WCAG 2.2 AA: contrast in both themes, visible focus rings, 44px targets below `lg`, reflow at 320px, one `h1` per page.
+- The landing hero image slot is `public/campus-hero.jpg`; a gradient shows until a real photo is added.
 
 ## Do not
-- Identical bordered cards in a grid, decorative icons, gradient washes, hover lift, ALL-CAPS labels, a page-wide width cap.
+- Put a second `h1` on a page, convey status by colour alone, use ALL-CAPS eyebrows, or add a page-wide width cap.
 
 ## Verification
-- `bunx playwright test` in `apps/web` (112 tests, includes `accessibility.spec.ts`: contrast, overflow and 44px targets in light and dark at 390 and 1440).
-- `impeccable detect --json` returns `[]`.
+- `bunx playwright test` in `apps/web` (112 tests, including `accessibility.spec.ts`: contrast, overflow and 44px targets in light and dark at several widths). Needs Docker Postgres, Redis, MinIO and the Caddy proxy running.
+- `bun run typecheck` and `npx next lint`.
