@@ -20,7 +20,7 @@ export function Table({ label, dense = false, stickyFirst = false, className, ch
       role="region"
       aria-label={label}
       tabIndex={0}
-      className="relative overflow-x-auto border-y border-border bg-surface focus-visible:outline-none"
+      className="relative overflow-x-auto border-y border-border bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
     >
       <TableContext.Provider value={{ dense, stickyFirst }}>
         <table className={cn('w-full border-collapse text-left text-sm', className)} {...props}>
@@ -32,7 +32,7 @@ export function Table({ label, dense = false, stickyFirst = false, className, ch
 }
 
 export function TableHeader({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn('border-b border-border-strong/50', className)} {...props} />;
+  return <thead className={cn('border-b border-border-strong/50 bg-surface-sunken', className)} {...props} />;
 }
 
 export function TableBody({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
