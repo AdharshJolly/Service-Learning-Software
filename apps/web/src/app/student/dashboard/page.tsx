@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import Link from 'next/link';
-import { Users, FolderKanban, CalendarDays, ClipboardCheck, PenLine, MapPin } from 'lucide-react';
+import { Users, FolderKanban, CalendarDays, ClipboardCheck, MapPin } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -186,10 +186,7 @@ export default function StudentDashboard() {
         <Card>
           <CardHeader><CardTitle>Quick actions</CardTitle></CardHeader>
           <CardContent className="flex flex-col gap-3">
-            <Link href="/student/progress" className={cn(buttonClasses('primary', 'md'), 'w-full justify-start gap-2')}>
-              <PenLine className="h-4 w-4" aria-hidden="true" />Fill in weekly update
-            </Link>
-            <Link href="/student/visits" className={cn(buttonClasses('outline', 'md'), 'w-full justify-start gap-2')}>
+            <Link href="/student/visits" className={cn(buttonClasses('primary', 'md'), 'w-full justify-start gap-2')}>
               <MapPin className="h-4 w-4" aria-hidden="true" />Log a field visit
             </Link>
           </CardContent>
@@ -307,7 +304,6 @@ export default function StudentDashboard() {
                 )}
               </CardContent>
             </Card>
-            <Link href="/student/visits" className={cn(buttonClasses('outline', 'md'), 'mt-3 w-full')}>Log a field visit</Link>
           </section>
         </div>
       </div>
