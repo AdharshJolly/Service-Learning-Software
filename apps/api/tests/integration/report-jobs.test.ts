@@ -53,6 +53,8 @@ describe('asynchronous report jobs', () => {
     expect((await submit(studentA, { reportType: 'TEAM', teamId: FX.teamA })).status).toBe(403);
     const { job } = (await (await submit(faculty1, { reportType: 'TEAM', teamId: FX.teamA })).json()) as { job: Job };
     expect((await call(`/api/reports/jobs/${job.id}`, { session: faculty2 })).status).toBe(404);
+    // Let the job finish so its report cannot land during the next test's count.
+    await settled(faculty1, job.id);
   });
 
   it('recovery re-queues a job a crashed process left RUNNING and produces exactly one report', async () => {
