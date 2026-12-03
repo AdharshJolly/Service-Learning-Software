@@ -42,6 +42,7 @@ const config = {
           muted: "hsl(var(--rail-muted))",
           hover: "hsl(var(--rail-hover))",
           active: "hsl(var(--rail-active))",
+          "active-foreground": "hsl(var(--rail-active-foreground))",
           border: "hsl(var(--rail-border))",
           marker: "hsl(var(--rail-marker))",
         },
@@ -130,6 +131,7 @@ const config = {
       },
       fontFamily: {
         sans: ["var(--font-sans)", "Instrument Sans", "ui-sans-serif", "system-ui", "-apple-system", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
+        display: ["var(--font-display)", "Source Serif 4", "Georgia", "serif"],
         mono: ["var(--font-mono)", "ui-monospace", "SF Mono", "Menlo", "Consolas", "monospace"],
       },
       fontSize: {

@@ -11,19 +11,19 @@
 @layer base {
   :root {
     /* Surfaces */
-    --background: 0 0% 97%;
+    --background: 214 38% 97%;
     --surface: 0 0% 100%;
     --surface-raised: 0 0% 100%;
-    --surface-sunken: 0 0% 94%;
-    --hover: 0 0% 92%;
+    --surface-sunken: 214 30% 94%;
+    --hover: 214 30% 92%;
     --selected: 218 75% 95%;
 
     /* Text */
-    --foreground: 0 0% 4%;
-    --foreground-muted: 0 0% 35%;
+    --foreground: 222 47% 11%;
+    --foreground-muted: 218 17% 35%;
 
     /* Borders */
-    --border: 0 0% 88%;
+    --border: 214 22% 88%;
     --border-strong: 0 0% 48%;
 
     /* Brand */
@@ -34,14 +34,15 @@
     --secondary-foreground: 0 0% 4%;
     --focus: 220 72% 40%;
 
-    /* Navigation rail: light blue tint in light theme, deep navy in dark. Gold marks the active item. */
-    --rail: 216 55% 96%;
-    --rail-foreground: 222 50% 14%;
-    --rail-muted: 220 18% 34%;
-    --rail-hover: 220 72% 31% / 0.07;
-    --rail-active: 220 72% 31% / 0.12;
-    --rail-border: 218 30% 86%;
-    --rail-marker: 42 92% 48%;
+    /* Navigation rail: deep navy in both themes; the active item is a solid blue pill. */
+    --rail: 222 62% 17%;
+    --rail-foreground: 0 0% 100%;
+    --rail-muted: 218 28% 78%;
+    --rail-hover: 0 0% 100% / 0.08;
+    --rail-active: 217 80% 48%;
+    --rail-active-foreground: 0 0% 100%;
+    --rail-border: 0 0% 100% / 0.12;
+    --rail-marker: 42 95% 58%;
 
     /* Disabled + overlay */
     --disabled: 0 0% 94%;
@@ -81,8 +82,8 @@
     --info-solid-foreground: 0 0% 100%;
 
     /* Elevation (§10) */
-    --elevation-1: 0 1px 2px hsl(222 47% 11% / 0.08);
-    --elevation-2: 0 4px 12px hsl(222 47% 11% / 0.12);
+    --elevation-1: 0 1px 3px hsl(222 47% 11% / 0.08), 0 1px 2px hsl(222 47% 11% / 0.05);
+    --elevation-2: 0 6px 16px hsl(222 47% 11% / 0.1);
     --elevation-3: 0 12px 32px hsl(222 47% 11% / 0.18);
 
     /* Motion (§12) */
@@ -92,7 +93,7 @@
     --ease-standard: cubic-bezier(0.2, 0, 0, 1);
     --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 
-    --radius: 0.5rem;
+    --radius: 0.625rem;
 
     /* Legacy aliases -> semantic tokens */
     --card: var(--surface);
@@ -125,35 +126,36 @@
   }
 
   .dark {
-    --background: 0 0% 7%;
-    --surface: 0 0% 9%;
-    --surface-raised: 0 0% 12%;
-    --surface-sunken: 0 0% 13%;
-    --hover: 0 0% 17%;
+    --background: 222 42% 8%;
+    --surface: 222 36% 12%;
+    --surface-raised: 222 34% 15%;
+    --surface-sunken: 222 38% 10%;
+    --hover: 222 30% 19%;
     --selected: 220 45% 17%;
 
-    --foreground: 0 0% 96%;
-    --foreground-muted: 0 0% 68%;
+    --foreground: 214 30% 96%;
+    --foreground-muted: 216 16% 70%;
 
-    --border: 0 0% 22%;
+    --border: 222 24% 22%;
     --border-strong: 0 0% 48%;
 
     --primary: 215 92% 68%;
     --primary-foreground: 222 55% 9%;
     --primary-text: 215 92% 76%;
-    --secondary: 0 0% 13%;
-    --secondary-foreground: 0 0% 96%;
+    --secondary: 222 30% 17%;
+    --secondary-foreground: 214 30% 96%;
     --focus: 215 92% 68%;
 
-    --rail: 222 45% 8%;
+    --rail: 222 55% 11%;
     --rail-foreground: 0 0% 100%;
-    --rail-muted: 220 15% 72%;
+    --rail-muted: 218 24% 74%;
     --rail-hover: 0 0% 100% / 0.07;
-    --rail-active: 0 0% 100% / 0.14;
+    --rail-active: 217 80% 48%;
+    --rail-active-foreground: 0 0% 100%;
     --rail-border: 0 0% 100% / 0.12;
     --rail-marker: 42 95% 58%;
 
-    --disabled: 0 0% 13%;
+    --disabled: 222 30% 15%;
     --disabled-foreground: 0 0% 55%;
     --overlay: 0 0% 0% / 0.6;
 

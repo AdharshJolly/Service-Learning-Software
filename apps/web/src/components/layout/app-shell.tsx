@@ -39,9 +39,9 @@ function RailNav({ role, pathname, onNavigate }: { role?: Role; pathname: string
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'relative flex h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-fast max-lg:min-h-11',
+              'relative flex h-11 items-center gap-3 rounded-full px-4 text-sm transition-colors duration-fast max-lg:min-h-11',
               RAIL_FOCUS,
-              active ? 'bg-rail-active font-medium text-rail-foreground before:absolute before:left-0 before:top-3 before:h-5 before:w-[3px] before:rounded-full before:bg-rail-marker' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
+              active ? 'bg-rail-active font-medium text-rail-active-foreground shadow-elev-1' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
             )}
           >
             <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -125,6 +125,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const role = user?.role as Role | undefined;
+  const pageTitle = (role ? NAV[role] ?? [] : []).find((i) => isActive(i, pathname))?.label ?? 'Service Learning Portal';
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -142,7 +143,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-col lg:pl-[232px]">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 sm:px-6 lg:px-10">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 shadow-elev-1 sm:px-6 lg:px-10">
           <div className="flex items-center gap-2 lg:hidden">
             <DialogPrimitive.Root open={menuOpen} onOpenChange={setMenuOpen}>
               <DialogPrimitive.Trigger asChild>
@@ -173,14 +174,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </DialogPrimitive.Content>
               </DialogPrimitive.Portal>
             </DialogPrimitive.Root>
-            <span className="text-sm font-semibold">Service Learning</span>
+            <span className="font-display text-base font-semibold">{pageTitle}</span>
           </div>
 
-          <p className="hidden text-sm text-foreground-muted lg:block">{role ? `${ROLE_LABEL[role]} workspace` : ''}</p>
+          <p className="hidden font-display text-xl font-semibold tracking-tight lg:block">{pageTitle}</p>
 
           <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <ThemeToggle />
             {user && role && <NotificationCenter role={role} />}
+            {user && (
+              <div className="ml-1 flex items-center gap-3 border-l border-border pl-3">
+                <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-semibold uppercase text-primary-foreground">
+                  {user.email.charAt(0)}
+                </span>
+                <div className="hidden leading-tight md:block">
+                  <p className="max-w-[14rem] truncate text-sm font-medium">{user.email}</p>
+                  <p className="text-caption text-foreground-muted">{role ? ROLE_LABEL[role] : ''}</p>
+                </div>
+              </div>
+            )}
           </div>
         </header>
 
