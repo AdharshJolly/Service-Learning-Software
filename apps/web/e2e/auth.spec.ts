@@ -7,7 +7,7 @@ test.describe('authentication', () => {
   test('1. login with valid credentials succeeds (UI -> Next.js -> API -> PostgreSQL)', async ({ page }) => {
     await uiLogin(page, USERS.studentA.email);
     await expect(page).toHaveURL(`${APP}/student/dashboard`);
-    await expect(page.getByText(USERS.studentA.email)).toBeVisible();
+    await expect(page.getByRole('banner').getByText(USERS.studentA.email)).toBeVisible();
   });
 
   test('2. invalid credentials give a generic failure', async ({ page }) => {
