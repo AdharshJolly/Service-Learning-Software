@@ -8,26 +8,19 @@ interface SectionProps extends Omit<React.HTMLAttributes<HTMLElement>, 'title'> 
   actions?: React.ReactNode;
 }
 
-/**
- * Section rail: a 220px label column beside fluid content. Below 1024px the label stacks above.
- * Sections are separated by hairlines, not boxed in cards.
- */
+/** Stacked section: heading row (title, description, actions) above full-width content. */
 export function Section({ title, description, actions, className, children, ...props }: SectionProps) {
   const id = React.useId();
   return (
-    <section
-      aria-labelledby={id}
-      className={cn('grid gap-4 border-t border-border py-8 first:border-t-0 first:pt-0 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10', className)}
-      {...props}
-    >
-      <div className="min-w-0">
-        <h2 id={id} className="text-h3 text-foreground">{title}</h2>
-        {description ? <p className="mt-1.5 text-body-sm text-foreground-muted">{description}</p> : null}
+    <section aria-labelledby={id} className={cn('space-y-4', className)} {...props}>
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+        <div className="min-w-0">
+          <h2 id={id} className="text-h3 text-foreground">{title}</h2>
+          {description ? <p className="mt-1 text-body-sm text-foreground-muted">{description}</p> : null}
+        </div>
+        {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
       </div>
-      <div className="min-w-0">
-        {actions ? <div className="mb-4 flex flex-wrap gap-2 lg:justify-end">{actions}</div> : null}
-        {children}
-      </div>
+      <div className="min-w-0">{children}</div>
     </section>
   );
 }

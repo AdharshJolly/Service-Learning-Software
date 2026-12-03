@@ -8,7 +8,10 @@ import { buttonClasses } from '@/components/ui/button';
 import { InlineAlert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/layout/page-header';
 import { Section } from '@/components/layout/section';
-import { StatRow } from '@/components/data/stat-row';
+import { CalendarRange, Users, GraduationCap, UserCheck } from 'lucide-react';
+import { StatGrid } from '@/components/data/stat-grid';
+import { Card, CardContent } from '@/components/ui/card';
+import { BarChart } from '@/components/ui/charts';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -67,15 +70,25 @@ export default function AdminDashboard() {
 
       {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
 
-      <StatRow
+      <StatGrid
         label="Summary"
         items={[
-          { label: 'Cycles', value: cycles.length },
-          { label: 'Teams', value: teams.length },
-          { label: 'Students', value: data?.students ?? 0 },
-          { label: 'Faculty', value: data?.faculty ?? 0 },
+          { label: 'Cycles', value: cycles.length, icon: CalendarRange, hint: `${cycles.filter((c) => c.status === 'ACTIVE').length} active` },
+          { label: 'Teams', value: teams.length, icon: Users, hint: 'Across all cycles' },
+          { label: 'Students', value: data?.students ?? 0, icon: GraduationCap, hint: 'Enrolled accounts' },
+          { label: 'Faculty', value: data?.faculty ?? 0, icon: UserCheck, hint: 'Mentor accounts' },
         ]}
       />
+
+      {cycles.length > 0 && (
+        <Section title="Teams per cycle" description="How many teams each cycle holds">
+          <Card>
+            <CardContent className="pt-5">
+              <BarChart label="Teams per cycle" data={cycles.map((c) => ({ label: c.name, value: teamCount(c.id) }))} />
+            </CardContent>
+          </Card>
+        </Section>
+      )}
 
       <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-2">
         <Section
