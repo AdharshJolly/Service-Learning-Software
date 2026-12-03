@@ -13,13 +13,17 @@ export function StatCard({ title, value, icon: Icon, description, className, ...
   return (
     <Card className={className} {...props}>
       <CardContent className="p-4 sm:p-5">
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-1 text-left">
+        <div className="flex items-start gap-4">
+          {Icon ? (
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary-text">
+              <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            </span>
+          ) : null}
+          <div className="min-w-0 space-y-1 text-left">
             <p className="text-sm font-medium text-foreground-muted">{title}</p>
             <div className="text-data-lg tabular text-foreground">{value}</div>
-            {description ? <p className="text-xs text-foreground-muted">{description}</p> : null}
+            {description ? <p className="text-caption text-foreground-muted">{description}</p> : null}
           </div>
-          {Icon ? <Icon className="h-5 w-5 shrink-0 text-foreground-muted" aria-hidden="true" /> : null}
         </div>
       </CardContent>
     </Card>
