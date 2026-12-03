@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import Link from 'next/link';
-import { Users } from 'lucide-react';
+import { Users, FolderKanban, CalendarDays, ClipboardCheck, PenLine, MapPin } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,7 +15,8 @@ import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
-import { StatRow } from '@/components/data/stat-row';
+import { StatGrid } from '@/components/data/stat-grid';
+import { ProgressDonut } from '@/components/ui/charts';
 import { StepIndicator, type Step } from '@/components/data/step-indicator';
 import { cn } from '@/lib/utils';
 import { formatWeekLabel } from '@/lib/datetime';
@@ -150,20 +151,50 @@ export default function StudentDashboard() {
         description={data.studentProfile ? `Welcome back, ${data.studentProfile.name.split(' ')[0]}` : 'Manage your Service Learning project'}
       />
 
-      <StatRow
+      <StatGrid
         label="Overview"
         items={[
-          { label: 'Team', value: data.team.name },
-          { label: 'Project status', value: data.project ? (PROJECT_STEP_LABELS[data.project.status] ?? data.project.status.replace(/_/g, ' ').toLowerCase()) : 'No project', hint: data.project ? data.project.title : 'Action required' },
+          { label: 'Team', value: data.team.name, icon: Users, hint: 'Your service learning team' },
+          { label: 'Project status', icon: FolderKanban, value: data.project ? (PROJECT_STEP_LABELS[data.project.status] ?? data.project.status.replace(/_/g, ' ').toLowerCase()) : 'No project', hint: data.project ? data.project.title : 'Action required' },
           {
             label: 'Current week',
+            icon: CalendarDays,
             value: activePeriod ? formatWeekLabel(activePeriod.weekNumber) : 'N/A',
             hint: !activePeriod ? 'No active reporting period'
-              : openPeriods.length > 1 ? `${openPeriods.length} periods open, ${pendingCount} need an update`
+              : openPeriods.length > 1 ? `${openPeriods.length} periods open`
               : existingUpdate ? `Update ${existingUpdate.status.replace(/_/g, ' ').toLowerCase()}` : 'Update not yet submitted',
           },
+          { label: 'Updates to submit', icon: ClipboardCheck, value: pendingCount, hint: pendingCount === 0 ? 'All caught up' : 'Open weeks needing your update' },
         ]}
       />
+
+      <section aria-labelledby="progress-heading" className="grid gap-4 md:grid-cols-2">
+        <h2 id="progress-heading" className="sr-only">Progress and quick actions</h2>
+        <Card>
+          <CardHeader><CardTitle>Project progress</CardTitle></CardHeader>
+          <CardContent className="flex items-center justify-center">
+            {data.project && currentIdx >= 0 ? (
+              <ProgressDonut
+                label="Project steps completed"
+                value={Math.round(((projectStatus === 'COMPLETED' ? PROJECT_STEPS.length : currentIdx) / PROJECT_STEPS.length) * 100)}
+              />
+            ) : (
+              <p className="py-6 text-sm text-foreground-muted">Propose a project to start tracking progress.</p>
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>Quick actions</CardTitle></CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <Link href="/student/progress" className={cn(buttonClasses('primary', 'md'), 'w-full justify-start gap-2')}>
+              <PenLine className="h-4 w-4" aria-hidden="true" />Fill in weekly update
+            </Link>
+            <Link href="/student/visits" className={cn(buttonClasses('outline', 'md'), 'w-full justify-start gap-2')}>
+              <MapPin className="h-4 w-4" aria-hidden="true" />Log a field visit
+            </Link>
+          </CardContent>
+        </Card>
+      </section>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         <section aria-labelledby="workspace-heading" className="space-y-4 lg:col-span-2">
@@ -230,7 +261,7 @@ export default function StudentDashboard() {
                   </InlineAlert>
                 )}
                 <div className="space-y-1">
-                  <h4 className="text-overline text-foreground-muted">Description and objectives</h4>
+                  <p className="text-overline text-foreground-muted">Description and objectives</p>
                   <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{data.project.description}</p>
                 </div>
               </CardContent>
