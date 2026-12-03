@@ -8,6 +8,10 @@ import { Button } from "@/components/ui/button";
 export function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
 
+  const [mounted, setMounted] = React.useState(false);
+  React.useEffect(() => setMounted(true), []);
+  const label = mounted && resolvedTheme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+
   return (
     <Button
       variant="ghost"
@@ -17,7 +21,7 @@ export function ThemeToggle() {
     >
       <Sun className="h-5 w-5 dark:hidden" aria-hidden="true" />
       <Moon className="hidden h-5 w-5 dark:block" aria-hidden="true" />
-      <span className="sr-only">Toggle theme</span>
+      <span className="sr-only">{label}</span>
     </Button>
   );
 }
