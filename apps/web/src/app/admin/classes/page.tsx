@@ -12,6 +12,8 @@ import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
+import { ConfirmDialog } from '@/components/ui/dialog';
+import { X } from 'lucide-react';
 
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
@@ -24,6 +26,7 @@ export default function AdminClassesPage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [deleteGroup, setDeleteGroup] = useState<{ id: string; name: string } | null>(null);
   const [newGroup, setNewGroup] = useState<Record<string, string>>({});
   const [pickFaculty, setPickFaculty] = useState<Record<string, string>>({});
 
@@ -79,7 +82,7 @@ export default function AdminClassesPage() {
                 {cls.groups.map((g) => (
                   <Badge key={g.id} variant="info">
                     {g.name}, {g.studentCount}
-                    <button type="button" className="ml-2 underline" disabled={busy} onClick={() => act(() => api.deleteClassGroup(g.id), `Deleted group ${g.name}.`)}>Delete</button>
+                    <button type="button" className="ml-2 inline-flex h-6 w-6 items-center justify-center rounded-full align-middle hover:bg-info/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus" aria-label={`Delete group ${g.name}`} disabled={busy} onClick={() => setDeleteGroup(g)}><X className="h-3.5 w-3.5" aria-hidden="true" /></button>
                   </Badge>
                 ))}
               </div>
@@ -101,6 +104,7 @@ export default function AdminClassesPage() {
                   <li key={f.assignmentId} className="flex items-center justify-between gap-3 text-sm">
                     <span>{f.name}, {f.groupId ? `Group ${cls.groups.find((g) => g.id === f.groupId)?.name ?? ''}` : 'Whole class'}</span>
                     <Button size="sm" variant="outline" disabled={busy}
+                      aria-label={`Remove ${f.name} from ${cls.className}`}
                       onClick={() => reassign(f.facultyId, (cur) => cur.filter((a) => !(a.className === cls.className && a.groupId === f.groupId)), `Removed ${f.name}.`)}>Remove</Button>
                   </li>
                 ))}
@@ -138,6 +142,21 @@ export default function AdminClassesPage() {
           </div>
         </Section>
       ))}
+      <ConfirmDialog
+        open={deleteGroup !== null}
+        onOpenChange={(o) => { if (!o) setDeleteGroup(null); }}
+        title={`Delete group ${deleteGroup?.name ?? ''}?`}
+        description="Students in this group stay in the class but lose the group. Faculty allotted to the group lose that allotment."
+        confirmLabel="Delete group"
+        destructive
+        loading={busy}
+        onConfirm={async () => {
+          const g = deleteGroup;
+          if (!g) return;
+          await act(() => api.deleteClassGroup(g.id), `Deleted group ${g.name}.`);
+          setDeleteGroup(null);
+        }}
+      />
     </div>
   );
 }

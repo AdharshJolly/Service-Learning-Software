@@ -170,6 +170,7 @@ test.describe('admin', () => {
       await page.getByRole('link', { name: 'Manage accounts' }).click();
       const row = page.getByTestId(`user-row-${USERS.spare.email}`);
       await row.getByRole('button', { name: 'Deactivate' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Deactivate account' }).click();
       await expect(page.getByRole('status')).toContainText('deactivated');
       await expect(row.getByRole('button', { name: 'Reactivate' })).toBeVisible();
 

@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { ConfirmDialog } from '@/components/ui/dialog';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 
 const PAGE_SIZES = [10, 25, 50, 100];
@@ -36,6 +37,7 @@ export default function AdminUsersPage() {
   const [notice, setNotice] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [deactivating, setDeactivating] = useState<AdminUser | null>(null);
   const [linkResult, setLinkResult] = useState<{ who: string; res: AccountLinkResult } | null>(null);
   const requestSeq = useRef(0);
 
@@ -175,16 +177,16 @@ export default function AdminUsersPage() {
                       </TableCell>
                       <TableCell className="space-x-2 text-right">
                         {u.status === 'ACTIVE' && (
-                          <Button variant="outline" size="sm" disabled={busyId === u.id} onClick={() => sendLink(u, u.invited ? 'invite' : 'reset')}>
+                          <Button variant="outline" size="sm" disabled={busyId === u.id} aria-label={`${u.invited ? 'Resend invite to' : 'Reset password for'} ${u.name ?? u.email}`} onClick={() => sendLink(u, u.invited ? 'invite' : 'reset')}>
                             {u.invited ? 'Resend invite' : 'Reset password'}
                           </Button>
                         )}
                         {u.status === 'ACTIVE' ? (
-                          <Button variant="outline" size="sm" disabled={busyId === u.id} onClick={() => change(u, 'INACTIVE')}>
+                          <Button variant="outline" size="sm" disabled={busyId === u.id} aria-label={`Deactivate ${u.name ?? u.email}`} onClick={() => setDeactivating(u)}>
                             Deactivate
                           </Button>
                         ) : (
-                          <Button variant="outline" size="sm" disabled={busyId === u.id} onClick={() => change(u, 'ACTIVE')}>
+                          <Button variant="outline" size="sm" disabled={busyId === u.id} aria-label={`Reactivate ${u.name ?? u.email}`} onClick={() => change(u, 'ACTIVE')}>
                             Reactivate
                           </Button>
                         )}
@@ -214,6 +216,22 @@ export default function AdminUsersPage() {
           </Button>
         </div>
       </nav>
+
+      <ConfirmDialog
+        open={deactivating !== null}
+        onOpenChange={(o) => { if (!o) setDeactivating(null); }}
+        title={`Deactivate ${deactivating?.name ?? deactivating?.email ?? 'account'}?`}
+        description="They are signed out and cannot sign in until you reactivate the account."
+        confirmLabel="Deactivate account"
+        destructive
+        loading={busyId !== null}
+        onConfirm={async () => {
+          const u = deactivating;
+          if (!u) return;
+          await change(u, 'INACTIVE');
+          setDeactivating(null);
+        }}
+      />
     </div>
   );
 }

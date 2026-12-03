@@ -11,6 +11,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
+import { formatDateTimeLocal } from '@/lib/datetime';
 
 type Tab = 'PENDING' | 'HISTORY';
 
@@ -61,21 +62,21 @@ function RequestCard({ r, onDone }: { r: TeamChangeRequestRow; onDone: () => voi
         </div>
         <p className="text-sm"><span className="text-foreground-muted">Reason: </span>{r.reason}</p>
         <p className="text-caption text-foreground-muted">
-          Requested by {r.requestedBy.name} on {new Date(r.createdAt).toLocaleDateString()}
-          {r.decidedAt ? `, decided ${new Date(r.decidedAt).toLocaleDateString()}` : ''}
+          Requested by {r.requestedBy.name} on {formatDateTimeLocal(r.createdAt)}
+          {r.decidedAt ? `, decided ${formatDateTimeLocal(r.decidedAt)}` : ''}
         </p>
         {r.decisionNote && <p className="text-sm"><span className="text-foreground-muted">Note: </span>{r.decisionNote}</p>}
         {error && <InlineAlert tone="danger">{error}</InlineAlert>}
         {pending && (rejecting ? (
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Input aria-label="Reason for rejecting" placeholder="Why is this rejected? (required)" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-            <Button variant="outline" disabled={busy || note.trim().length < 3} onClick={() => run(() => api.rejectTeamChangeRequest(r.id, note.trim()))}>Confirm reject</Button>
-            <Button variant="ghost" disabled={busy} onClick={() => { setRejecting(false); setNote(''); }}>Cancel</Button>
+            <Input aria-label={`Reason for rejecting ${r.student.name}`} placeholder="Why is this rejected? (required)" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+            <Button variant="outline" aria-label={`Confirm reject for ${r.student.name}`} disabled={busy || note.trim().length < 3} onClick={() => run(() => api.rejectTeamChangeRequest(r.id, note.trim()))}>Confirm reject</Button>
+            <Button variant="ghost" aria-label={`Cancel rejecting ${r.student.name}`} disabled={busy} onClick={() => { setRejecting(false); setNote(''); }}>Cancel</Button>
           </div>
         ) : (
           <div className="flex gap-2">
-            <Button disabled={busy} onClick={() => run(() => api.approveTeamChangeRequest(r.id))}>Approve and move</Button>
-            <Button variant="outline" disabled={busy} onClick={() => setRejecting(true)}>Reject</Button>
+            <Button aria-label={`Approve and move ${r.student.name}`} disabled={busy} onClick={() => run(() => api.approveTeamChangeRequest(r.id))}>Approve and move</Button>
+            <Button variant="outline" aria-label={`Reject request for ${r.student.name}`} disabled={busy} onClick={() => setRejecting(true)}>Reject</Button>
           </div>
         ))}
       </div>

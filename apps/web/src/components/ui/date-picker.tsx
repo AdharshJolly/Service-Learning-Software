@@ -76,7 +76,7 @@ function PickerSurface({
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent aria-label={title} className="w-[336px] p-4">{children}</PopoverContent>
+      <PopoverContent aria-label={title} className="w-[min(336px,calc(100vw-1rem))] p-4">{children}</PopoverContent>
     </Popover>
   );
 }
