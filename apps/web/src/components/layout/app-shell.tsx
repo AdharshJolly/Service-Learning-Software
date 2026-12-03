@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Student', FACULTY: 'Faculty', ADMIN: 'Admin' };
 
 /** Pages that render without the rail and context bar. */
-const BARE_PATHS = ['/login', '/accept-invite', '/reset-password'];
+const BARE_PATHS = ['/', '/login', '/accept-invite', '/reset-password'];
 
 const RAIL_FOCUS = 'focus-visible:outline-focus';
 

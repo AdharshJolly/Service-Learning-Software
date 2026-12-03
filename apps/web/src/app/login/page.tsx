@@ -51,7 +51,7 @@ export default function LoginPage() {
 
         <div>
           <span aria-hidden="true" className="mb-8 block h-1 w-14 rounded-full bg-[hsl(42_92%_52%)]" />
-          <p className="max-w-[16ch] text-[3.5rem] font-medium leading-[1.02] tracking-[-0.035em]">
+          <p className="max-w-[16ch] font-display text-[3.5rem] font-semibold leading-[1.05] tracking-tight">
             Service learning, from team to final report.
           </p>
           <p className="mt-6 max-w-[44ch] text-base text-white/75">
@@ -73,7 +73,7 @@ export default function LoginPage() {
           </div>
 
           <form onSubmit={handleLogin} className="space-y-5">
-            {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+            <div role="alert">{error ? <InlineAlert tone="danger">{error}</InlineAlert> : null}</div>
 
             <Field label="University email">
               <Input
