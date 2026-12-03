@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { BrandLogo } from '@/components/brand-logo';
+import Image from 'next/image';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { LogOut, Menu, X } from 'lucide-react';
 import { api, type Role } from '@/lib/api';
@@ -22,7 +22,7 @@ const RAIL_FOCUS = 'focus-visible:outline-focus';
 
 function RailLogo({ className }: { className?: string }) {
   return (
-    <BrandLogo priority className={className} />
+    <Image src="/images/christ-logo-white.png" alt="CHRIST (Deemed to be University)" width={300} height={100} priority className={cn('h-auto', className)} />
   );
 }
 

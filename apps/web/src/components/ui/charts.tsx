@@ -34,7 +34,7 @@ export interface ChartDatum {
 
 export function BarChart({ data, label, height = 160 }: { data: ChartDatum[]; label: string; height?: number }) {
   const max = Math.max(1, ...data.map((d) => d.value));
-  const w = 100 / Math.max(1, data.length);
+  const w = 100 / Math.max(6, data.length); // few bars stay slim instead of filling the card
   return (
     <figure className="m-0">
       <svg viewBox={`0 0 100 ${height / 2}`} preserveAspectRatio="none" className="w-full" style={{ height }} role="img" aria-label={label}>
@@ -45,7 +45,7 @@ export function BarChart({ data, label, height = 160 }: { data: ChartDatum[]; la
       </svg>
       <div className="mt-2 flex text-caption text-foreground-muted" aria-hidden="true">
         {data.map((d) => (
-          <span key={d.label} className="flex-1 truncate text-center">{d.label}</span>
+          <span key={d.label} className="truncate text-center" style={{ width: `${w}%` }}>{d.label}</span>
         ))}
       </div>
       <table className="sr-only">
