@@ -3,7 +3,7 @@
 Mode: Operate, with a public landing page in Persuade mode. Students, faculty and admins complete tasks; the look follows the CHRIST University Service Learning Portal references (light and dark).
 
 ## Layout
-- Rail: 232px wide, floating and inset 12px from the viewport edges with rounded corners and a shadow. Navy in both themes (`--rail`), white text, muted rail text (`--rail-muted`), a solid blue active pill (`--rail-active`) and a gold marker. Sign out sits at the bottom. Fixed from `lg`; below `lg` it is a drawer.
+- Rail: 232px wide, fixed flush with the left edge from the top to the bottom of the viewport. Navy in both themes (`--rail`), white text, muted rail text (`--rail-muted`), a solid blue active pill (`--rail-active`) and a gold marker. Sign out sits at the bottom. The rail becomes a drawer below `lg`.
 - Top bar: transparent, on the page background, not sticky. It holds one rounded pill with the theme toggle, notification bell, and the signed-in name, email and role. The page title lives in `PageHeader` (the single h1, with an optional description); the bar shows it only on mobile.
 - Content is fluid and full width. No page-level max-width.
 - Page structure: `PageHeader` (the only `h1`) then `Section`s. Content sits on rounded cards with soft shadows (`shadow-elev-1`, `-2`, `-3`).
@@ -19,7 +19,7 @@ Mode: Operate, with a public landing page in Persuade mode. Students, faculty an
 - Tokens are HSL variables in `apps/web/src/app/globals.css` (`:root` and `.dark`), mapped in `tailwind.config.ts`. Theme comes from next-themes (`class`, default `system`).
 - Palette: white, CHRIST blue (primary 220 72% 31%, dark theme 215 92% 68%), gold marker, navy rail. Light background 214 38% 97%; dark background 222 42% 8%.
 - Status: amber for Pending, green for Submitted and Approved, plus danger and info. Each has subtle, text, icon, border and solid steps. Status is never colour alone: badges carry text.
-- Radius 0.625rem. Shadows only on cards and overlays.
+- Base radius 0.875rem. Controls use smaller radii and cards use larger radii. Shadows only on cards and overlays.
 
 ## Components
 - `AppShell`, `PageHeader`, `Section`, `StatGrid`, `Card`, `Table` (focusable scroll region, stacked on mobile), `StatusBadge`, `Badge`, `Field`, `Select`, `EmptyState`, `InlineAlert`, `ConfirmDialog`, `buttonClasses(variant, size)`.

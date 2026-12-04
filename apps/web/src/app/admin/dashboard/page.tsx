@@ -7,7 +7,8 @@ import { api, ApiError, type Cycle, type Team } from '@/lib/api';
 import { buttonClasses } from '@/components/ui/button';
 import { InlineAlert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/layout/page-header';
-import { formatReportingDeadline, formatWeekLabel } from '@/lib/datetime';
+import { formatDateOnly, formatWeekLabel } from '@/lib/datetime';
+import { Badge } from '@/components/ui/badge';
 import { Section } from '@/components/layout/section';
 import { CalendarRange, Users, GraduationCap, UserCheck } from 'lucide-react';
 import { StatGrid } from '@/components/data/stat-grid';
@@ -76,42 +77,32 @@ export default function AdminDashboard() {
 
       <Section
         title="Weekly reporting"
-        description={cycles.filter((cycle) => cycle.status === 'ACTIVE').map((cycle) => cycle.name).join(', ') || 'No active cycles'}
+        description={`${openPeriods.length} ${openPeriods.length === 1 ? 'period' : 'periods'} open`}
+        className="rounded-xl border border-primary/25 bg-primary/[0.06] p-4 sm:p-6"
         actions={<OpenPeriodDialog cycles={cycles} onOpened={(message) => { setNotice(message); void load(); }} />}
       >
         {openPeriods.length === 0 ? <p className="text-sm text-foreground-muted">No reporting periods are open.</p> : (
-          <ul className="divide-y divide-border border-y border-border">
-            {openPeriods.map((period) => (
-              <li key={period.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
-                <span>{cycleOf(period.cycleId)?.name ?? 'Cycle'} · {formatWeekLabel(period.weekNumber)}</span>
-                <span className="text-foreground-muted">{formatReportingDeadline(period.endDate)}</span>
-              </li>
-            ))}
+          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+            {openPeriods.map((period) => {
+              const overdue = Date.parse(period.endDate) < Date.now();
+              return (
+                <li key={period.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-3 text-sm sm:px-4">
+                  <div className="min-w-0 break-words">
+                    <p className="font-semibold">{formatWeekLabel(period.weekNumber)}</p>
+                    <p className="text-foreground-muted">{cycleOf(period.cycleId)?.name ?? 'Cycle'}</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-foreground-muted">Due <time dateTime={period.endDate}>{formatDateOnly(period.endDate)}</time></span>
+                    <Badge variant={overdue ? 'warning' : 'info'}>{overdue ? 'Overdue, still open' : 'Open'}</Badge>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Section>
 
-      <StatGrid
-        label="Summary"
-        items={[
-          { label: 'Cycles', value: cycles.length, icon: CalendarRange, hint: `${cycles.filter((c) => c.status === 'ACTIVE').length} active` },
-          { label: 'Teams', value: teams.length, icon: Users, hint: 'Across all cycles' },
-          { label: 'Students', value: data?.students ?? 0, icon: GraduationCap, hint: 'Enrolled accounts' },
-          { label: 'Faculty', value: data?.faculty ?? 0, icon: UserCheck, hint: 'Mentor accounts' },
-        ]}
-      />
-
-      {cycles.length > 0 && (
-        <Section title="Teams per cycle" description="How many teams each cycle holds">
-          <Card>
-            <CardContent className="pt-5">
-              <BarChart label="Teams per cycle" data={cycles.map((c) => ({ label: c.name, value: teamCount(c.id) }))} />
-            </CardContent>
-          </Card>
-        </Section>
-      )}
-
-      <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
         <Section
           title="Cycles"
           description="Create a cycle each term, then open a reporting period each week."
@@ -120,7 +111,7 @@ export default function AdminDashboard() {
           {cycles.length === 0 ? (
             <EmptyState title="No cycles yet" description="Create a cycle to start adding teams." />
           ) : (
-            <Table label="Cycles">
+            <Table label="Cycles" dense>
               <TableHeader>
                 <TableRow>
                   <TableHead>Cycle</TableHead>
@@ -157,7 +148,7 @@ export default function AdminDashboard() {
               action={<Link href="/admin/teams/create" className={buttonClasses()}>Create teams in bulk</Link>}
             />
           ) : (
-            <Table label="Recent teams">
+            <Table label="Recent teams" dense>
               <TableHeader>
                 <TableRow>
                   <TableHead>Team</TableHead>
@@ -185,14 +176,34 @@ export default function AdminDashboard() {
         </Section>
       </div>
 
-      <Section title="Everyday tools" description="Where most admin work happens">
-        <div className="grid gap-6 md:grid-cols-2">
-          <div>
+      <StatGrid
+        label="Summary"
+        items={[
+          { label: 'Cycles', value: cycles.length, icon: CalendarRange, hint: `${cycles.filter((c) => c.status === 'ACTIVE').length} active` },
+          { label: 'Teams', value: teams.length, icon: Users, hint: 'Across all cycles' },
+          { label: 'Students', value: data?.students ?? 0, icon: GraduationCap, hint: 'Enrolled accounts' },
+          { label: 'Faculty', value: data?.faculty ?? 0, icon: UserCheck, hint: 'Mentor accounts' },
+        ]}
+      />
+
+      {cycles.length > 0 && (
+        <Section title="Teams per cycle" description="How many teams each cycle holds">
+          <Card className="shadow-none">
+            <CardContent className="pt-5">
+              <BarChart label="Teams per cycle" data={cycles.map((c) => ({ label: c.name, value: teamCount(c.id) }))} />
+            </CardContent>
+          </Card>
+        </Section>
+      )}
+
+      <Section title="Everyday tools">
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-xl border border-border bg-surface p-4">
             <h3 className="text-sm font-semibold">Accounts</h3>
             <p className="mt-1 max-w-prose text-sm text-foreground-muted">Search, filter, deactivate or reactivate any user account.</p>
-            <Link href="/admin/users" className={`${buttonClasses()} mt-3`}>Manage accounts</Link>
+            <Link href="/admin/users" className={`${buttonClasses('outline')} mt-3`}>Manage accounts</Link>
           </div>
-          <div>
+          <div className="rounded-xl border border-border bg-surface p-4">
             <h3 className="text-sm font-semibold">Team rosters</h3>
             <p className="mt-1 max-w-prose text-sm text-foreground-muted">Create teams and assign students and faculty from a spreadsheet.</p>
             <Link href="/admin/teams/create" className={`${buttonClasses('outline')} mt-3`}>Create teams in bulk</Link>

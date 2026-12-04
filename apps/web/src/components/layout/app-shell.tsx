@@ -80,8 +80,8 @@ function RailAccount({ user, role, onLogout, showIdentity = false }: { user: { e
 }
 
 /**
- * Application frame: a deep-blue navigation rail (the one bold surface), a thin context bar and a
- * fluid content area with no width cap. Below 1024px the rail becomes an off-canvas drawer.
+ * Application frame: a full-height navigation rail, a thin context bar and a fluid content area.
+ * Below 1024px the rail becomes an off-canvas drawer.
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -138,7 +138,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-background text-foreground">
       {skipLink}
 
-      <aside className="fixed inset-y-3 left-3 z-40 hidden w-[232px] flex-col rounded-2xl border border-rail-border bg-rail px-4 py-5 text-rail-foreground shadow-elev-3 lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[232px] flex-col border-r border-rail-border bg-rail px-4 py-5 text-rail-foreground lg:flex">
         <Link href="/" aria-label="CHRIST University Service Learning, home" className={cn('mb-1 block rounded-md px-2', RAIL_FOCUS)}>
           <RailLogo className="w-36" />
         </Link>
@@ -149,7 +149,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {user && <RailAccount user={user} role={role} onLogout={handleLogout} />}
       </aside>
 
-      <div className="flex min-h-screen min-w-0 flex-col lg:pl-[256px]">
+      <div className="flex min-h-screen min-w-0 flex-col lg:pl-[232px]">
         <header className="relative z-30 flex min-h-16 items-center justify-between gap-3 px-4 pt-3 sm:px-6 lg:px-10">
           <div className="flex items-center gap-2 lg:hidden">
             <DialogPrimitive.Root open={menuOpen} onOpenChange={setMenuOpen}>
