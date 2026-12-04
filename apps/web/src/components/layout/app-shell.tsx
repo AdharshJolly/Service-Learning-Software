@@ -131,7 +131,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-background text-foreground">
       {skipLink}
 
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[232px] flex-col border-r border-rail-border bg-rail px-4 py-5 text-rail-foreground lg:flex">
+      <aside className="fixed inset-y-3 left-3 z-40 hidden w-[232px] flex-col rounded-2xl border border-rail-border bg-rail px-4 py-5 text-rail-foreground shadow-elev-3 lg:flex">
         <Link href="/" aria-label="CHRIST University Service Learning, home" className={cn('mb-1 block rounded-md px-2', RAIL_FOCUS)}>
           <RailLogo className="w-36" />
         </Link>
@@ -142,8 +142,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {user && <RailAccount user={user} role={role} onLogout={handleLogout} />}
       </aside>
 
-      <div className="flex min-h-screen min-w-0 flex-col lg:pl-[232px]">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 shadow-elev-1 sm:px-6 lg:px-10">
+      <div className="flex min-h-screen min-w-0 flex-col lg:pl-[256px]">
+        <header className="relative z-30 flex min-h-16 items-center justify-between gap-3 px-4 pt-3 sm:px-6 lg:px-10">
           <div className="flex items-center gap-2 lg:hidden">
             <DialogPrimitive.Root open={menuOpen} onOpenChange={setMenuOpen}>
               <DialogPrimitive.Trigger asChild>
@@ -177,9 +177,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="font-display text-base font-semibold">{pageTitle}</span>
           </div>
 
-          <p className="hidden font-display text-xl font-semibold tracking-tight lg:block">{pageTitle}</p>
-
-          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <div className="ml-auto flex items-center gap-1 rounded-full border border-border bg-surface py-1 pl-2 pr-1 shadow-elev-1 sm:gap-2">
             <ThemeToggle />
             {user && role && <NotificationCenter role={role} />}
             {user && (
