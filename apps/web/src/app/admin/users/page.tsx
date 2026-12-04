@@ -103,7 +103,7 @@ export default function AdminUsersPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Accounts" description="Search, filter and manage user accounts. Deactivation signs the user out immediately and keeps all of their records.">
+      <PageHeader title="Accounts" description="Deactivation signs the user out immediately and keeps all of their records.">
         <Button onClick={() => setCreateOpen(true)}>Create user</Button>
       </PageHeader>
       <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} />
