@@ -13,7 +13,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, MessageSquareText } from 'lucide-react';
 import { formatDateOnly, formatReportingDeadline, formatWeekLabel } from '@/lib/datetime';
 
 const DRAFT_FIELDS = ['summary', 'workCompleted', 'challenges', 'nextSteps'] as const;
@@ -163,7 +163,7 @@ export default function StudentProgressPage() {
         <InlineAlert tone={notice.saved ? 'success' : 'danger'}>{notice.text}</InlineAlert>
       )}
 
-      <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div>
           {openPeriods.length === 0 ? (
             <Section title="Reporting closed" description="No active reporting period">
@@ -179,22 +179,24 @@ export default function StudentProgressPage() {
                   {openPeriods.length} reporting periods are open. Each week has its own report below, newest first.
                 </p>
               )}
-              {openPeriods.map((period) => {
-                const update = data?.updates.find((u) => u.reportingPeriodId === period.id) ?? null;
-                return <PeriodReport
-                  key={period.id}
-                  period={period}
-                  update={update}
-                  initiallyOpen={period.id === firstPeriodId}
-                  linked={period.id === linkedPeriod?.id}
-                  storageKey={draftKey(data.userId, data.team.id, period.id)}
-                  reviews={update ? reviewsByUpdate.get(update.id) : undefined}
-                  busy={submittingId !== null}
-                  submitting={submittingId === period.id}
-                  notice={notice?.periodId === period.id ? notice : null}
-                  onSubmit={handleSubmit}
-                />;
-              })}
+              <div className="relative space-y-3 border-l border-border pl-4 sm:pl-6">
+                {openPeriods.map((period) => {
+                  const update = data?.updates.find((u) => u.reportingPeriodId === period.id) ?? null;
+                  return <PeriodReport
+                    key={period.id}
+                    period={period}
+                    update={update}
+                    initiallyOpen={period.id === firstPeriodId}
+                    linked={period.id === linkedPeriod?.id}
+                    storageKey={draftKey(data.userId, data.team.id, period.id)}
+                    reviews={update ? reviewsByUpdate.get(update.id) : undefined}
+                    busy={submittingId !== null}
+                    submitting={submittingId === period.id}
+                    notice={notice?.periodId === period.id ? notice : null}
+                    onSubmit={handleSubmit}
+                  />;
+                })}
+              </div>
             </>
           )}
         </div>
@@ -230,8 +232,9 @@ function ReviewFeedback({ reviews }: { reviews?: FacultyReview[] }) {
   if (!reviews?.length) return null;
   const [latest, ...previous] = reviews;
   return (
-    <div className="space-y-2 border-l-2 border-primary pl-3">
-      <p className="text-sm font-medium">Faculty feedback · {formatDateOnly(latest.createdAt)}</p>
+    <div className="space-y-2 rounded-lg border border-primary/20 bg-primary/[0.05] p-3 sm:p-4">
+      <p className="flex items-center gap-2 text-sm font-semibold">
+        <MessageSquareText className="size-4 shrink-0 text-primary" aria-hidden="true" />Faculty feedback · {formatDateOnly(latest.createdAt)}</p>
       <p className="whitespace-pre-wrap break-words text-sm">{latest.remarks}</p>
       {previous.length > 0 && (
         <details>
@@ -309,16 +312,17 @@ function PeriodReport({ period, update, reviews, initiallyOpen, linked, storageK
       id={anchor}
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
-      className="group mb-4 scroll-mt-4 rounded-lg border border-border bg-surface"
+      className="group/period relative scroll-mt-4 rounded-lg border border-border bg-surface open:border-primary/35"
       data-testid={`period-report-${period.weekNumber}`}
     >
-      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-3 rounded-lg px-4 py-3 focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-3 rounded-lg px-4 py-3 hover:bg-hover focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
+        <span aria-hidden="true" className="absolute -left-[22px] top-6 size-[11px] rounded-full border-2 border-background bg-border-strong group-open/period:bg-primary sm:-left-[30px]" />
         <span className="min-w-0 flex-1">
           <span className="block break-words text-h3">{formatWeekLabel(period.weekNumber)} report</span>
           <span className="block text-sm text-foreground-muted">{formatReportingDeadline(period.endDate)}</span>
         </span>
         <StatusBadge status={update?.status ?? 'PENDING'} />
-        <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open:rotate-180" />
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open/period:rotate-180" />
       </summary>
 
       <div className="space-y-4 border-t border-border p-4">
