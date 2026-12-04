@@ -10,12 +10,16 @@ import { buttonClasses } from '@/components/ui/button';
 import { ReportPanel } from '@/components/reports/report-panel';
 import { PageHeader } from '@/components/layout/page-header';
 import { Section } from '@/components/layout/section';
-import { StatRow } from '@/components/data/stat-row';
+import { Users, FolderKanban, ClipboardCheck, AlertTriangle } from 'lucide-react';
+import { StatGrid } from '@/components/data/stat-grid';
+import { Card, CardContent } from '@/components/ui/card';
+import { BarChart } from '@/components/ui/charts';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { formatDateOnly } from '@/lib/datetime';
 
-const fmt = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString() : null);
+const fmt = (iso?: string | null) => (iso ? formatDateOnly(iso) : null);
 
 export default function FacultyDashboard() {
   const router = useRouter();
@@ -50,28 +54,31 @@ export default function FacultyDashboard() {
   const { summary, teams, attention } = data;
 
   return (
-    <div className="space-y-2">
-      <PageHeader title="Faculty dashboard" description="Monitor and review your assigned Service Learning teams." />
+    <div className="space-y-8">
+      <PageHeader title="Faculty dashboard" />
 
       <div data-testid="overview-summary">
-        <StatRow
+        <StatGrid
           label="Summary"
           items={[
-            { testId: 'stat-total-teams', label: 'Total teams', value: summary.totalTeams, hint: 'Assigned to you' },
+            { testId: 'stat-total-teams', label: 'Total teams', value: summary.totalTeams, hint: 'Assigned to you', icon: Users },
             {
               testId: 'stat-active-projects',
+              icon: FolderKanban,
               label: 'Active projects',
               value: summary.activeProjects,
               hint: summary.teamsWithoutActiveProject > 0 ? `${summary.teamsWithoutActiveProject} without an active project` : 'All teams are underway',
             },
             {
               testId: 'stat-pending-reviews',
+              icon: ClipboardCheck,
               label: 'Pending reviews',
               value: summary.pendingReviews,
               hint: summary.pendingReviews === 1 ? 'Weekly update awaiting your feedback' : 'Weekly updates awaiting your feedback',
             },
             {
               testId: 'stat-needs-attention',
+              icon: AlertTriangle,
               label: 'Needs attention',
               value: summary.teamsNeedingAttention,
               hint: summary.teamsNeedingAttention === 1 ? 'Team requires action' : 'Teams require action',
@@ -90,6 +97,22 @@ export default function FacultyDashboard() {
         </Section>
       ) : (
         <>
+          <Section title="Weekly review status" description="Weekly updates across all your teams">
+            <Card>
+              <CardContent className="pt-5">
+                <BarChart
+                  label="Weekly updates by review status"
+                  data={[
+                    { label: 'Reviewed', value: teams.reduce((n, t) => n + t.weekly.reviewed, 0) },
+                    { label: 'Awaiting review', value: teams.reduce((n, t) => n + t.pendingReviews, 0) },
+                    { label: 'In revision', value: teams.reduce((n, t) => n + t.weekly.needsRevision, 0) },
+                    { label: 'Missing', value: teams.reduce((n, t) => n + t.weekly.missing, 0) },
+                  ]}
+                />
+              </CardContent>
+            </Card>
+          </Section>
+
           <div data-testid="overview-attention" role="region" aria-labelledby="attention-heading">
             <Section title="Needs attention" description={attention.length === 0 ? 'Nothing is waiting on you' : `${attention.length} ${attention.length === 1 ? 'item' : 'items'} to act on`}>
               <h2 id="attention-heading" className="sr-only">Needs attention</h2>
@@ -120,13 +143,13 @@ export default function FacultyDashboard() {
           </div>
 
           <Section title="Your teams" description="Open a team to review its project and weekly progress">
-            <ul className="divide-y divide-border border-y border-border" data-testid="overview-teams">
+            <ul className="grid gap-4 lg:grid-cols-2" data-testid="overview-teams">
               {teams.map((t) => (
                 <li
                   key={t.teamId}
                   data-testid="overview-team"
                   data-team-id={t.teamId}
-                  className="flex flex-col justify-between gap-4 py-4 sm:flex-row sm:items-center"
+                  className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-surface p-5 shadow-elev-1"
                 >
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-3">
@@ -150,7 +173,7 @@ export default function FacultyDashboard() {
                       <span>{fmt(t.lastActivityAt) ? `Last activity ${fmt(t.lastActivityAt)}` : 'No activity yet'}</span>
                     </div>
                   </div>
-                  <Link href={`/faculty/teams/${t.teamId}`} className={buttonClasses('primary', 'md') + ' w-full shrink-0 sm:w-auto'}>
+                  <Link href={`/faculty/teams/${t.teamId}`} className={buttonClasses('primary', 'md') + ' w-full shrink-0'}>
                     Review progress
                   </Link>
                 </li>

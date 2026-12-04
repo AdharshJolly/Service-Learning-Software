@@ -2,7 +2,7 @@
 
 Status: implemented. This is the source of truth for the design system rules. Sections marked RESOLVED record decisions already applied in the code.
 
-> Visual layer superseded: colour, type and layout are now defined in `/DESIGN.md` (CHRIST blue and gold palette, Instrument Sans and DM Mono, themed rail). Where this document disagrees on those, `DESIGN.md` and `apps/web/src/app/globals.css` win.
+> Visual layer superseded: colour, type, layout, cards, shadows and charts are now defined in `/DESIGN.md` (navy rail in both themes with a blue active pill, rounded shadowed cards, icon KPI tiles, SVG charts, Source Serif 4 display type, amber Pending and green Submitted badges). Where this document disagrees on those (including "borders before shadows", "no cards", Inter and the themed rail), `DESIGN.md` and `apps/web/src/app/globals.css` win.
 
 Conventions: **MUST / MUST NOT** are binding. **PROPOSED** marks a value not backed by authoritative evidence. Contrast ratios marked *measured* were computed (WCAG 2.x relative luminance) from the HSL values shown; everything else is a target. Pixel values assume `1rem = 16px`.
 

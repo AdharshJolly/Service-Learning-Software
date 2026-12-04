@@ -70,7 +70,7 @@ export function CreateUserDialog({ open, onOpenChange, onCreated }: { open: bool
               </Select>
             </Field>
             <Field label="Name"><Input value={form.name} onChange={set('name')} required maxLength={255} /></Field>
-            <Field label="Email"><Input type="email" value={form.email} onChange={set('email')} required autoComplete="off" /></Field>
+            <Field label="Email"><Input type="email" value={form.email} onChange={set('email')} required /></Field>
             {role === 'STUDENT' && (
               <>
                 <Field label="Register number"><Input value={form.registerNumber} onChange={set('registerNumber')} required maxLength={50} /></Field>

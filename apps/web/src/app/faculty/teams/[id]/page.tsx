@@ -139,8 +139,8 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
         </Section>
       </div>
 
-      <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div>
+      <div className="grid grid-cols-1 gap-x-12 gap-y-8 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="space-y-8">
           <Section title="Project" description="Proposal and approval">
             {project ? (
               <div className="space-y-5">
@@ -258,7 +258,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
           <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId }} />
         </div>
 
-        <div>
+        <div className="space-y-8">
           <Section
             title="Weekly progress"
             description={`${weekly.summary.expected} expected, ${weekly.summary.reviewed} reviewed, ${weekly.summary.submitted} awaiting review, ${weekly.summary.needsRevision} need revision, ${weekly.summary.missing} missing`}

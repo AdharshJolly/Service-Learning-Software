@@ -17,8 +17,8 @@ interface StatusEntry {
 export const STATUS_REGISTRY: Record<StatusType, StatusEntry> = {
   DRAFT: { label: 'Draft', tone: 'neutral', icon: FileEdit },
   PROPOSED: { label: 'Proposed', tone: 'neutral', icon: Clock },
-  PENDING: { label: 'Pending', tone: 'neutral', icon: Clock },
-  SUBMITTED: { label: 'Submitted', tone: 'brand', icon: Send },
+  PENDING: { label: 'Pending', tone: 'warning', icon: Clock },
+  SUBMITTED: { label: 'Submitted', tone: 'success', icon: Send },
   IN_PROGRESS: { label: 'In progress', tone: 'brand', icon: CircleDot },
   ACTIVE: { label: 'Active', tone: 'brand', icon: CircleDot },
   OPEN: { label: 'Open', tone: 'brand', icon: CircleDot },

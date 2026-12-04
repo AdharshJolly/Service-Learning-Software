@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { BrandLogo } from '@/components/brand-logo';
+import Image from 'next/image';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { LogOut, Menu, X } from 'lucide-react';
 import { api, type Role } from '@/lib/api';
@@ -16,13 +16,13 @@ import { Button } from '@/components/ui/button';
 const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Student', FACULTY: 'Faculty', ADMIN: 'Admin' };
 
 /** Pages that render without the rail and context bar. */
-const BARE_PATHS = ['/login', '/accept-invite', '/reset-password'];
+const BARE_PATHS = ['/', '/login', '/accept-invite', '/reset-password'];
 
 const RAIL_FOCUS = 'focus-visible:outline-focus';
 
 function RailLogo({ className }: { className?: string }) {
   return (
-    <BrandLogo priority className={className} />
+    <Image src="/images/christ-logo-white.png" alt="CHRIST (Deemed to be University)" width={300} height={100} priority className={cn('h-auto', className)} />
   );
 }
 
@@ -39,9 +39,9 @@ function RailNav({ role, pathname, onNavigate }: { role?: Role; pathname: string
             onClick={onNavigate}
             aria-current={active ? 'page' : undefined}
             className={cn(
-              'relative flex h-11 items-center gap-3 rounded-lg px-3 text-sm transition-colors duration-fast max-lg:min-h-11',
+              'relative flex h-11 items-center gap-3 rounded-full px-4 text-sm transition-colors duration-fast max-lg:min-h-11',
               RAIL_FOCUS,
-              active ? 'bg-rail-active font-medium text-rail-foreground before:absolute before:left-0 before:top-3 before:h-5 before:w-[3px] before:rounded-full before:bg-rail-marker' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
+              active ? 'bg-rail-active font-medium text-rail-active-foreground shadow-elev-1' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
             )}
           >
             <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
@@ -53,16 +53,21 @@ function RailNav({ role, pathname, onNavigate }: { role?: Role; pathname: string
   );
 }
 
-function RailAccount({ user, role, onLogout }: { user: { email: string }; role?: Role; onLogout: () => void }) {
+function RailAccount({ user, role, onLogout, showIdentity = false }: { user: { email: string }; role?: Role; onLogout: () => void; showIdentity?: boolean }) {
   return (
     <div className="border-t border-rail-border pt-4">
-      <p className="truncate text-sm font-medium text-rail-foreground" title={user.email}>{user.email}</p>
-      <p className="text-sm text-rail-muted">{role ? ROLE_LABEL[role] : ''}</p>
+      {showIdentity && (
+        <>
+          <p className="truncate text-sm font-medium text-rail-foreground" title={user.email}>{user.email}</p>
+          <p className="text-sm text-rail-muted">{role ? ROLE_LABEL[role] : ''}</p>
+        </>
+      )}
       <button
         type="button"
         onClick={onLogout}
         className={cn(
-          'mt-3 flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-rail-muted transition-colors duration-fast hover:bg-rail-hover hover:text-rail-foreground max-lg:min-h-11',
+          showIdentity && 'mt-3',
+          'flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-rail-muted transition-colors duration-fast hover:bg-rail-hover hover:text-rail-foreground max-lg:min-h-11',
           RAIL_FOCUS
         )}
       >
@@ -125,12 +130,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const role = user?.role as Role | undefined;
+  const pageTitle = pathname.startsWith('/faculty/teams/') ? 'Team' : (role ? NAV[role] ?? [] : []).find((i) => isActive(i, pathname))?.label ?? 'Service Learning Portal';
 
   return (
     <div className="min-h-screen bg-background text-foreground">
       {skipLink}
 
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[232px] flex-col border-r border-rail-border bg-rail px-4 py-5 text-rail-foreground lg:flex">
+      <aside className="fixed inset-y-3 left-3 z-40 hidden w-[232px] flex-col rounded-2xl border border-rail-border bg-rail px-4 py-5 text-rail-foreground shadow-elev-3 lg:flex">
         <Link href="/" aria-label="CHRIST University Service Learning, home" className={cn('mb-1 block rounded-md px-2', RAIL_FOCUS)}>
           <RailLogo className="w-36" />
         </Link>
@@ -141,8 +147,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {user && <RailAccount user={user} role={role} onLogout={handleLogout} />}
       </aside>
 
-      <div className="flex min-h-screen min-w-0 flex-col lg:pl-[232px]">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border bg-surface px-4 sm:px-6 lg:px-10">
+      <div className="flex min-h-screen min-w-0 flex-col lg:pl-[256px]">
+        <header className="relative z-30 flex min-h-16 items-center justify-between gap-3 px-4 pt-3 sm:px-6 lg:px-10">
           <div className="flex items-center gap-2 lg:hidden">
             <DialogPrimitive.Root open={menuOpen} onOpenChange={setMenuOpen}>
               <DialogPrimitive.Trigger asChild>
@@ -169,18 +175,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <div className="flex-1 overflow-y-auto">
                     <RailNav role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
                   </div>
-                  {user && <RailAccount user={user} role={role} onLogout={handleLogout} />}
+                  {user && <RailAccount user={user} role={role} onLogout={handleLogout} showIdentity />}
                 </DialogPrimitive.Content>
               </DialogPrimitive.Portal>
             </DialogPrimitive.Root>
-            <span className="text-sm font-semibold">Service Learning</span>
+            <span className="font-display text-base font-semibold">{pageTitle}</span>
           </div>
 
-          <p className="hidden text-sm text-foreground-muted lg:block">{role ? `${ROLE_LABEL[role]} workspace` : ''}</p>
-
-          <div className="ml-auto flex items-center gap-1 sm:gap-2">
+          <div className="ml-auto flex items-center gap-1 rounded-full border border-border bg-surface py-1 pl-2 pr-1 shadow-elev-1 sm:gap-2">
             <ThemeToggle />
             {user && role && <NotificationCenter role={role} />}
+            {user && (
+              <div className="ml-1 flex items-center gap-3 border-l border-border pl-3">
+                <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-semibold uppercase text-primary-foreground">
+                  {user.email.charAt(0)}
+                </span>
+                <div className="hidden leading-tight md:block">
+                  <p className="max-w-[14rem] truncate text-sm font-medium">{user.email}</p>
+                  <p className="text-caption text-foreground-muted">{role ? ROLE_LABEL[role] : ''}</p>
+                </div>
+              </div>
+            )}
           </div>
         </header>
 

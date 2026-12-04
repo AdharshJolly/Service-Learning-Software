@@ -48,7 +48,7 @@ export default function NewTeamPage() {
           Teams
         </Button>
       </div>
-      <PageHeader title="Create team" description="Create the team first, then add students from its page." />
+      <PageHeader title="Create team" />
       <form onSubmit={submit}>
         <Section title="Team details" description="Name, cycle and faculty">
           <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
