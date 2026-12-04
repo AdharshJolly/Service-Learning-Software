@@ -7,6 +7,7 @@ import { api, ApiError, type Cycle, type Team } from '@/lib/api';
 import { buttonClasses } from '@/components/ui/button';
 import { InlineAlert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/layout/page-header';
+import { formatReportingDeadline, formatWeekLabel } from '@/lib/datetime';
 import { Section } from '@/components/layout/section';
 import { CalendarRange, Users, GraduationCap, UserCheck } from 'lucide-react';
 import { StatGrid } from '@/components/data/stat-grid';
@@ -21,7 +22,7 @@ import { OpenPeriodDialog } from '@/components/admin/open-period-dialog';
 
 const RECENT_TEAMS = 8;
 
-type DashboardData = { cycles: Cycle[]; teams: Team[]; students: number; faculty: number };
+type DashboardData = { periods: Awaited<ReturnType<typeof api.getReportingPeriods>>['periods']; cycles: Cycle[]; teams: Team[]; students: number; faculty: number };
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -34,11 +35,12 @@ export default function AdminDashboard() {
     setLoading(true);
     setError('');
     try {
-      const [cycles, teams, students, faculty] = await Promise.all([
-        api.getCycles(), api.getTeams(), api.getStudents(), api.getFaculty(),
+      const [cycles, teams, students, faculty, periods] = await Promise.all([
+        api.getCycles(), api.getTeams(), api.getStudents(), api.getFaculty(), api.getReportingPeriods(),
       ]);
       setData({
         cycles: cycles.cycles,
+        periods: periods.periods,
         teams: teams.teams,
         students: students.students.length,
         faculty: faculty.faculty.length,
@@ -62,6 +64,8 @@ export default function AdminDashboard() {
   const cycles = data?.cycles ?? [];
   const teams = data?.teams ?? [];
   const teamCount = (cycleId: string) => teams.filter((t) => t.cycleId === cycleId).length;
+  const openPeriods = (data?.periods ?? []).filter((period) => period.status === 'OPEN')
+    .sort((a, b) => Date.parse(a.endDate) - Date.parse(b.endDate));
   const cycleOf = (cycleId: string) => cycles.find((c) => c.id === cycleId);
 
   return (
@@ -69,6 +73,23 @@ export default function AdminDashboard() {
       <PageHeader title="Dashboard" />
 
       {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
+
+      <Section
+        title="Weekly reporting"
+        description={cycles.filter((cycle) => cycle.status === 'ACTIVE').map((cycle) => cycle.name).join(', ') || 'No active cycles'}
+        actions={<OpenPeriodDialog cycles={cycles} onOpened={(message) => { setNotice(message); void load(); }} />}
+      >
+        {openPeriods.length === 0 ? <p className="text-sm text-foreground-muted">No reporting periods are open.</p> : (
+          <ul className="divide-y divide-border border-y border-border">
+            {openPeriods.map((period) => (
+              <li key={period.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm">
+                <span>{cycleOf(period.cycleId)?.name ?? 'Cycle'} · {formatWeekLabel(period.weekNumber)}</span>
+                <span className="text-foreground-muted">{formatReportingDeadline(period.endDate)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
 
       <StatGrid
         label="Summary"
@@ -94,7 +115,7 @@ export default function AdminDashboard() {
         <Section
           title="Cycles"
           description="Create a cycle each term, then open a reporting period each week."
-          actions={<><CreateCycleDialog onCreated={load} /><OpenPeriodDialog cycles={cycles} onOpened={setNotice} /></>}
+          actions={<CreateCycleDialog onCreated={load} />}
         >
           {cycles.length === 0 ? (
             <EmptyState title="No cycles yet" description="Create a cycle to start adding teams." />

@@ -75,6 +75,7 @@ test.beforeEach(async () => { await resetAccountState(); });
 test.afterAll(async () => { await cleanup(); });
 
 test.describe('student field-work workflow', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
   test('46. student registers the community, records a visit, attaches evidence, sees the history, and deletes evidence', async ({ page }) => {
     await arrange({ communityA: false });
     await signIn(page, USERS.studentA.email, '/student/dashboard');
@@ -96,19 +97,23 @@ test.describe('student field-work workflow', () => {
     await expect(card).toBeVisible();
     await expect(card).toContainText('0 evidence files');
 
-    // Visit details + evidence.
-    await card.click();
-    await expect(page).toHaveURL(/\/student\/visits\/[0-9a-f-]{36}$/);
-    await expect(page.getByText('Agreed on weekly sessions')).toBeVisible();
+    // Evidence can be attached immediately without opening the visit.
+    await expect(page.getByRole('form', { name: 'Attach evidence' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add later' })).toBeVisible();
 
     // A file that is not really an image is refused by the server with a clear message.
     await page.getByLabel(/^File/).setInputFiles({ name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('this is not an image') });
     await page.getByRole('button', { name: 'Attach evidence' }).click();
     await expect(page.getByRole('alert').filter({ hasText: /unsupported file type/i })).toBeVisible();
-    await expect(page.getByText('No evidence attached yet.')).toBeVisible();
+    await expect(card).toContainText('0 evidence files');
 
     // Client-side bounds are surfaced too (invalid coordinates come back from the API).
     await page.getByLabel(/^File/).setInputFiles({ name: 'site.png', mimeType: 'image/png', buffer: png('site photo') });
+    await page.getByLabel('Latitude').fill('12.9716');
+    await page.getByRole('button', { name: 'Attach evidence' }).click();
+    await expect(page.getByLabel('Longitude')).toBeFocused();
+    await expect(page.getByText('Enter both coordinates or leave both empty.')).toBeVisible();
+    await expect(card).toContainText('0 evidence files');
     await page.getByLabel('Latitude').fill('123');
     await page.getByLabel('Longitude').fill('77.5946');
     await page.getByRole('button', { name: 'Attach evidence' }).click();
@@ -118,6 +123,10 @@ test.describe('student field-work workflow', () => {
     await page.getByLabel('Latitude').fill('12.9716');
     await page.getByLabel('Caption (optional)').fill('Site entrance');
     await page.getByRole('button', { name: 'Attach evidence' }).click();
+    await expect(card).toContainText('1 evidence file');
+    await card.click();
+    await expect(page).toHaveURL(/\/student\/visits\/[0-9a-f-]{36}$/);
+    await expect(page.getByText('Agreed on weekly sessions')).toBeVisible();
     const item = page.getByTestId('evidence-item');
     await expect(item).toHaveCount(1);
     await expect(item).toContainText('site.png');

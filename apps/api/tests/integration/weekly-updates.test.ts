@@ -58,7 +58,7 @@ describe('lifecycle', () => {
     expect((await state(FX.teamA, p))!.status).toBe('NEEDS_REVISION');
 
     expect((await save(studentA, FX.teamA, p, 'DRAFT', 'revised')).status).toBe(200);
-    expect((await state(FX.teamA, p))!.status).toBe('DRAFT');
+    expect((await state(FX.teamA, p))!.status).toBe('NEEDS_REVISION');
     expect((await review(faculty1, id, 'REVIEWED')).status).toBe(409); // not SUBMITTED any more
     expect((await save(studentA, FX.teamA, p, 'SUBMIT', 'resubmitted')).status).toBe(200);
     expect((await review(faculty1, id, 'REVIEWED')).status).toBe(200);

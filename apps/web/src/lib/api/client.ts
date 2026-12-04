@@ -212,7 +212,7 @@ export const api = {
   getFieldVisits: (projectId: string) =>
     request<{ visits: FieldVisit[] }>('GET', `/api/projects/${encodeURIComponent(projectId)}/field-visits`),
   createFieldVisit: (projectId: string, body: CreateFieldVisitInput) =>
-    request<{ visit: FieldVisit }>('POST', `/api/projects/${encodeURIComponent(projectId)}/field-visits`, body),
+    request<{ visit: Omit<FieldVisit, 'evidence' | 'createdByName'> }>('POST', `/api/projects/${encodeURIComponent(projectId)}/field-visits`, body),
   getFieldVisit: (id: string) => request<FieldVisitDetail>('GET', `/api/field-visits/${encodeURIComponent(id)}`),
   updateFieldVisit: (id: string, body: UpdateFieldVisitInput) =>
     request<{ visit: FieldVisit }>('PATCH', `/api/field-visits/${encodeURIComponent(id)}`, body),
