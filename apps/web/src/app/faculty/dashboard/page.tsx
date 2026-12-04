@@ -55,7 +55,7 @@ export default function FacultyDashboard() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Faculty dashboard" description="Monitor and review your assigned Service Learning teams." />
+      <PageHeader title="Faculty dashboard" />
 
       <div data-testid="overview-summary">
         <StatGrid

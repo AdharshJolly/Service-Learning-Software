@@ -106,10 +106,7 @@ export default function StudentProgressPage() {
 
   return (
     <div className="space-y-2">
-      <PageHeader
-        title="Weekly progress"
-        description="Submit updates for your team's activities and receive faculty feedback."
-      />
+      <PageHeader title="Weekly progress" />
 
       <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div>
