@@ -212,7 +212,7 @@ test.describe('real-time notifications', () => {
 
     // click one: it is marked read, the badge drops, and the page navigates to the visits screen
     await items.first().getByRole('button').click();
-    await expect(mate.page).toHaveURL(`${APP}/student/visits`);
+    await expect(mate.page).toHaveURL(/\/student\/visits\/[a-f0-9-]+#evidence-heading$/);
     await expect(mate.page.getByTestId('notification-badge')).toHaveText('1');
 
     // reopen: exactly one unread left; mark all read clears the badge and survives a reload

@@ -15,6 +15,7 @@ import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
+import { useListQuery } from '@/hooks/use-list-query';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 
 const PAGE_SIZES = [10, 20, 50, 100];
@@ -36,11 +37,10 @@ function FillBadges({ fill }: { fill: TeamFill }) {
 /** All teams with their members, faculty and status. Search and cycle filter run on the server. */
 export default function AdminTeamsPage() {
   const router = useRouter();
-  const [search, setSearch] = useState('');
-  const [cycleId, setCycleId] = useState('');
+  const { query, page, pageSize, updateQuery } = useListQuery(PAGE_SIZES, 20);
+  const search = query.get('q') ?? '';
+  const cycleId = (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query.get('cycleId') ?? '') ? query.get('cycleId')! : '');
   const [cycles, setCycles] = useState<Cycle[]>([]);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
 
   const [result, setResult] = useState<TeamOverviewPage | null>(null);
@@ -48,7 +48,6 @@ export default function AdminTeamsPage() {
   const [error, setError] = useState('');
   const requestSeq = useRef(0);
 
-  useEffect(() => { setPage(1); }, [debouncedSearch, cycleId, pageSize]);
   useEffect(() => { api.getCycles().then((d) => setCycles(d.cycles)).catch(() => setCycles([])); }, []);
 
   const load = useCallback(async () => {
@@ -60,14 +59,14 @@ export default function AdminTeamsPage() {
       if (seq !== requestSeq.current) return;
       setResult(res);
       const last = Math.max(1, Math.ceil(res.total / res.pageSize));
-      if (res.page > last) setPage(last);
+      if (res.page > last) updateQuery({ page: String(last) }, true);
     } catch (e: unknown) {
       if (seq !== requestSeq.current) return;
       setError(e instanceof ApiError ? e.message : 'Failed to load teams.');
     } finally {
       if (seq === requestSeq.current) setFetching(false);
     }
-  }, [debouncedSearch, cycleId, page, pageSize]);
+  }, [debouncedSearch, cycleId, page, pageSize, updateQuery]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -103,16 +102,16 @@ export default function AdminTeamsPage() {
             placeholder="Search by team name, student name or register number"
             value={search}
             maxLength={100}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => updateQuery({ q: e.target.value })}
             className="pl-9"
           />
         </div>
-        <Select aria-label="Filter by cycle" value={cycleId} onChange={(e) => setCycleId(e.target.value)} className="md:w-56">
+        <Select aria-label="Filter by cycle" value={cycleId} onChange={(e) => updateQuery({ cycleId: e.target.value })} className="md:w-56">
           <option value="">All cycles</option>
           {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </Select>
         {filtered ? (
-          <Button variant="ghost" size="sm" onClick={() => { setSearch(''); setCycleId(''); }}>
+          <Button variant="ghost" size="sm" onClick={() => updateQuery({ q: '', cycleId: '' })}>
             <X className="h-4 w-4" aria-hidden="true" />
             Clear
           </Button>
@@ -182,14 +181,14 @@ export default function AdminTeamsPage() {
           {total === 0 ? '0 teams' : `Showing ${from}–${to} of ${total.toLocaleString()} teams`}
         </p>
         <div className="flex items-center gap-3">
-          <Select aria-label="Rows per page" value={String(pageSize)} onChange={(e) => setPageSize(Number(e.target.value))} className="w-28">
+          <Select aria-label="Rows per page" value={String(pageSize)} onChange={(e) => updateQuery({ pageSize: e.target.value })} className="w-28">
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} / page</option>)}
           </Select>
-          <Button variant="outline" size="sm" disabled={result.page <= 1 || fetching} onClick={() => setPage(result.page - 1)} aria-label="Previous page">
+          <Button variant="outline" size="sm" disabled={result.page <= 1 || fetching} onClick={() => updateQuery({ page: String(result.page - 1) }, true)} aria-label="Previous page">
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </Button>
           <span className="text-sm text-foreground-muted">Page {result.page} of {totalPages}</span>
-          <Button variant="outline" size="sm" disabled={result.page >= totalPages || fetching} onClick={() => setPage(result.page + 1)} aria-label="Next page">
+          <Button variant="outline" size="sm" disabled={result.page >= totalPages || fetching} onClick={() => updateQuery({ page: String(result.page + 1) }, true)} aria-label="Next page">
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>

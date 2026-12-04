@@ -53,7 +53,7 @@ export function OpenPeriodDialog({ cycles, onOpened }: { cycles: Cycle[]; onOpen
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline"><CalendarPlus className="h-4 w-4" aria-hidden="true" />Open reporting period</Button>
+        <Button><CalendarPlus className="h-4 w-4" aria-hidden="true" />Open reporting period</Button>
       </DialogTrigger>
       <DialogContent title="Open reporting period" description="Students can submit weekly progress only while a period is open for their cycle.">
         <form onSubmit={submit} data-testid="reporting-period-form" className="space-y-5">

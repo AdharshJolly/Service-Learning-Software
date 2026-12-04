@@ -97,6 +97,47 @@ export default function FacultyDashboard() {
         </Section>
       ) : (
         <>
+          <div data-testid="overview-attention" role="region" aria-labelledby="attention-heading">
+            <Section title="Needs attention" description={attention.length === 0 ? 'Nothing is waiting on you' : `${attention.length} ${attention.length === 1 ? 'item' : 'items'} to act on`}>
+              <h2 id="attention-heading" className="sr-only">Needs attention</h2>
+              {attention.length === 0 ? (
+                <p className="text-sm text-foreground-muted">Nothing needs your attention right now.</p>
+              ) : (
+                <ul className="divide-y divide-border border-y border-border">
+                  {attention.map((a, i) => {
+                    const target = a.reportingPeriodId ? `week-${a.reportingPeriodId}` : 'project-review';
+                    const action = {
+                      NO_PROJECT: 'View project setup',
+                      PROJECT_AWAITING_DECISION: 'Review proposal',
+                      PROJECT_AWAITING_START: 'Start project',
+                      COMMUNITY_MISSING: 'View community setup',
+                      WEEKLY_UPDATE_MISSING: 'View missing update',
+                      WEEKLY_UPDATE_UNREVIEWED: 'Review weekly update',
+                      WEEKLY_REVISION_OUTSTANDING: 'View requested revision',
+                    }[a.code];
+                    return (
+                      <li
+                        key={`${a.teamId}-${a.code}-${a.reportingPeriodId ?? i}`}
+                        data-testid="overview-attention-item"
+                        data-code={a.code}
+                        data-team-id={a.teamId}
+                        className="flex flex-col justify-between gap-2 py-3 text-sm sm:flex-row sm:items-center"
+                      >
+                        <div className="space-y-0.5">
+                          <p className="font-medium text-foreground">{a.teamName}{a.projectTitle ? <span className="font-normal text-foreground-muted">, {a.projectTitle}</span> : null}</p>
+                          <p className="max-w-prose text-foreground-muted">{a.message}{fmt(a.since) ? ` (since ${fmt(a.since)})` : ''}</p>
+                        </div>
+                        <Link href={`/faculty/teams/${a.teamId}#${target}`} className={buttonClasses('outline', 'sm') + ' shrink-0'}>
+                          {action}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Section>
+          </div>
+
           <Section title="Weekly review status" description="Weekly updates across all your teams">
             <Card>
               <CardContent className="pt-5">
@@ -112,35 +153,6 @@ export default function FacultyDashboard() {
               </CardContent>
             </Card>
           </Section>
-
-          <div data-testid="overview-attention" role="region" aria-labelledby="attention-heading">
-            <Section title="Needs attention" description={attention.length === 0 ? 'Nothing is waiting on you' : `${attention.length} ${attention.length === 1 ? 'item' : 'items'} to act on`}>
-              <h2 id="attention-heading" className="sr-only">Needs attention</h2>
-              {attention.length === 0 ? (
-                <p className="text-sm text-foreground-muted">Nothing needs your attention right now.</p>
-              ) : (
-                <ul className="divide-y divide-border border-y border-border">
-                  {attention.map((a, i) => (
-                    <li
-                      key={`${a.teamId}-${a.code}-${a.reportingPeriodId ?? i}`}
-                      data-testid="overview-attention-item"
-                      data-code={a.code}
-                      data-team-id={a.teamId}
-                      className="flex flex-col justify-between gap-2 py-3 text-sm sm:flex-row sm:items-center"
-                    >
-                      <div className="space-y-0.5">
-                        <p className="font-medium text-foreground">{a.teamName}{a.projectTitle ? <span className="font-normal text-foreground-muted">, {a.projectTitle}</span> : null}</p>
-                        <p className="max-w-prose text-foreground-muted">{a.message}{fmt(a.since) ? ` (since ${fmt(a.since)})` : ''}</p>
-                      </div>
-                      <Link href={`/faculty/teams/${a.teamId}`} className={buttonClasses('outline', 'sm') + ' shrink-0'}>
-                        Open team
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-          </div>
 
           <Section title="Your teams" description="Open a team to review its project and weekly progress">
             <ul className="grid gap-4 lg:grid-cols-2" data-testid="overview-teams">
