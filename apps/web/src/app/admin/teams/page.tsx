@@ -84,7 +84,7 @@ export default function AdminTeamsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Teams"
-        description={`Members, faculty and status for every team. Team size is ${result.settings.minTeamSize} to ${result.settings.maxTeamSize} students.`}
+        description={`Team size is ${result.settings.minTeamSize} to ${result.settings.maxTeamSize} students.`}
       >
         <Button variant="outline" onClick={() => router.push('/admin/teams/create')}>
           Create teams in bulk

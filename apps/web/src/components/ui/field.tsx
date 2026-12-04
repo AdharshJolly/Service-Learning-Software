@@ -61,12 +61,12 @@ export function Field({ label, optional, description, error, className, children
         </Label>
         {children}
         {description ? (
-          <p id={ctx.descriptionId} className="text-xs text-foreground-muted">
+          <p id={ctx.descriptionId} className="text-caption text-foreground-muted">
             {description}
           </p>
         ) : null}
         {error ? (
-          <p id={ctx.errorId} className="flex items-start gap-1.5 text-xs text-danger-text">
+          <p id={ctx.errorId} className="flex items-start gap-1.5 text-caption text-danger-text">
             <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0 text-danger-icon" aria-hidden="true" />
             <span>{error}</span>
           </p>
@@ -93,9 +93,9 @@ export function FieldGroup({ legend, description, error, className, children, ..
     >
       <legend className="mb-1 text-sm font-medium leading-5 text-foreground">{legend}</legend>
       {children}
-      {description ? <p id={`${uid}-d`} className="text-xs text-foreground-muted">{description}</p> : null}
+      {description ? <p id={`${uid}-d`} className="text-caption text-foreground-muted">{description}</p> : null}
       {error ? (
-        <p id={`${uid}-e`} className="flex items-start gap-1.5 text-xs text-danger-text">
+        <p id={`${uid}-e`} className="flex items-start gap-1.5 text-caption text-danger-text">
           <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0 text-danger-icon" aria-hidden="true" />
           <span>{error}</span>
         </p>
