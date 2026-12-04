@@ -139,7 +139,7 @@ export default function BulkCreateTeamsPage() {
       </Section>
 
       <Section title="Students" description={`${filled} student ${filled === 1 ? 'row' : 'rows'} filled. Paste from Excel into any cell.`}>
-        <div className="-mx-4 overflow-x-auto border-y border-border sm:mx-0">
+        <div className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-max border-collapse text-left text-sm">
             <caption className="sr-only">Students to set up, one row per student</caption>
             <thead className="border-b border-border bg-surface-sunken text-caption text-foreground-muted">
@@ -211,7 +211,7 @@ export default function BulkCreateTeamsPage() {
                 </div>
                 {t.errors.map((e, i) => <p key={i} className="py-1 text-sm text-danger-text">{e.message}</p>)}
                 {t.faculty && <p className="py-1 text-sm">Faculty {t.faculty.email}: {t.faculty.status === 'ERROR' || t.faculty.status === 'SKIPPED' ? t.faculty.message : t.faculty.status === 'CREATED_USER' ? 'new account' : 'existing'}</p>}
-                <div className="overflow-x-auto border-y border-border">
+                <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full text-left text-sm">
                     <tbody className="divide-y divide-border">
                       {t.rows.map((r, i) => (
