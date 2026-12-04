@@ -66,7 +66,7 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Dashboard" description="Cycles, teams and enrolment across the programme." />
+      <PageHeader title="Dashboard" />
 
       {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
 

@@ -53,16 +53,21 @@ function RailNav({ role, pathname, onNavigate }: { role?: Role; pathname: string
   );
 }
 
-function RailAccount({ user, role, onLogout }: { user: { email: string }; role?: Role; onLogout: () => void }) {
+function RailAccount({ user, role, onLogout, showIdentity = false }: { user: { email: string }; role?: Role; onLogout: () => void; showIdentity?: boolean }) {
   return (
     <div className="border-t border-rail-border pt-4">
-      <p className="truncate text-sm font-medium text-rail-foreground" title={user.email}>{user.email}</p>
-      <p className="text-sm text-rail-muted">{role ? ROLE_LABEL[role] : ''}</p>
+      {showIdentity && (
+        <>
+          <p className="truncate text-sm font-medium text-rail-foreground" title={user.email}>{user.email}</p>
+          <p className="text-sm text-rail-muted">{role ? ROLE_LABEL[role] : ''}</p>
+        </>
+      )}
       <button
         type="button"
         onClick={onLogout}
         className={cn(
-          'mt-3 flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-rail-muted transition-colors duration-fast hover:bg-rail-hover hover:text-rail-foreground max-lg:min-h-11',
+          showIdentity && 'mt-3',
+          'flex h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-rail-muted transition-colors duration-fast hover:bg-rail-hover hover:text-rail-foreground max-lg:min-h-11',
           RAIL_FOCUS
         )}
       >
@@ -170,7 +175,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <div className="flex-1 overflow-y-auto">
                     <RailNav role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
                   </div>
-                  {user && <RailAccount user={user} role={role} onLogout={handleLogout} />}
+                  {user && <RailAccount user={user} role={role} onLogout={handleLogout} showIdentity />}
                 </DialogPrimitive.Content>
               </DialogPrimitive.Portal>
             </DialogPrimitive.Root>

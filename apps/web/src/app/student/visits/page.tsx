@@ -42,7 +42,7 @@ export default function StudentVisitsPage() {
   if (!team) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Field visits" description="Record visits to your community partner and attach evidence." />
+        <PageHeader title="Field visits" />
         <EmptyState title="No team yet" description="You have not been assigned to a team, so there is nothing to record yet. Ask your coordinator to add you to one." />
       </div>
     );
@@ -52,7 +52,7 @@ export default function StudentVisitsPage() {
   if (!project) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Field visits" description="Record visits to your community partner and attach evidence." />
+        <PageHeader title="Field visits" />
         <EmptyState
           title="Propose a project first"
           description="Field visits belong to your team's project."
