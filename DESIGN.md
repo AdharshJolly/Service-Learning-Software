@@ -3,8 +3,8 @@
 Mode: Operate, with a public landing page in Persuade mode. Students, faculty and admins complete tasks; the look follows the CHRIST University Service Learning Portal references (light and dark).
 
 ## Layout
-- Rail: 232px, navy in both themes (`--rail`), white text, muted rail text (`--rail-muted`), a solid blue active pill (`--rail-active`) and a gold marker. Fixed from `lg`; below `lg` it is a drawer.
-- Top bar: page title, notification bell, theme toggle, and the signed-in name, email and role.
+- Rail: 232px wide, floating and inset 12px from the viewport edges with rounded corners and a shadow. Navy in both themes (`--rail`), white text, muted rail text (`--rail-muted`), a solid blue active pill (`--rail-active`) and a gold marker. Sign out sits at the bottom. Fixed from `lg`; below `lg` it is a drawer.
+- Top bar: transparent, on the page background, not sticky. It holds one rounded pill with the theme toggle, notification bell, and the signed-in name, email and role. The page title lives in `PageHeader` (the single h1, with an optional description); the bar shows it only on mobile.
 - Content is fluid and full width. No page-level max-width.
 - Page structure: `PageHeader` (the only `h1`) then `Section`s. Content sits on rounded cards with soft shadows (`shadow-elev-1`, `-2`, `-3`).
 - Dashboards: a KPI grid of icon tiles (`StatGrid`), charts, a quick-actions block and a recent-activity table.
