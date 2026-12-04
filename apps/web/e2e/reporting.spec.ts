@@ -67,6 +67,8 @@ test.describe('reporting', () => {
     await expect(panel.getByText('Report generated')).toBeVisible();
     await expect(panel.getByTestId('report-generated-at')).toContainText('Generated at');
     await expect(panel.getByTestId('report-generated-at')).toContainText('data as of');
+    await page.reload();
+    await expect(panel.getByTestId('report-download-pdf')).toBeVisible();
 
     const [pdf] = await Promise.all([page.waitForEvent('download'), panel.getByTestId('report-download-pdf').click()]);
     expect(pdf.suggestedFilename()).toMatch(/^team-report-\d{8}\.pdf$/);

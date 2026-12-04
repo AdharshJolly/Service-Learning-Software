@@ -1,12 +1,12 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CreateReportInput } from '@service-learning/validation';
-import { api, type ReportFormat, type ReportMeta } from '@/lib/api';
+import { api, ApiError, type ReportFormat, type ReportJob, type ReportMeta } from '@/lib/api';
 import { Section } from '@/components/layout/section';
 import { Button } from '@/components/ui/button';
 
 /** Ready -> Generating -> Generated | Failed (docs/reporting.md). */
-type Phase = 'ready' | 'generating' | 'generated' | 'failed';
+type Phase = 'ready' | 'generating' | 'generated' | 'failed' | 'waiting';
 
 const POLL_START_MS = 800;
 const POLL_MAX_MS = 4000;
@@ -38,39 +38,78 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
   const [downloading, setDownloading] = useState<ReportFormat | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const busy = useRef(false); // synchronous guard: a fast double click must not queue two jobs before state re-renders
-  const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const epoch = useRef(0);
+  const storageKey = scope.reportType === 'TEAM' ? `report-job:team:${scope.teamId}` : `report-job:faculty:${scope.facultyId ?? 'self'}`;
+  const [resume, setResume] = useState<{ jobId: string; reportId?: string } | null>(null);
 
-  async function generate() {
+  const follow = useCallback(async (start: () => Promise<{ job: ReportJob }>, saved?: { jobId: string; reportId?: string }) => {
     if (busy.current) return;
     busy.current = true;
+    const run = ++epoch.current;
+    const current = () => epoch.current === run;
     setPhase('generating');
     setError(null);
     setDownloadError(null);
+    let reference = saved;
+    const remember = (next: typeof reference) => {
+      reference = next;
+      try {
+        if (next) sessionStorage.setItem(storageKey, JSON.stringify(next));
+        else sessionStorage.removeItem(storageKey);
+      } catch { /* The current page can still follow the job. */ }
+      if (current()) setResume(next ?? null);
+    };
+
     try {
-      const { job: queued } = await api.createReportJob(scope as CreateReportInput);
-      let job = queued;
-      let delay = POLL_START_MS;
-      const deadline = Date.now() + POLL_GIVE_UP_MS;
-      while (job.status === 'QUEUED' || job.status === 'RUNNING') {
-        if (Date.now() > deadline) throw new Error('Report generation is taking longer than expected. Check back shortly and try again.');
-        await sleep(delay);
-        if (!alive.current) return;
-        delay = Math.min(delay * 1.5, POLL_MAX_MS);
-        job = (await api.getReportJob(job.id)).job;
+      if (!reference?.reportId) {
+        let { job } = await start();
+        remember({ jobId: job.id, reportId: job.reportId ?? undefined });
+        let delay = POLL_START_MS;
+        const deadline = Date.now() + POLL_GIVE_UP_MS;
+        while (job.status === 'QUEUED' || job.status === 'RUNNING') {
+          if (Date.now() > deadline) throw new Error('The report is still processing. Check its status again shortly.');
+          await sleep(delay);
+          if (!current()) return;
+          delay = Math.min(delay * 1.5, POLL_MAX_MS);
+          job = (await api.getReportJob(job.id)).job;
+        }
+        if (!current()) return;
+        if (job.status === 'FAILED' || !job.reportId) {
+          remember(undefined);
+          throw new Error(jobError(job.errorCode));
+        }
+        remember({ jobId: job.id, reportId: job.reportId });
       }
-      if (job.status === 'FAILED' || !job.reportId) throw new Error(jobError(job.errorCode));
-      const { report: done } = await api.getReport(job.reportId);
-      if (!alive.current) return;
+      if (!current() || !reference?.reportId) return;
+      const { report: done } = await api.getReport(reference.reportId);
+      if (!current()) return;
       setReport(done);
       setPhase('generated');
     } catch (err: unknown) {
-      if (!alive.current) return;
+      if (!current()) return;
+      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) remember(undefined);
+      setPhase(reference ? 'waiting' : 'failed');
       setError(err instanceof Error ? err.message : 'The report could not be generated');
-      setPhase('failed');
     } finally {
-      busy.current = false;
+      if (current()) busy.current = false;
     }
+  }, [storageKey]);
+
+  useEffect(() => {
+    setReport(null);
+    setResume(null);
+    setPhase('ready');
+    try {
+      const raw = sessionStorage.getItem(storageKey);
+      const saved = raw ? JSON.parse(raw) : null;
+      if (typeof saved?.jobId === 'string') void follow(() => api.getReportJob(saved.jobId), saved);
+    } catch { /* Storage may be unavailable. */ }
+    return () => { epoch.current += 1; busy.current = false; };
+  }, [follow, storageKey]);
+
+  function generate() {
+    if (phase === 'waiting' && resume) void follow(() => api.getReportJob(resume.jobId), resume);
+    else void follow(() => api.createReportJob(scope as CreateReportInput));
   }
 
   async function download(format: ReportFormat) {
@@ -100,7 +139,7 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
         <div className="space-y-4">
           <div className="flex items-center gap-3">
             <Button onClick={generate} disabled={phase === 'generating'} loading={phase === 'generating'} data-testid="report-generate">
-              {phase === 'generating' ? 'Generating...' : phase === 'failed' ? 'Try again' : phase === 'generated' ? 'Generate a new report' : 'Generate report'}
+              {phase === 'generating' ? 'Generating...' : phase === 'waiting' ? 'Check status' : phase === 'failed' ? 'Try again' : phase === 'generated' ? 'Generate a new report' : 'Generate report'}
             </Button>
             <span className="text-sm text-foreground-muted" data-testid="report-status" role="status" aria-live="polite">
               {phase === 'ready' && 'Ready'}
@@ -108,7 +147,7 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
             </span>
           </div>
 
-          {phase === 'failed' && error && (
+          {(phase === 'failed' || phase === 'waiting') && error && (
             <p className="text-sm text-danger-text" role="alert" data-testid="report-error">{error}</p>
           )}
 

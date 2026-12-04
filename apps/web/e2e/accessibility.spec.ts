@@ -108,7 +108,7 @@ async function measure(page: Page, belowLg: boolean): Promise<Measurement> {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  for (const width of [390, 1440]) {
+  for (const width of [320, 390, 1440]) {
     test.describe(`accessibility ${theme} ${width}px`, () => {
       test.use({ viewport: { width, height: 900 } });
       test.beforeEach(async ({ page }) => {
@@ -119,7 +119,7 @@ for (const theme of ['light', 'dark'] as const) {
       });
 
       for (const [email, routes] of Object.entries(
-        ROUTES.reduce<Record<string, string[]>>((acc, r) => ((acc[r.user.email] ??= []).push(r.path), acc), {}),
+        ROUTES.filter((route) => width !== 320 || route.path.startsWith('/student/')).reduce<Record<string, string[]>>((acc, r) => ((acc[r.user.email] ??= []).push(r.path), acc), {}),
       )) {
         test(`${email}: contrast, boundaries, overflow and targets hold`, async ({ page }) => {
           await uiLogin(page, email);

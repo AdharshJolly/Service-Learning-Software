@@ -10,7 +10,7 @@ import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
 import { Section } from '@/components/layout/section';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
-import { formatDateOnly, formatDateTimeLocal, formatWeekLabel } from '@/lib/datetime';
+import { formatDateOnly, formatDateTimeLocal, formatReportingDeadline, formatWeekLabel } from '@/lib/datetime';
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { PageHeader } from '@/components/layout/page-header';
 import { ChangeRequestsPanel } from '@/components/teams/change-requests-panel';
@@ -57,6 +57,25 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
   }, [teamId]);
 
   useEffect(() => { load(); }, [load]);
+
+  const loadedTeamId = data?.team.id;
+  useEffect(() => {
+    const focusTarget = () => {
+      if (!loadedTeamId) return;
+      const requested = window.location.hash.slice(1);
+      const row = requested.startsWith('update-')
+        ? data?.weekly.periods.find((item) => item.update?.id === requested.slice(7))
+        : undefined;
+      const anchor = row ? `week-${row.period.id}` : requested;
+      const fallback = anchor.startsWith('visit-') ? 'field-visits' : (anchor.startsWith('week-') || anchor.startsWith('update-')) ? 'weekly-progress' : '';
+      const target = document.getElementById(anchor) ?? document.getElementById(fallback);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'start' });
+    };
+    focusTarget();
+    window.addEventListener('hashchange', focusTarget);
+    return () => window.removeEventListener('hashchange', focusTarget);
+  }, [loadedTeamId, data?.weekly.periods]);
 
   async function handleReviewSubmit(e: React.FormEvent<HTMLFormElement>, updateId: string) {
     e.preventDefault();
@@ -141,7 +160,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
 
       <div className="grid grid-cols-1 gap-x-12 gap-y-8 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="space-y-8">
-          <Section title="Project" description="Proposal and approval">
+          <Section title="Project" description="Proposal and approval" id="project-review" tabIndex={-1} className="scroll-mt-4">
             {project ? (
               <div className="space-y-5">
                 <div>
@@ -260,6 +279,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
 
         <div className="space-y-8">
           <Section
+            id="weekly-progress" tabIndex={-1} className="scroll-mt-4"
             title="Weekly progress"
             description={`${weekly.summary.expected} expected, ${weekly.summary.reviewed} reviewed, ${weekly.summary.submitted} awaiting review, ${weekly.summary.needsRevision} need revision, ${weekly.summary.missing} missing`}
           >
@@ -270,11 +290,11 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                 {periodsWithContent.map((row: MonitoringWeeklyRow) => {
                   const { update, review, period, progress } = row;
                   return (
-                    <div key={period.id} data-testid="weekly-row" data-progress={progress} className="space-y-5 py-5">
+                    <div key={period.id} id={`week-${period.id}`} tabIndex={-1} data-testid="weekly-row" data-progress={progress} className="scroll-mt-4 space-y-5 py-5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="space-y-1.5">
                           <h3 className="text-h3 text-foreground">{formatWeekLabel(period.weekNumber)}</h3>
-                          <p className="text-caption text-foreground-muted">{fmtDate(period.startDate)} to {fmtDate(period.endDate)}{update?.submittedAt ? `, submitted ${fmtDateTime(update.submittedAt)}` : ''}</p>
+                          <p className="text-caption text-foreground-muted">{period.status === 'OPEN' ? formatReportingDeadline(period.endDate) : `${fmtDate(period.startDate)} to ${fmtDate(period.endDate)}`}{update?.submittedAt ? `, submitted ${fmtDateTime(update.submittedAt)}` : ''}</p>
                           <ProgressBadge progress={progress} />
                         </div>
                         {progress === 'SUBMITTED' && update && !reviewingId && (
@@ -348,6 +368,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
           </Section>
 
           <Section
+            id="field-visits" tabIndex={-1} className="scroll-mt-4"
             title="Field visits and evidence"
             description={`${fieldWork.visitCount} visit${fieldWork.visitCount === 1 ? '' : 's'}, ${fieldWork.evidenceCount} evidence file${fieldWork.evidenceCount === 1 ? '' : 's'}${fieldWork.lastVisitAt ? `, last visit ${fmtDate(fieldWork.lastVisitAt)}` : ''}. Read-only.`}
           >
@@ -357,7 +378,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
               <div>
                 <ul className="divide-y divide-border border-y border-border">
                   {fieldWork.recentVisits.map((v) => (
-                    <li key={v.id} data-testid="faculty-visit" className="space-y-3 py-4">
+                    <li key={v.id} id={`visit-${v.id}`} tabIndex={-1} data-testid="faculty-visit" className="scroll-mt-4 space-y-3 py-4">
                       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
                         <h3 className="text-sm font-semibold text-foreground">{v.title}</h3>
                         <span className="text-caption text-foreground-muted">{fmtDateTime(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</span>

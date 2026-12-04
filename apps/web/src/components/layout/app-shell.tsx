@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationCenter } from '@/components/notifications/notification-center';
 import { Button } from '@/components/ui/button';
+import { PageTitleSlotContext } from './page-title-slot';
 
 const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Student', FACULTY: 'Faculty', ADMIN: 'Admin' };
 
@@ -87,6 +88,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const bare = BARE_PATHS.includes(pathname);
 
   useEffect(() => {
@@ -182,11 +184,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="font-display text-base font-semibold">{pageTitle}</span>
           </div>
 
+          <div ref={setTitleSlot} className="hidden min-w-0 flex-1 lg:block" />
+
           <div className="ml-auto flex items-center gap-1 rounded-full border border-border bg-surface py-1 pl-2 pr-1 shadow-elev-1 sm:gap-2">
             <ThemeToggle />
             {user && role && <NotificationCenter role={role} />}
             {user && (
-              <div className="ml-1 flex items-center gap-3 border-l border-border pl-3">
+              <div className="ml-1 hidden items-center gap-3 border-l border-border pl-3 sm:flex">
                 <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-semibold uppercase text-primary-foreground">
                   {user.email.charAt(0)}
                 </span>
@@ -199,8 +203,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="w-full min-w-0 flex-grow p-4 focus:outline-none sm:p-6 lg:px-10 lg:py-9">
-          {children}
+        <main id="main" tabIndex={-1} className="w-full min-w-0 flex-grow p-4 focus:outline-none sm:p-6 lg:px-10 lg:pb-9 lg:pt-6">
+          <PageTitleSlotContext.Provider value={titleSlot}>{children}</PageTitleSlotContext.Provider>
         </main>
       </div>
     </div>

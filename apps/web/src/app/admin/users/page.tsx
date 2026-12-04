@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { api, ApiError, type AdminUser, type AdminUserPage, type AccountLinkResult } from '@/lib/api';
 import { Badge } from '@/components/ui/badge';
 import { CreateUserDialog } from '@/components/users/create-user-dialog';
@@ -17,18 +16,17 @@ import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { ConfirmDialog } from '@/components/ui/dialog';
+import { useListQuery } from '@/hooks/use-list-query';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 
 const PAGE_SIZES = [10, 25, 50, 100];
 
 /** Account management built for large user bases: server-side search, filters and pagination. */
 export default function AdminUsersPage() {
-  const router = useRouter();
-  const [search, setSearch] = useState('');
-  const [role, setRole] = useState('');
-  const [status, setStatus] = useState('');
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(25);
+  const { query, page, pageSize, updateQuery } = useListQuery(PAGE_SIZES, 25);
+  const search = query.get('q') ?? '';
+  const role = ['STUDENT', 'FACULTY', 'ADMIN'].includes(query.get('role') ?? '') ? query.get('role')! : '';
+  const status = ['ACTIVE', 'INACTIVE'].includes(query.get('status') ?? '') ? query.get('status')! : '';
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
 
   const [result, setResult] = useState<AdminUserPage | null>(null);
@@ -41,8 +39,6 @@ export default function AdminUsersPage() {
   const [linkResult, setLinkResult] = useState<{ who: string; res: AccountLinkResult } | null>(null);
   const requestSeq = useRef(0);
 
-  // Any filter change returns to the first page.
-  useEffect(() => { setPage(1); }, [debouncedSearch, role, status, pageSize]);
 
   const load = useCallback(async () => {
     const seq = ++requestSeq.current;
@@ -52,14 +48,14 @@ export default function AdminUsersPage() {
       const res = await api.getUsers({ q: debouncedSearch, role, status, page, pageSize });
       if (seq !== requestSeq.current) return; // a newer request superseded this one
       setResult(res);
-      if (res.page !== page) setPage(res.page); // the last page shrank
+      if (res.page !== page) updateQuery({ page: String(res.page) }, true); // the last page shrank
     } catch (e: unknown) {
       if (seq !== requestSeq.current) return;
       setError(e instanceof ApiError ? e.message : 'Failed to load accounts.');
     } finally {
       if (seq === requestSeq.current) setFetching(false);
     }
-  }, [debouncedSearch, role, status, page, pageSize]);
+  }, [debouncedSearch, role, status, page, pageSize, updateQuery]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -92,7 +88,7 @@ export default function AdminUsersPage() {
   }
 
   const filtered = Boolean(debouncedSearch || role || status);
-  const clearFilters = () => { setSearch(''); setRole(''); setStatus(''); };
+  const clearFilters = () => updateQuery({ q: '', role: '', status: '' });
 
   if (error && !result) return <ErrorState message={error} onRetry={load} />;
   if (!result) return <LoadingState message="Loading accounts..." />;
@@ -117,17 +113,17 @@ export default function AdminUsersPage() {
             placeholder="Search by name or email"
             value={search}
             maxLength={100}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => updateQuery({ q: e.target.value })}
             className="pl-9"
           />
         </div>
-        <Select aria-label="Filter by role" value={role} onChange={(e) => setRole(e.target.value)} className="md:w-40">
+        <Select aria-label="Filter by role" value={role} onChange={(e) => updateQuery({ role: e.target.value })} className="md:w-40">
           <option value="">All roles</option>
           <option value="STUDENT">Students</option>
           <option value="FACULTY">Faculty</option>
           <option value="ADMIN">Admins</option>
         </Select>
-        <Select aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)} className="md:w-40">
+        <Select aria-label="Filter by status" value={status} onChange={(e) => updateQuery({ status: e.target.value })} className="md:w-40">
           <option value="">Any status</option>
           <option value="ACTIVE">Active</option>
           <option value="INACTIVE">Deactivated</option>
@@ -204,14 +200,14 @@ export default function AdminUsersPage() {
           {total === 0 ? '0 accounts' : `Showing ${from}–${to} of ${total.toLocaleString()} accounts`}
         </p>
         <div className="flex items-center gap-3">
-          <Select aria-label="Rows per page" value={String(pageSize)} onChange={(e) => setPageSize(Number(e.target.value))} className="w-28">
+          <Select aria-label="Rows per page" value={String(pageSize)} onChange={(e) => updateQuery({ pageSize: e.target.value })} className="w-28">
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} / page</option>)}
           </Select>
-          <Button variant="outline" size="sm" disabled={result.page <= 1 || fetching} onClick={() => setPage(result.page - 1)} aria-label="Previous page">
+          <Button variant="outline" size="sm" disabled={result.page <= 1 || fetching} onClick={() => updateQuery({ page: String(result.page - 1) }, true)} aria-label="Previous page">
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </Button>
           <span className="text-sm text-foreground-muted">Page {result.page} of {totalPages}</span>
-          <Button variant="outline" size="sm" disabled={result.page >= totalPages || fetching} onClick={() => setPage(result.page + 1)} aria-label="Next page">
+          <Button variant="outline" size="sm" disabled={result.page >= totalPages || fetching} onClick={() => updateQuery({ page: String(result.page + 1) }, true)} aria-label="Next page">
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>
