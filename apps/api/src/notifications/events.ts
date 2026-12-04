@@ -19,6 +19,7 @@ export interface EventPayload {
   projectId?: string;
   projectTitle?: string;
   weeklyUpdateId?: string;
+  reportingPeriodId?: string;
   weekNumber?: string;
   visitId?: string;
   visitTitle?: string;

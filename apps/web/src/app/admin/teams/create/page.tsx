@@ -84,9 +84,15 @@ export default function BulkCreateTeamsPage() {
     });
   };
 
+  const incompleteRows = grid.flatMap((row, index) =>
+    row.some((cell) => cell.trim()) && (!row[0]?.trim() || !row[1]?.trim()) ? [index + 1] : []
+  );
+  const previewReady = result?.dryRun === true && result.summary.teamsOk > 0;
   const filled = grid.filter((r) => r[0]?.trim() && r[1]?.trim()).length;
 
   const submit = async (dryRun: boolean) => {
+    if (busy || (!dryRun && !previewReady)) return;
+    if (incompleteRows.length) return setError('Enter a team and register number for each incomplete row.');
     if (!cycleId) return setError('Choose a cycle first.');
     const teams = buildTeams(grid);
     if (teams.length === 0) return setError('Add at least one row with a team and a register number.');
@@ -123,7 +129,7 @@ export default function BulkCreateTeamsPage() {
       <Section title="Cycle" description="Teams are created in this cycle">
         <div className="max-w-md space-y-3">
           <Field label="Service learning cycle">
-            <Select value={cycleId} onChange={(e) => { setCycleId(e.target.value); setResult(null); }}>
+            <Select disabled={busy !== null} value={cycleId} onChange={(e) => { setCycleId(e.target.value); setResult(null); }}>
               <option value="">Select a cycle...</option>
               {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
@@ -152,6 +158,8 @@ export default function BulkCreateTeamsPage() {
                         type="text"
                         aria-label={`Row ${ri + 1} ${COLS[ci]}`}
                         className="h-full min-h-[44px] w-full min-w-[9rem] bg-transparent px-3 py-2 transition-colors duration-fast focus:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:min-h-[40px]"
+                        disabled={busy !== null}
+                        aria-invalid={ci < 2 && incompleteRows.includes(ri + 1) && !cell.trim() ? true : undefined}
                         value={cell}
                         onChange={(e) => setCell(ri, ci, e.target.value)}
                         onPaste={(e) => handlePaste(e, ri, ci)}
@@ -165,15 +173,16 @@ export default function BulkCreateTeamsPage() {
           </table>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="sm" onClick={() => setGrid((g) => [...g, ...blankGrid(5)])}>Add more rows</Button>
+          <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setGrid((g) => [...g, ...blankGrid(5)])}>Add more rows</Button>
         </div>
       </Section>
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface px-4 py-3 sm:mx-0">
+        {incompleteRows.length > 0 && <p role="status" className="text-sm text-danger-text">Add a team and register number in rows {incompleteRows.join(', ')}.</p>}
         <span className="text-sm text-foreground-muted">Preview first. Nothing is saved until you create.</span>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => submit(true)} loading={busy === 'preview'} disabled={busy !== null}>Preview</Button>
-          <Button onClick={() => submit(false)} loading={busy === 'create'} disabled={busy !== null}>Create teams</Button>
+          <Button variant="outline" onClick={() => submit(true)} loading={busy === 'preview'} disabled={busy !== null || incompleteRows.length > 0}>Preview</Button>
+          <Button onClick={() => submit(false)} loading={busy === 'create'} disabled={busy !== null || !previewReady || incompleteRows.length > 0}>Create teams</Button>
         </div>
       </div>
 

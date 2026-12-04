@@ -39,6 +39,19 @@ export default function StudentVisitDetailPage({ params }: { params: { id: strin
 
   useEffect(() => { load(); }, [load]);
 
+  const loadedVisitId = data?.visit.id;
+  useEffect(() => {
+    const focusEvidence = () => {
+      if (!loadedVisitId || window.location.hash !== '#evidence-heading') return;
+      const evidence = document.getElementById('visit-evidence');
+      evidence?.focus({ preventScroll: true });
+      evidence?.scrollIntoView({ block: 'start' });
+    };
+    focusEvidence();
+    window.addEventListener('hashchange', focusEvidence);
+    return () => window.removeEventListener('hashchange', focusEvidence);
+  }, [loadedVisitId]);
+
   if (loading) return <LoadingState message="Loading visit..." />;
   if (error || !data) {
     return <ErrorState title={error?.denied ? 'Visit not available' : undefined} message={error?.message ?? 'Failed to load the visit.'} onRetry={error?.denied ? () => router.push('/student/visits') : () => { setLoading(true); load(); }} />;
@@ -86,7 +99,7 @@ export default function StudentVisitDetailPage({ params }: { params: { id: strin
         </CardContent>
       </Card>
 
-      <section aria-labelledby="evidence-heading" className="space-y-4">
+      <section id="visit-evidence" tabIndex={-1} aria-labelledby="evidence-heading" className="scroll-mt-4 space-y-4">
         <SectionHeader id="evidence-heading" title="Evidence" description="Photos and documents supporting this visit." />
         <EvidenceList
           evidence={visit.evidence}
