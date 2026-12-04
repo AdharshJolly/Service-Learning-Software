@@ -99,3 +99,9 @@ export function formatWeekLabel(weekNumber: string): string {
   const w = weekNumber.trim();
   return /^week\b/i.test(w) ? w : `Week ${w}`;
 }
+
+/** Open windows still accept submissions after their reporting deadline. */
+export function formatReportingDeadline(endDate: string, now = Date.now()) {
+  const date = formatDateOnly(endDate);
+  return Date.parse(endDate) < now ? `Overdue · Still open (due ${date})` : `Due ${date}`;
+}

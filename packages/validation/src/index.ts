@@ -146,11 +146,20 @@ export const createReportingPeriodSchema = z.object({
 export const weeklyUpdateSchema = z.object({
   teamId: z.string().uuid(),
   reportingPeriodId: z.string().uuid(),
-  summary: z.string().min(1, 'Summary is required').max(5000),
-  workCompleted: z.string().min(1, 'Work completed is required').max(5000),
+  summary: z.string().max(5000),
+  workCompleted: z.string().max(5000),
   challenges: z.string().max(5000).optional(),
-  nextSteps: z.string().min(1, 'Next steps are required').max(5000),
+  nextSteps: z.string().max(5000),
   action: z.enum(['DRAFT', 'SUBMIT']), // Tells the backend what to do
+ }).superRefine((update, ctx) => {
+  if (update.action !== 'SUBMIT') return;
+  for (const [field, message] of [
+    ['summary', 'Summary is required'],
+    ['workCompleted', 'Work completed is required'],
+    ['nextSteps', 'Next steps are required'],
+  ] as const) {
+    if (!update[field].trim()) ctx.addIssue({ code: 'custom', path: [field], message});
+  }
 });
 
 export const facultyReviewSchema = z.object({

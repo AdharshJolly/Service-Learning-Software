@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError, type FieldVisit, type TeamDetail } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { CommunityCard } from '@/components/field-work/community-card';
 import { VisitForm } from '@/components/field-work/visit-form';
+import { EvidenceUploadForm } from '@/components/field-work/evidence-upload-form';
 
 export default function StudentVisitsPage() {
   const [team, setTeam] = useState<TeamDetail | null>(null);
@@ -19,6 +20,9 @@ export default function StudentVisitsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [savedVisitId, setSavedVisitId] = useState<string | null>(null);
+  const [evidenceNotice, setEvidenceNotice] = useState('');
+  const savedHeading = useRef<HTMLHeadingElement>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -36,6 +40,7 @@ export default function StudentVisitsPage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (savedVisitId) savedHeading.current?.focus(); }, [savedVisitId]);
 
   if (loading) return <LoadingState message="Loading field visits..." />;
   if (error) return <ErrorState message={error} onRetry={() => { setLoading(true); load(); }} />;
@@ -87,10 +92,31 @@ export default function StudentVisitsPage() {
         <div>
           <Section title="Record a visit" description="Date, purpose and evidence">
             {flags.canRecordVisits ? (
-              recording || visits.length === 0 ? (
+              savedVisitId ? (
+                <div className="space-y-4">
+                  <h3 ref={savedHeading} tabIndex={-1} className="break-words text-h3">Visit saved. Attach a photo or document</h3>
+                  <EvidenceUploadForm
+                    visitId={savedVisitId}
+                    onAddLater={() => setSavedVisitId(null)}
+                    onUploaded={(evidence) => {
+                      setVisits((current) => current.map((visit) =>
+                        visit.id === savedVisitId ? { ...visit, evidence: [...visit.evidence, evidence] } : visit
+                      ));
+                      setEvidenceNotice(`Attached ${evidence.fileName}`);
+                    }}
+                  />
+                </div>
+              ) : recording || visits.length === 0 ? (
                 <VisitForm
                   submitLabel="Record visit"
-                  onSubmit={async (body) => { await api.createFieldVisit(project.id, body); setRecording(false); await load(); }}
+                  onSubmit={async (body) => {
+                    const { visit } = await api.createFieldVisit(project.id, body);
+                    setVisits((current) => [{ ...visit, evidence: [], createdByName: null }, ...current]
+                      .sort((a, b) => Date.parse(b.visitedAt) - Date.parse(a.visitedAt)));
+                    setRecording(false);
+                    setEvidenceNotice('');
+                    setSavedVisitId(visit.id);
+                  }}
                   onCancel={visits.length > 0 ? () => setRecording(false) : undefined}
                 />
               ) : (
@@ -99,6 +125,7 @@ export default function StudentVisitsPage() {
             ) : (
               <p className="max-w-prose text-sm text-foreground-muted" role="status">{blocked}</p>
             )}
+            {flags.canRecordVisits && <p aria-live="polite" className={evidenceNotice ? 'mt-3 break-words text-sm text-foreground' : 'sr-only'}>{evidenceNotice}</p>}
           </Section>
 
           <Section title="Visit history" description={`${visits.length} visit${visits.length === 1 ? '' : 's'} recorded, newest first`}>

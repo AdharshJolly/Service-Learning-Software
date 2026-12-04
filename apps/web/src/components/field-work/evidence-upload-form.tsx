@@ -8,16 +8,22 @@ import { InlineAlert } from '@/components/ui/alert';
 import { DateTimePicker } from '@/components/ui/date-picker';
 import { MapPin } from 'lucide-react';
 import { EVIDENCE_ALLOWED_MIME_TYPES, EVIDENCE_MAX_BYTES } from '@/lib/api/limits';
-import { api, type LocationSource } from '@/lib/api';
+import { api, type EvidenceItem, type LocationSource } from '@/lib/api';
 
 /**
  * Evidence upload. The client-side checks are a convenience for fast feedback only: the API validates the
  * file's real content, size, ownership and project state again. Location is optional and unverified —
  * browser geolocation is a convenience that pre-fills the fields, never proof the team was there.
  */
-export function EvidenceUploadForm({ visitId, onUploaded }: { visitId: string; onUploaded: () => Promise<void> | void }) {
+export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: {
+  visitId: string;
+  onUploaded: (evidence: EvidenceItem) => Promise<void> | void;
+  onAddLater?: () => void;
+}) {
   const [busy, setBusy] = useState(false);
+  const [uploaded, setUploaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [missingCoordinate, setMissingCoordinate] = useState<'latitude' | 'longitude' | null>(null);
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
   const [source, setSource] = useState<LocationSource>('MANUAL');
@@ -37,6 +43,7 @@ export function EvidenceUploadForm({ visitId, onUploaded }: { visitId: string; o
         setLat(pos.coords.latitude.toFixed(6));
         setLng(pos.coords.longitude.toFixed(6));
         setSource('DEVICE');
+        setMissingCoordinate(null);
         setLocating(false);
       },
       () => {
@@ -54,19 +61,29 @@ export function EvidenceUploadForm({ visitId, onUploaded }: { visitId: string; o
     if (!(file instanceof File) || file.size === 0) { setError('Choose a file to upload.'); return; }
     if (file.size > EVIDENCE_MAX_BYTES) { setError(`File is larger than ${EVIDENCE_MAX_BYTES / 1024 / 1024} MB.`); return; }
     if (!(EVIDENCE_ALLOWED_MIME_TYPES as readonly string[]).includes(file.type)) { setError('Only JPEG, PNG, WebP or PDF files are accepted.'); return; }
-    const hasCoords = lat.trim() !== '' || lng.trim() !== '';
+    const hasLatitude = lat.trim() !== '';
+    const hasLongitude = lng.trim() !== '';
+    if (hasLatitude !== hasLongitude) {
+      const missing = hasLatitude ? 'longitude' : 'latitude';
+      setMissingCoordinate(missing);
+      e.currentTarget.querySelector<HTMLInputElement>(`[name="${missing}"]`)?.focus();
+      return;
+    }
+    setMissingCoordinate(null);
+    const hasCoords = hasLatitude;
 
     setBusy(true);
     setError(null);
     try {
-      await api.uploadEvidence(visitId, file, {
+      const { evidence } = await api.uploadEvidence(visitId, file, {
         caption: String(fd.get('caption') ?? '').trim() || undefined,
         capturedAt: capturedAt ?? undefined,
         ...(hasCoords ? { latitude: Number(lat), longitude: Number(lng), locationSource: source } : {}),
       });
       formRef.current?.reset();
       setLat(''); setLng(''); setSource('MANUAL'); setCapturedAt(null);
-      await onUploaded();
+      await onUploaded(evidence);
+      setUploaded(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed');
     } finally {
@@ -91,11 +108,11 @@ export function EvidenceUploadForm({ visitId, onUploaded }: { visitId: string; o
       <fieldset className="space-y-2" disabled={busy}>
         <legend className="flex items-center gap-1 text-sm font-medium text-foreground"><MapPin className="h-4 w-4" aria-hidden="true" />Location (optional)</legend>
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] items-end">
-          <Field label="Latitude" optional={false}>
-            <Input inputMode="decimal" value={lat} onChange={(e) => { setLat(e.target.value); setSource('MANUAL'); }} placeholder="12.971600" />
+          <Field label="Latitude" error={missingCoordinate === 'latitude' ? 'Enter both coordinates or leave both empty.' : undefined}>
+            <Input name="latitude" inputMode="decimal" value={lat} onChange={(e) => { setLat(e.target.value); setMissingCoordinate(null); setSource('MANUAL'); }} placeholder="12.971600" />
           </Field>
-          <Field label="Longitude" optional={false}>
-            <Input inputMode="decimal" value={lng} onChange={(e) => { setLng(e.target.value); setSource('MANUAL'); }} placeholder="77.594600" />
+          <Field label="Longitude" error={missingCoordinate === 'longitude' ? 'Enter both coordinates or leave both empty.' : undefined}>
+            <Input name="longitude" inputMode="decimal" value={lng} onChange={(e) => { setLng(e.target.value); setMissingCoordinate(null); setSource('MANUAL'); }} placeholder="77.594600" />
           </Field>
           <Button type="button" variant="outline" onClick={useDeviceLocation} disabled={locating}>{locating ? 'Locating...' : 'Use my location'}</Button>
         </div>
@@ -103,7 +120,11 @@ export function EvidenceUploadForm({ visitId, onUploaded }: { visitId: string; o
       </fieldset>
 
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-      <Button type="submit" loading={busy}>{busy ? 'Uploading...' : 'Attach evidence'}</Button>
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" loading={busy}>{busy ? 'Uploading…' : 'Attach evidence'}</Button>
+        {onAddLater && <Button type="button" variant="outline" disabled={busy} onClick={onAddLater}>{uploaded ? 'Done' : 'Add later'}</Button>}
+      </div>
+      <span className="sr-only" aria-live="polite">{busy ? 'Uploading evidence' : ''}</span>
     </form>
   );
 }

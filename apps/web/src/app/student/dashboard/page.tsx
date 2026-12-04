@@ -19,7 +19,7 @@ import { StatGrid } from '@/components/data/stat-grid';
 import { ProgressDonut } from '@/components/ui/charts';
 import { StepIndicator, type Step } from '@/components/data/step-indicator';
 import { cn } from '@/lib/utils';
-import { formatWeekLabel } from '@/lib/datetime';
+import { formatReportingDeadline, formatWeekLabel } from '@/lib/datetime';
 
 const PROJECT_STEPS = ['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED'];
 const PROJECT_STEP_LABELS: Record<string, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected' };
@@ -126,10 +126,14 @@ export default function StudentDashboard() {
   const activePeriod = openPeriods[0];
   const updateFor = (periodId: string) => data.updates.find((u: any) => u.reportingPeriodId === periodId);
   const existingUpdate = activePeriod ? updateFor(activePeriod.id) : null;
-  const pendingCount = openPeriods.filter((p: any) => {
+  const pendingPeriods = openPeriods.filter((p: any) => {
     const u = updateFor(p.id);
     return !u || u.status === 'DRAFT' || u.status === 'NEEDS_REVISION';
-  }).length;
+  }).sort((a, b) => Date.parse(a.endDate) - Date.parse(b.endDate));
+  const pendingCount = pendingPeriods.length;
+  const dueNext = pendingPeriods[0];
+  const dueWeek = dueNext ? formatWeekLabel(dueNext.weekNumber) : '';
+  const dueStatus = dueNext ? updateFor(dueNext.id)?.status ?? 'PENDING' : null;
 
   const projectStatus: string | undefined = data.project?.status;
   const currentIdx = projectStatus ? PROJECT_STEPS.indexOf(projectStatus) : -1;
@@ -150,6 +154,28 @@ export default function StudentDashboard() {
         title="Dashboard"
         description={data.studentProfile ? `Welcome back, ${data.studentProfile.name.split(' ')[0]}` : 'Manage your Service Learning project'}
       />
+
+      {dueNext && dueStatus && (
+        <section aria-labelledby="due-next-heading">
+          <SectionHeader title="Due next" id="due-next-heading" />
+          <Card>
+            <CardContent className="flex flex-col gap-4 pt-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="break-words text-h3">{dueWeek} update</h3>
+                  <StatusBadge status={dueStatus} />
+                </div>
+                <p className="mt-1 text-sm text-foreground-muted">
+                  {formatReportingDeadline(dueNext.endDate)}
+                </p>
+              </div>
+              <Link href={`/student/progress#period-${dueNext.id}`} className={cn(buttonClasses(), 'h-auto min-h-11 whitespace-normal break-words py-2 text-center')}>
+                {dueStatus === 'NEEDS_REVISION' ? 'Revise' : dueStatus === 'DRAFT' ? 'Continue' : 'Submit'} {dueWeek} update
+              </Link>
+            </CardContent>
+          </Card>
+        </section>
+      )}
 
       <StatGrid
         label="Overview"
@@ -186,7 +212,7 @@ export default function StudentDashboard() {
         <Card>
           <CardHeader><CardTitle>Quick actions</CardTitle></CardHeader>
           <CardContent className="flex flex-col gap-3">
-            <Link href="/student/visits" className={cn(buttonClasses('primary', 'md'), 'w-full justify-start gap-2')}>
+            <Link href="/student/visits" className={cn(buttonClasses('outline', 'md'), 'w-full justify-start gap-2')}>
               <MapPin className="h-4 w-4" aria-hidden="true" />Log a field visit
             </Link>
           </CardContent>
@@ -259,7 +285,7 @@ export default function StudentDashboard() {
                 )}
                 <div className="space-y-1">
                   <p className="text-overline text-foreground-muted">Description and objectives</p>
-                  <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{data.project.description}</p>
+                  <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">{data.project.description}</p>
                 </div>
               </CardContent>
             </Card>
@@ -296,9 +322,9 @@ export default function StudentDashboard() {
 
                     <Link
                       href="/student/progress"
-                      className={cn(buttonClasses(pendingCount === 0 ? 'outline' : 'primary', 'md'), 'w-full')}
+                      className={cn(buttonClasses('outline', 'md'), 'w-full')}
                     >
-                      {pendingCount === 0 ? 'View progress form' : 'Fill in weekly update'}
+                      View weekly progress
                     </Link>
                   </div>
                 )}
