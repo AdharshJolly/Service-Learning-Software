@@ -23,6 +23,9 @@ export function NotificationCenter({ role }: { role: Role }) {
   const state = useNotifications();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const bellRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const panelId = 'notification-panel';
 
   useEffect(() => {
     notificationStore.start();
@@ -32,13 +35,17 @@ export function NotificationCenter({ role }: { role: Role }) {
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false); };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); bellRef.current?.focus(); } };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
+  }, [open]);
+
+  useEffect(() => {
+    if (open) panelRef.current?.focus();
   }, [open]);
 
   const { unreadCount } = state;
@@ -54,11 +61,13 @@ export function NotificationCenter({ role }: { role: Role }) {
     <>
       <div ref={rootRef} className="relative">
         <button
+          ref={bellRef}
           type="button"
           onClick={() => setOpen((o) => !o)}
           aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
           aria-haspopup="dialog"
           aria-expanded={open}
+          aria-controls={open ? panelId : undefined}
           data-testid="notification-bell"
           className="relative flex h-9 w-9 max-lg:h-11 max-lg:w-11 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-hover hover:text-foreground"
         >
@@ -75,6 +84,9 @@ export function NotificationCenter({ role }: { role: Role }) {
 
         {open && (
           <div
+            ref={panelRef}
+            id={panelId}
+            tabIndex={-1}
             role="dialog"
             aria-label="Notifications"
             data-testid="notification-panel"

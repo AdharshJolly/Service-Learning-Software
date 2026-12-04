@@ -23,7 +23,7 @@ export const NAV: Record<Role, NavItem[]> = {
   ADMIN: [
     { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard, match: ['/admin/dashboard'], exact: true },
     { label: 'Teams', href: '/admin/teams', icon: Users, match: ['/admin/teams'] },
-    { label: 'Requests', href: '/admin/team-requests', icon: ArrowLeftRight, match: ['/admin/team-requests'] },
+    { label: 'Team requests', href: '/admin/team-requests', icon: ArrowLeftRight, match: ['/admin/team-requests'] },
     { label: 'Classes', href: '/admin/classes', icon: BookOpen, match: ['/admin/classes'] },
     { label: 'Accounts', href: '/admin/users', icon: UserCog, match: ['/admin/users'] },
     { label: 'Settings', href: '/admin/settings', icon: Settings, match: ['/admin/settings'] },

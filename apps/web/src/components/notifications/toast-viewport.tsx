@@ -109,6 +109,7 @@ function ToastCard({ toast, exiting, role }: { toast: ToastItem; exiting: boolea
   return (
     <div
       data-testid="toast"
+      role="status"
       data-toast-id={toast.id}
       data-state={exiting ? 'exiting' : entered ? 'visible' : 'entering'}
       onMouseEnter={() => setPaused(true)}
