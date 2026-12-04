@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
 import { DateTimePicker } from '@/components/ui/date-picker';
-import { MapPin } from 'lucide-react';
+import { Camera, MapPin } from 'lucide-react';
+import { GeotagCamera } from './geotag-camera';
 import { EVIDENCE_ALLOWED_MIME_TYPES, EVIDENCE_MAX_BYTES } from '@/lib/api/limits';
 import { api, type EvidenceItem, type LocationSource } from '@/lib/api';
 
@@ -21,6 +22,7 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: {
   onAddLater?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [uploaded, setUploaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [missingCoordinate, setMissingCoordinate] = useState<'latitude' | 'longitude' | null>(null);
@@ -29,7 +31,13 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: {
   const [source, setSource] = useState<LocationSource>('MANUAL');
   const [locating, setLocating] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
+  const cameraButton = useRef<HTMLButtonElement>(null);
   const [capturedAt, setCapturedAt] = useState<string | null>(null);
+
+  function closeCamera() {
+    setCameraOpen(false);
+    requestAnimationFrame(() => cameraButton.current?.focus());
+  }
 
   function useDeviceLocation() {
     if (!navigator.geolocation) {
@@ -92,39 +100,50 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: {
   }
 
   return (
-    <form ref={formRef} onSubmit={handle} className="space-y-4 rounded-lg border border-border bg-surface-sunken p-4" aria-label="Attach evidence">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Field label={`File (JPEG, PNG, WebP or PDF, up to ${EVIDENCE_MAX_BYTES / 1024 / 1024} MB)`}>
-          <Input name="file" type="file" required accept={EVIDENCE_ALLOWED_MIME_TYPES.join(',')} disabled={busy} />
-        </Field>
-        <Field label="Caption" optional>
-          <Input name="caption" maxLength={1000} disabled={busy} placeholder="What does this show?" />
-        </Field>
-        <Field label="Captured at" optional>
-          <DateTimePicker value={capturedAt} onChange={setCapturedAt} maxInstant={new Date().toISOString()} disabled={busy} />
-        </Field>
-      </div>
-
-      <fieldset className="space-y-2" disabled={busy}>
-        <legend className="flex items-center gap-1 text-sm font-medium text-foreground"><MapPin className="h-4 w-4" aria-hidden="true" />Location (optional)</legend>
-        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] items-end">
-          <Field label="Latitude" error={missingCoordinate === 'latitude' ? 'Enter both coordinates or leave both empty.' : undefined}>
-            <Input name="latitude" inputMode="decimal" value={lat} onChange={(e) => { setLat(e.target.value); setMissingCoordinate(null); setSource('MANUAL'); }} placeholder="12.971600" />
+    <>
+      {cameraOpen && (
+        <GeotagCamera visitId={visitId} onBack={closeCamera} onUploaded={async (evidence) => {
+          await onUploaded(evidence);
+          setUploaded(true);
+        }} />
+      )}
+      <form ref={formRef} hidden={cameraOpen} onSubmit={handle} className="space-y-4 rounded-lg border border-border bg-surface-sunken p-4" aria-label="Attach evidence">
+        <Button ref={cameraButton} type="button" variant="outline" disabled={busy || locating} onClick={() => setCameraOpen(true)}>
+          <Camera className="size-4" aria-hidden="true" />Add geotag photo
+        </Button>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={`File (JPEG, PNG, WebP or PDF, up to ${EVIDENCE_MAX_BYTES / 1024 / 1024} MB)`}>
+            <Input name="file" type="file" required accept={EVIDENCE_ALLOWED_MIME_TYPES.join(',')} disabled={busy} />
           </Field>
-          <Field label="Longitude" error={missingCoordinate === 'longitude' ? 'Enter both coordinates or leave both empty.' : undefined}>
-            <Input name="longitude" inputMode="decimal" value={lng} onChange={(e) => { setLng(e.target.value); setMissingCoordinate(null); setSource('MANUAL'); }} placeholder="77.594600" />
+          <Field label="Caption" optional>
+            <Input name="caption" maxLength={1000} disabled={busy} placeholder="What does this show?" />
           </Field>
-          <Button type="button" variant="outline" onClick={useDeviceLocation} disabled={locating}>{locating ? 'Locating...' : 'Use my location'}</Button>
+          <Field label="Captured at" optional>
+            <DateTimePicker value={capturedAt} onChange={setCapturedAt} maxInstant={new Date().toISOString()} disabled={busy} />
+          </Field>
         </div>
-        <p className="text-caption text-foreground-muted">Location is reported by your device or typed by you and is stored as such. It is not verified and does not prove where the photo was taken.</p>
-      </fieldset>
 
-      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" loading={busy}>{busy ? 'Uploading…' : 'Attach evidence'}</Button>
-        {onAddLater && <Button type="button" variant="outline" disabled={busy} onClick={onAddLater}>{uploaded ? 'Done' : 'Add later'}</Button>}
-      </div>
-      <span className="sr-only" aria-live="polite">{busy ? 'Uploading evidence' : ''}</span>
-    </form>
+        <fieldset className="space-y-2" disabled={busy}>
+          <legend className="flex items-center gap-1 text-sm font-medium text-foreground"><MapPin className="h-4 w-4" aria-hidden="true" />Location (optional)</legend>
+          <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] items-end">
+            <Field label="Latitude" error={missingCoordinate === 'latitude' ? 'Enter both coordinates or leave both empty.' : undefined}>
+              <Input name="latitude" inputMode="decimal" value={lat} onChange={(e) => { setLat(e.target.value); setMissingCoordinate(null); setSource('MANUAL'); }} placeholder="12.971600" />
+            </Field>
+            <Field label="Longitude" error={missingCoordinate === 'longitude' ? 'Enter both coordinates or leave both empty.' : undefined}>
+              <Input name="longitude" inputMode="decimal" value={lng} onChange={(e) => { setLng(e.target.value); setMissingCoordinate(null); setSource('MANUAL'); }} placeholder="77.594600" />
+            </Field>
+            <Button type="button" variant="outline" onClick={useDeviceLocation} disabled={locating}>{locating ? 'Locating...' : 'Use my location'}</Button>
+          </div>
+          <p className="text-caption text-foreground-muted">Location is reported by your device or typed by you and is stored as such. It is not verified and does not prove where the photo was taken.</p>
+        </fieldset>
+
+        {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" loading={busy}>{busy ? 'Uploading…' : 'Attach evidence'}</Button>
+          {onAddLater && <Button type="button" variant="outline" disabled={busy} onClick={onAddLater}>{uploaded ? 'Done' : 'Add later'}</Button>}
+        </div>
+        <span className="sr-only" aria-live="polite">{busy ? 'Uploading evidence' : ''}</span>
+      </form>
+    </>
   );
 }
