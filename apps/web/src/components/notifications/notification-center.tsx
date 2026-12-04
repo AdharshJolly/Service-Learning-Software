@@ -54,7 +54,12 @@ export function NotificationCenter({ role }: { role: Role }) {
   const openItem = (n: NotificationItem) => {
     void notificationStore.markRead(n.id);
     setOpen(false);
-    router.push(notificationHref(n.type, role));
+    const href = notificationHref(n, role);
+    const target = new URL(href, window.location.origin);
+    if (target.pathname === window.location.pathname && target.hash) {
+      if (target.hash === window.location.hash) window.dispatchEvent(new HashChangeEvent('hashchange'));
+      else window.location.hash = target.hash;
+    } else router.push(href);
   };
 
   return (

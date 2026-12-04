@@ -276,7 +276,7 @@ export async function deleteEvidence(user: UserRow, evidenceId: string): Promise
     if (!row) throw new HttpError(404, 'Not found', 'NOT_FOUND');
     await emit({
       type: 'EVIDENCE_DELETED', actorUserId: user.id, teamId: project.teamId, entityType: 'evidence', entityId: seen.id,
-      occurrenceKey: seen.id, payload: { projectId: project.id, projectTitle: project.title, evidenceId: seen.id },
+      occurrenceKey: seen.id, payload: { projectId: project.id, projectTitle: project.title, visitId: seen.visitId, evidenceId: seen.id },
     });
   });
   // The record is retained (audit); the bytes are not. Failure here leaves an unreachable blob, never a dangling reference.

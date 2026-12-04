@@ -18,7 +18,8 @@ export async function listTeamWeeklyUpdates(user: UserRow, teamId: string) {
   const updateIds = updates.map(u => u.id);
   let reviews: (typeof schema.facultyReviews.$inferSelect)[] = [];
   if (updateIds.length > 0) {
-    reviews = await db.select().from(schema.facultyReviews).where(inArray(schema.facultyReviews.weeklyUpdateId, updateIds));
+    reviews = await db.select().from(schema.facultyReviews).where(inArray(schema.facultyReviews.weeklyUpdateId, updateIds))
+      .orderBy(desc(schema.facultyReviews.createdAt), desc(schema.facultyReviews.id));
   }
   return { updates, reviews };
 }
@@ -67,7 +68,13 @@ export async function saveWeeklyUpdate(user: UserRow, body: WeeklyUpdateInput) {
       }
       // Compare-and-set on the status we validated, on top of the row lock.
       const [row] = await tx.update(schema.weeklyUpdates)
-        .set({ ...values, updatedAt: new Date() })
+        .set({
+          ...values,
+          ...(body.action === 'DRAFT' && existing.status === 'NEEDS_REVISION'
+            ? { status: existing.status, submittedAt: existing.submittedAt, submittedById: existing.submittedById }
+            : {}),
+          updatedAt: new Date(),
+        })
         .where(and(eq(schema.weeklyUpdates.id, existing.id), eq(schema.weeklyUpdates.status, existing.status)))
         .returning();
       if (!row) throw new HttpError(409, 'Weekly update changed; reload and try again', 'WEEKLY_UPDATE_CONFLICT');
@@ -80,7 +87,7 @@ export async function saveWeeklyUpdate(user: UserRow, body: WeeklyUpdateInput) {
           type: lastReview ? 'WEEKLY_UPDATE_RESUBMITTED' : 'WEEKLY_UPDATE_SUBMITTED', actorUserId: user.id, teamId: team.id,
           entityType: 'weekly_update', entityId: row.id,
           occurrenceKey: lastReview ? `${row.id}:${lastReview.id}` : row.id,
-          payload: { weeklyUpdateId: row.id, weekNumber: period.weekNumber },
+          payload: { weeklyUpdateId: row.id, reportingPeriodId: period.id, weekNumber: period.weekNumber },
         });
       }
       return row;
@@ -95,7 +102,7 @@ export async function saveWeeklyUpdate(user: UserRow, body: WeeklyUpdateInput) {
     if (body.action === 'SUBMIT') {
       await emit({
         type: 'WEEKLY_UPDATE_SUBMITTED', actorUserId: user.id, teamId: team.id, entityType: 'weekly_update', entityId: row.id,
-        occurrenceKey: row.id, payload: { weeklyUpdateId: row.id, weekNumber: period.weekNumber },
+        occurrenceKey: row.id, payload: { weeklyUpdateId: row.id, reportingPeriodId: period.id, weekNumber: period.weekNumber },
       });
     }
     return row;
@@ -128,7 +135,7 @@ export async function reviewWeeklyUpdate(user: UserRow, updateId: string, body: 
     await emit({
       type: body.status === 'NEEDS_REVISION' ? 'WEEKLY_UPDATE_REVISION_REQUESTED' : 'WEEKLY_UPDATE_REVIEWED',
       actorUserId: user.id, teamId: update.teamId, entityType: 'weekly_update', entityId: updateId, occurrenceKey: created.id,
-      payload: { weeklyUpdateId: updateId, weekNumber: await periodWeekNumber(tx, update.reportingPeriodId) },
+      payload: { weeklyUpdateId: updateId, reportingPeriodId: update.reportingPeriodId, weekNumber: await periodWeekNumber(tx, update.reportingPeriodId) },
     });
     return created;
   });
