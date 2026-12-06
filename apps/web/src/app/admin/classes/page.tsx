@@ -89,7 +89,7 @@ export default function AdminClassesPage() {
               <form className="flex gap-2" onSubmit={(e) => {
                 e.preventDefault();
                 const name = (newGroup[cls.className] ?? '').trim();
-                if (name) act(() => api.createClassGroup({ cycleId, className: cls.className, name }), `Created group ${name}.`).then(() => setNewGroup((s) => ({ ...s, [cls.className]: '' })));
+                if (name) void act(() => api.createClassGroup({ cycleId, className: cls.className, name }), `Created group ${name}.`).then(() => setNewGroup((s) => ({ ...s, [cls.className]: '' })));
               }}>
                 <Input aria-label={`New group in ${cls.className}`} placeholder="New group name" maxLength={100} value={newGroup[cls.className] ?? ''} onChange={(e) => setNewGroup((s) => ({ ...s, [cls.className]: e.target.value }))} />
                 <Button type="submit" variant="outline" disabled={busy}>Add group</Button>
