@@ -217,7 +217,7 @@ async function replay(head: ReportHead, fingerprint: string): Promise<{ report: 
 export async function createReport(user: UserRow, req: CreateReportRequest, deps: ReportDeps = {}): Promise<{ report: ReportDto; replay: boolean }> {
   const storage = deps.storage ?? getReportStorage();
   const resolved = await resolveScope(user, req);
-  const formats = [...new Set(req.formats ?? DEFAULT_FORMATS)].sort() as ReportFormat[];
+  const formats = [...new Set(req.formats ?? DEFAULT_FORMATS)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) as ReportFormat[];
   const fingerprint = sha256(canonicalJson({
     type: resolved.reportType, team: resolved.reportType === 'TEAM' ? resolved.teamId : null,
     faculty: resolved.reportType === 'FACULTY' ? resolved.facultyProfileId : null, formats,
