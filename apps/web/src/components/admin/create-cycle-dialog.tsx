@@ -53,7 +53,7 @@ export function CreateCycleDialog({ onCreated }: { onCreated: () => void | Promi
       <DialogTrigger asChild>
         <Button variant="outline"><Plus className="h-4 w-4" aria-hidden="true" />New cycle</Button>
       </DialogTrigger>
-      <DialogContent title="New cycle" description="A cycle groups teams and reporting periods for one academic term.">
+      <DialogContent title="New cycle" description="A cycle groups teams for one academic term.">
         <form onSubmit={submit} data-testid="cycle-form" className="space-y-5">
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <Field label="Cycle Name"><Input name="name" placeholder="e.g. Fall 2026" required /></Field>

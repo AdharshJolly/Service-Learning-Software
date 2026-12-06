@@ -1,6 +1,6 @@
 import { schema, eq, and, inArray, ne } from '@service-learning/db';
 import type { CreateTeamInput, UpdateTeamInput } from '@service-learning/validation';
-import type { createCycleSchema, createReportingPeriodSchema } from '@service-learning/validation';
+import type { createCycleSchema } from '@service-learning/validation';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
 import { requireTeamAccess, visibleCycleIds } from '../../access';
@@ -10,7 +10,7 @@ import { assertTeamHasRoom } from '../accounts/settings';
 import { canWriteCommunity, canRecordFieldWork } from '../../domain/field-work';
 
 /**
- * Team / cycle / reporting-period use cases. Relocated verbatim from the route handlers (Milestone L4.3): the same checks
+ * Team / cycle use cases. Relocated verbatim from the route handlers (Milestone L4.3): the same checks
  * run in the same order, and the transaction bodies (including the team row lock) are unchanged. Each function returns the
  * JSON response body the route sends.
  */
@@ -227,25 +227,3 @@ export async function listFaculty() {
   return { faculty };
 }
 
-export async function listReportingPeriods(user: UserRow) {
-  const visible = await visibleCycleIds(user);
-  if (visible && visible.length === 0) return { periods: [] };
-  const periods = visible
-    ? await db.select().from(schema.reportingPeriods).where(inArray(schema.reportingPeriods.cycleId, visible))
-    : await db.select().from(schema.reportingPeriods);
-  return { periods };
-}
-
-export async function createReportingPeriod(body: ReturnType<typeof createReportingPeriodSchema.parse>) {
-  const [cycle] = await db.select().from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, body.cycleId)).limit(1);
-  if (!cycle) throw new HttpError(404, 'Cycle not found', 'CYCLE_NOT_FOUND');
-  if (cycle.status === 'COMPLETED') throw new HttpError(409, 'Cannot add reporting periods to a completed cycle', 'CYCLE_COMPLETED');
-  const [period] = await db.insert(schema.reportingPeriods).values({
-    cycleId: body.cycleId,
-    weekNumber: body.weekNumber,
-    startDate: body.startDate,
-    endDate: body.endDate,
-    status: 'OPEN',
-  }).returning();
-  return { period };
-}

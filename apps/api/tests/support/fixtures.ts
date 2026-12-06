@@ -22,7 +22,6 @@ export const FX = {
   teamB: id(102),
   projectA: id(111),
   projectB: id(112),
-  period: id(120),
   updateA: id(131),
   updateB: id(132),
 } as const;
@@ -39,7 +38,7 @@ export async function resetAndSeed(databaseUrl: string): Promise<void> {
   assertTestDatabase(databaseUrl);
   const { db, close } = createDb(databaseUrl, { max: 1 });
   try {
-    await db.execute(sql`TRUNCATE TABLE team_change_requests, faculty_class_assignments, class_groups, audit_events, account_tokens, app_settings, admin_profiles, sessions, notifications, domain_events, report_jobs, report_artifacts, reports, evidence, field_visits, project_status_history, faculty_reviews, weekly_updates, reporting_periods, communities, projects, faculty_assignments, team_members, teams, service_learning_cycles, faculty_profiles, student_profiles, users CASCADE`);
+    await db.execute(sql`TRUNCATE TABLE team_change_requests, faculty_class_assignments, class_groups, audit_events, account_tokens, app_settings, admin_profiles, sessions, notifications, domain_events, report_jobs, report_artifacts, reports, evidence, field_visits, project_status_history, faculty_reviews, weekly_updates, communities, projects, faculty_assignments, team_members, teams, service_learning_cycles, faculty_profiles, student_profiles, users CASCADE`);
     const passwordHash = await hashPassword(TEST_PASSWORD);
 
     await db.insert(schema.users).values([
@@ -85,13 +84,9 @@ export async function resetAndSeed(databaseUrl: string): Promise<void> {
       { id: FX.projectA, teamId: FX.teamA, title: 'Project A', description: 'Approved project A', status: 'APPROVED' },
       { id: FX.projectB, teamId: FX.teamB, title: 'Project B', description: 'Approved project B', status: 'APPROVED' },
     ]);
-    await db.insert(schema.reportingPeriods).values({
-      id: FX.period, cycleId: FX.cycle, weekNumber: 'Week 1',
-      startDate: new Date(Date.now() - 86_400_000), endDate: new Date(Date.now() + 6 * 86_400_000), status: 'OPEN',
-    });
     await db.insert(schema.weeklyUpdates).values([
-      { id: FX.updateA, teamId: FX.teamA, reportingPeriodId: FX.period, submittedById: sA.id, summary: 'A summary', workCompleted: 'A work', nextSteps: 'A next', status: 'SUBMITTED', submittedAt: new Date() },
-      { id: FX.updateB, teamId: FX.teamB, reportingPeriodId: FX.period, submittedById: sB.id, summary: 'B summary', workCompleted: 'B work', nextSteps: 'B next', status: 'SUBMITTED', submittedAt: new Date() },
+      { id: FX.updateA, teamId: FX.teamA, weekNumber: 1, submittedById: sA.id, summary: 'A summary', workCompleted: 'A work', nextSteps: 'A next', status: 'SUBMITTED', submittedAt: new Date() },
+      { id: FX.updateB, teamId: FX.teamB, weekNumber: 1, submittedById: sB.id, summary: 'B summary', workCompleted: 'B work', nextSteps: 'B next', status: 'SUBMITTED', submittedAt: new Date() },
     ]);
   } finally {
     await close();
@@ -110,6 +105,18 @@ export const setProjectStatus = (projectId: string, status: 'PROPOSED' | 'APPROV
   withDb(async (db) => {
     await db.execute(sql`DELETE FROM project_status_history WHERE project_id = ${projectId}`);
     await db.execute(sql`UPDATE projects SET status = ${status}, feedback = NULL, title = CASE WHEN id = ${FX.projectA} THEN 'Project A' ELSE 'Project B' END WHERE id = ${projectId}`);
+  });
+
+/** Puts a project in progress with its first week started `daysAgo` days back (and optionally already completed). */
+export const startProject = (projectId: string, daysAgo = 20, completedDaysAgo?: number) =>
+  withDb(async (db) => {
+    await db.execute(sql`DELETE FROM project_status_history WHERE project_id = ${projectId}`);
+    const done = completedDaysAgo === undefined;
+    await db.execute(sql`UPDATE projects SET status = ${done ? 'IN_PROGRESS' : 'COMPLETED'}, feedback = NULL,
+      title = CASE WHEN id = ${FX.projectA} THEN 'Project A' ELSE 'Project B' END,
+      started_at = now() - make_interval(days => ${daysAgo}),
+      completed_at = ${done ? null : sql`now() - make_interval(days => ${completedDaysAgo})`}
+      WHERE id = ${projectId}`);
   });
 
 export const getProject = (projectId: string) =>

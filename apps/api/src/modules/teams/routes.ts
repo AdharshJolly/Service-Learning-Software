@@ -1,6 +1,6 @@
 import type { Hono, MiddlewareHandler } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { createCycleSchema, createTeamSchema, updateTeamSchema, createReportingPeriodSchema, teamMemberParamSchema, addTeamMemberSchema, moveTeamMemberSchema, uuidParamSchema, bulkSetupSchema, bulkQuerySchema, teamOverviewQuerySchema, createTeamChangeRequestSchema, teamChangeRequestQuerySchema, approveTeamChangeSchema, rejectTeamChangeSchema } from '@service-learning/validation';
+import { createCycleSchema, createTeamSchema, updateTeamSchema, teamMemberParamSchema, addTeamMemberSchema, moveTeamMemberSchema, uuidParamSchema, bulkSetupSchema, bulkQuerySchema, teamOverviewQuerySchema, createTeamChangeRequestSchema, teamChangeRequestQuerySchema, approveTeamChangeSchema, rejectTeamChangeSchema } from '@service-learning/validation';
 import { createRequest, listChangeTargets, listFacultyRequests, cancelRequest, listAdminRequests, approveRequest, rejectRequest } from './change-requests';
 import type { UserRow } from '../../sessions';
 import type { Env } from '../../shared/env';
@@ -9,7 +9,6 @@ import type { ValidationHook } from '../../shared/validation-hook';
 import { bulkSetup } from '../accounts/bulk';
 import {
   listCycles, createCycle, listTeams, createTeam, updateTeam, getTeamDetail, listStudents, listFaculty,
-  listReportingPeriods, createReportingPeriod,
 } from './service';
 import { listTeamOverview } from './overview';
 import { addTeamMember, removeTeamMember, moveTeamMember } from './members';
@@ -100,12 +99,5 @@ export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
   });
   app.get('/api/faculty', authMiddleware, roleMiddleware(['ADMIN']), async (c) => {
     return c.json(await listFaculty());
-  });
-  app.get('/api/reporting-periods', authMiddleware, async (c) => {
-    return c.json(await listReportingPeriods(c.get('user') as UserRow));
-  });
-  app.post('/api/reporting-periods', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createReportingPeriodSchema, validationHook), async (c) => {
-    const body = c.req.valid('json');
-    return c.json(await createReportingPeriod(body));
   });
 }

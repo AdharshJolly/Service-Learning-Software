@@ -9,13 +9,13 @@ function entityId(value: unknown): string | undefined {
 export function notificationHref(notification: NotificationType | Pick<NotificationItem, 'type' | 'metadata' | 'entityId'>, role: Role): string {
   const type = typeof notification === 'string' ? notification : notification.type;
   const metadata = typeof notification === 'string' ? {} : notification.metadata;
-  const periodId = entityId(metadata.reportingPeriodId);
+  const weekNumber = typeof metadata.weekNumber === 'number' && Number.isInteger(metadata.weekNumber) && metadata.weekNumber > 0 ? metadata.weekNumber : undefined;
   const updateId = entityId(metadata.weeklyUpdateId);
   const visitId = entityId(metadata.visitId) ?? (typeof notification !== 'string' && type === 'FIELD_VISIT_RECORDED' ? entityId(notification.entityId) : undefined);
   const teamId = entityId(metadata.teamId);
 
   if (role === 'STUDENT') {
-    if (type.startsWith('WEEKLY_UPDATE_')) return periodId ? `/student/progress#period-${periodId}` : updateId ? `/student/progress#update-${updateId}` : '/student/progress';
+    if (type.startsWith('WEEKLY_UPDATE_')) return weekNumber ? `/student/progress#week-${weekNumber}` : updateId ? `/student/progress#update-${updateId}` : '/student/progress';
     if (type === 'FIELD_VISIT_RECORDED' || type.startsWith('EVIDENCE_')) return visitId ? `/student/visits/${visitId}#evidence-heading` : '/student/visits';
     if (type.startsWith('COMMUNITY_')) return '/student/visits';
     return '/student/dashboard';
@@ -23,7 +23,7 @@ export function notificationHref(notification: NotificationType | Pick<Notificat
 
   if (role === 'FACULTY' && teamId) {
     const team = `/faculty/teams/${teamId}`;
-    if (type.startsWith('WEEKLY_UPDATE_')) return periodId ? `${team}#week-${periodId}` : updateId ? `${team}#update-${updateId}` : `${team}#weekly-progress`;
+    if (type.startsWith('WEEKLY_UPDATE_')) return weekNumber ? `${team}#week-${weekNumber}` : updateId ? `${team}#update-${updateId}` : `${team}#weekly-progress`;
     if (type === 'FIELD_VISIT_RECORDED' || type.startsWith('EVIDENCE_')) return visitId ? `${team}#visit-${visitId}` : `${team}#field-visits`;
     if (type.startsWith('PROJECT_') || type.startsWith('COMMUNITY_')) return `${team}#project-review`;
   }

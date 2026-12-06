@@ -27,15 +27,14 @@ function input(over: Partial<TeamReportInput> = {}): TeamReportInput {
       { id: 'h1', fromStatus: null, toStatus: 'PROPOSED', comment: null, createdAt: at(-80) },
     ],
     community: { name: 'NGO', contactInfo: null, location: 'Town' },
-    periods: [
-      { id: 'p2', weekNumber: 'Week 2', startDate: at(-20), endDate: at(-14), status: 'CLOSED' },
-      { id: 'p1', weekNumber: 'Week 1', startDate: at(-30), endDate: at(-24), status: 'CLOSED' },
-      { id: 'p3', weekNumber: 'Week 3', startDate: at(-3), endDate: at(4), status: 'OPEN' },
-      { id: 'p4', weekNumber: 'Week 4 (draft period)', startDate: at(5), endDate: at(12), status: 'DRAFT' },
+    weeks: [
+      { weekNumber: 2, start: at(-20), end: at(-14) },
+      { weekNumber: 1, start: at(-30), end: at(-24) },
+      { weekNumber: 3, start: at(-3), end: at(4) },
     ],
     updates: [
-      { id: 'u1', reportingPeriodId: 'p1', status: 'REVIEWED', submittedAt: at(-28), summary: 'sum1', workCompleted: 'w1', challenges: null, nextSteps: 'n1' },
-      { id: 'u2', reportingPeriodId: 'p2', status: 'DRAFT', submittedAt: null, summary: 'SECRET-DRAFT-SUMMARY', workCompleted: 'SECRET-DRAFT-WORK', challenges: 'SECRET-DRAFT-CHALLENGE', nextSteps: 'SECRET-DRAFT-NEXT' },
+      { id: 'u1', weekNumber: 1, status: 'REVIEWED', submittedAt: at(-28), summary: 'sum1', workCompleted: 'w1', challenges: null, nextSteps: 'n1' },
+      { id: 'u2', weekNumber: 2, status: 'DRAFT', submittedAt: null, summary: 'SECRET-DRAFT-SUMMARY', workCompleted: 'SECRET-DRAFT-WORK', challenges: 'SECRET-DRAFT-CHALLENGE', nextSteps: 'SECRET-DRAFT-NEXT' },
     ],
     reviews: [
       { id: 'r1', weeklyUpdateId: 'u1', remarks: 'old remarks', reviewedAt: at(-27), reviewerName: 'Dr A' },
@@ -61,7 +60,7 @@ describe('team report snapshot builder', () => {
     expect(p.members.map((m) => `${m.name}/${m.rollNumber}`)).toEqual(['Amy/1', 'Amy/2', 'Zed/3']);
     expect(p.members.find((m) => m.rollNumber === '2')!.isLeader).toBe(true);
     expect(p.faculty.map((f) => f.name)).toEqual(['Dr A', 'Prof B']);
-    expect(p.weekly.periods.map((w) => w.weekNumber)).toEqual(['Week 1', 'Week 2', 'Week 3']); // oldest first; DRAFT period is not owed
+    expect(p.weekly.periods.map((w) => w.weekNumber)).toEqual([1, 2, 3]); // oldest first
     expect(p.fieldWork.visits.map((v) => v.title)).toEqual(['First', 'Second']);
     expect(p.fieldWork.visits[0]!.evidence.map((e) => e.fileName)).toEqual(['a.jpg', 'b.jpg']); // same timestamp: name breaks the tie
     expect(p.project!.history.map((h) => h.toStatus)).toEqual(['PROPOSED', 'APPROVED']);
@@ -70,7 +69,7 @@ describe('team report snapshot builder', () => {
   it('is independent of input row order (deterministic)', () => {
     const base = input();
     const shuffled = input({
-      members: [...base.members].reverse(), faculty: [...base.faculty].reverse(), periods: [...base.periods].reverse(), updates: [...base.updates].reverse(),
+      members: [...base.members].reverse(), faculty: [...base.faculty].reverse(), weeks: [...base.weeks].reverse(), updates: [...base.updates].reverse(),
       reviews: [...base.reviews].reverse(), visits: [...base.visits].reverse(), evidence: [...base.evidence].reverse(), history: [...base.history].reverse(),
     });
     expect(canonicalJson(buildTeamPayload(shuffled))).toBe(canonicalJson(p));
@@ -79,7 +78,7 @@ describe('team report snapshot builder', () => {
   it('never includes draft text; the draft is visible only as a draft with no content', () => {
     const json = JSON.stringify(p);
     expect(json).not.toContain('SECRET-DRAFT');
-    const week2 = p.weekly.periods.find((w) => w.weekNumber === 'Week 2')!;
+    const week2 = p.weekly.periods.find((w) => w.weekNumber === 2)!;
     expect(week2.update).toEqual({ status: 'DRAFT', submittedAt: null, content: null });
     expect(week2.progress).toBe('MISSING'); // period is over: a draft counts as nothing submitted (monitoring rule)
   });
@@ -91,7 +90,7 @@ describe('team report snapshot builder', () => {
   });
 
   it('a review that answered an earlier submission is not attached to a resubmitted update', () => {
-    const q = buildTeamPayload(input({ updates: [{ id: 'u1', reportingPeriodId: 'p1', status: 'SUBMITTED', submittedAt: at(-1), summary: 's', workCompleted: 'w', challenges: null, nextSteps: 'n' }] }));
+    const q = buildTeamPayload(input({ updates: [{ id: 'u1', weekNumber: 1, status: 'SUBMITTED', submittedAt: at(-1), summary: 's', workCompleted: 'w', challenges: null, nextSteps: 'n' }] }));
     expect(q.weekly.periods[0]!.review).toBeNull();
   });
 
@@ -110,8 +109,8 @@ describe('team report snapshot builder', () => {
 
   it('uses the monitoring rules for expected periods and progress, judged at the cutoff', () => {
     const base = input();
-    const rows = weeklyRows(base.periods, base.updates, base.team.createdAt, now);
-    expect(p.weekly.periods.map((w) => w.progress)).toEqual(rows.sort((a, b) => a.period.startDate.getTime() - b.period.startDate.getTime()).map((r) => r.progress));
+    const rows = weeklyRows(base.weeks, base.updates, now);
+    expect(p.weekly.periods.map((w) => w.progress)).toEqual(rows.sort((a, b) => a.week.weekNumber - b.week.weekNumber).map((r) => r.progress));
     expect(p.weekly.summary).toEqual({ expected: 3, submitted: 0, reviewed: 1, needsRevision: 0, missing: 1, draft: 0, notStarted: 1 });
     // a later `now` changes the judgement, which is exactly why the cutoff (not the wall clock) is passed in
     expect(buildTeamPayload(input({ now: at(30) })).weekly.summary.missing).toBe(2);
@@ -119,7 +118,7 @@ describe('team report snapshot builder', () => {
   });
 
   it('handles a team with nothing: no project, community, periods or visits', () => {
-    const empty = buildTeamPayload(input({ project: null, history: [], community: null, periods: [], updates: [], reviews: [], visits: [], evidence: [], members: [], faculty: [], cycle: null }));
+    const empty = buildTeamPayload(input({ project: null, history: [], community: null, weeks: [], updates: [], reviews: [], visits: [], evidence: [], members: [], faculty: [], cycle: null }));
     expect(empty.project).toBeNull();
     expect(empty.community).toBeNull();
     expect(empty.weekly.periods).toEqual([]);
@@ -130,7 +129,7 @@ describe('team report snapshot builder', () => {
 describe('faculty report snapshot builder', () => {
   const team = (id: string, name: string, over: Record<string, unknown> = {}) => ({
     id, name, createdAt: at(-90), cycle: { id: 'c', name: 'Cycle' }, project: { id: `p-${id}`, title: `Project ${name}`, status: 'IN_PROGRESS' as const }, hasCommunity: true,
-    periods: [{ id: 'p1', weekNumber: 'Week 1', startDate: at(-10), endDate: at(-3), status: 'CLOSED' as const }],
+    weeks: [{ weekNumber: 1, start: at(-10), end: at(-3) }],
     updates: [], visitCount: 1, evidenceCount: 2, ...over,
   });
 
@@ -140,12 +139,12 @@ describe('faculty report snapshot builder', () => {
     expect(p.summary.totalTeams).toBe(2);
     expect(p.summary.activeProjects).toBe(1);
     expect(p.teams[0]!.attention.map((a) => a.code)).toContain('NO_PROJECT');
-    expect(p.teams[1]!.attention).toEqual([{ code: 'WEEKLY_UPDATE_MISSING', weekNumber: 'Week 1' }]);
+    expect(p.teams[1]!.attention).toEqual([{ code: 'WEEKLY_UPDATE_MISSING', weekNumber: 1 }]);
     expect(p.teams[1]!.visitCount).toBe(1);
   });
 
   it('has no weekly update text at all', () => {
-    const json = JSON.stringify(buildFacultyPayload({ now, faculty: null, teams: [team('1', 'A', { updates: [{ id: 'u', reportingPeriodId: 'p1', status: 'DRAFT', submittedAt: null }] })] }));
+    const json = JSON.stringify(buildFacultyPayload({ now, faculty: null, teams: [team('1', 'A', { updates: [{ id: 'u', weekNumber: 1, status: 'DRAFT', submittedAt: null }] })] }));
     expect(json).not.toMatch(/summary":"|workCompleted|nextSteps/);
   });
 });

@@ -74,7 +74,7 @@ export default function FacultyDashboard() {
               ) : (
                 <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
                   {attention.map((a, i) => {
-                    const target = a.reportingPeriodId ? `week-${a.reportingPeriodId}` : 'project-review';
+                    const target = a.weekNumber ? `week-${a.weekNumber}` : 'project-review';
                     const action = {
                       NO_PROJECT: 'View project setup',
                       PROJECT_AWAITING_DECISION: 'Review proposal',
@@ -86,7 +86,7 @@ export default function FacultyDashboard() {
                     }[a.code];
                     return (
                       <li
-                        key={`${a.teamId}-${a.code}-${a.reportingPeriodId ?? i}`}
+                        key={`${a.teamId}-${a.code}-${a.weekNumber ?? i}`}
                         data-testid="overview-attention-item"
                         data-code={a.code}
                         data-team-id={a.teamId}

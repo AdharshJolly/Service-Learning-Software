@@ -1,5 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
-import { APP, IDS, USERS, apiFetch, apiLogin, testSql } from './support/fixtures';
+import { APP, IDS, USERS, apiFetch, apiLogin, startProjects, testSql } from './support/fixtures';
 
 /**
  * Milestone K: real-time in-app notifications through the real UI, API and WebSocket.
@@ -19,11 +19,10 @@ async function arrange() {
     await sql`DELETE FROM field_visits WHERE project_id IN (${IDS.projectA}, ${IDS.projectB})`;
     await sql`DELETE FROM communities WHERE project_id IN (${IDS.projectA}, ${IDS.projectB})`;
     await sql`INSERT INTO communities (project_id, name, location) VALUES (${IDS.projectA}, 'Community A', 'Village A'), (${IDS.projectB}, 'Community B', 'Village B')`;
-    await sql`UPDATE projects SET status = 'IN_PROGRESS', feedback = NULL WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
-    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE reporting_period_id = ${IDS.period})`;
-    await sql`DELETE FROM weekly_updates WHERE reporting_period_id = ${IDS.period}`;
-    await sql`UPDATE reporting_periods SET status = 'CLOSED' WHERE cycle_id = ${IDS.cycle} AND id <> ${IDS.period}`;
-    await sql`UPDATE reporting_periods SET status = 'OPEN', start_date = now() - interval '1 day', end_date = now() + interval '6 days' WHERE id = ${IDS.period}`;
+    await sql`UPDATE projects SET feedback = NULL WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
+    await startProjects(sql);
+    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE week_number = 1)`;
+    await sql`DELETE FROM weekly_updates WHERE week_number = 1`;
   } finally {
     await sql.end();
   }
@@ -36,11 +35,12 @@ async function cleanup() {
     await sql`DELETE FROM team_members WHERE student_id IN (SELECT id FROM student_profiles WHERE user_id = ${MATE.id})`;
     await sql`DELETE FROM field_visits WHERE project_id IN (${IDS.projectA}, ${IDS.projectB})`;
     await sql`DELETE FROM sessions`;
-    // arrange() clears the period's weekly updates; restore the seeded SUBMITTED ones other specs (RBAC) rely on.
-    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE reporting_period_id = ${IDS.period})`;
-    await sql`DELETE FROM weekly_updates WHERE reporting_period_id = ${IDS.period}`;
-    await sql`INSERT INTO weekly_updates (id, team_id, reporting_period_id, submitted_by_id, summary, work_completed, next_steps, status, submitted_at)
-      SELECT v.id, v.team_id, ${IDS.period}, sp.id, 'A summary', 'A work', 'A next', 'SUBMITTED', now()
+    // arrange() clears week 1's updates; restore the seeded SUBMITTED ones other specs (RBAC) rely on.
+    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE week_number = 1)`;
+    await sql`DELETE FROM weekly_updates WHERE week_number = 1`;
+    await sql`UPDATE projects SET status = 'APPROVED', started_at = NULL, completed_at = NULL WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
+    await sql`INSERT INTO weekly_updates (id, team_id, week_number, submitted_by_id, summary, work_completed, next_steps, status, submitted_at)
+      SELECT v.id, v.team_id, 1, sp.id, 'A summary', 'A work', 'A next', 'SUBMITTED', now()
       FROM (VALUES (${IDS.updateA}::uuid, ${IDS.teamA}::uuid, ${USERS.studentA.id}::uuid), (${IDS.updateB}::uuid, ${IDS.teamB}::uuid, ${USERS.studentB.id}::uuid)) AS v(id, team_id, user_id)
       JOIN student_profiles sp ON sp.user_id = v.user_id`;
   } finally {
@@ -67,7 +67,7 @@ async function open(context: BrowserContext, email: string, landing = '/student/
 async function submitWeekly(a: Actor) {
   const res = await apiFetch(a.page, '/api/weekly-updates', {
     method: 'POST', csrf: a.csrf,
-    body: { teamId: IDS.teamA, reportingPeriodId: IDS.period, summary: 'Live summary', workCompleted: 'work', nextSteps: 'next', action: 'SUBMIT' },
+    body: { teamId: IDS.teamA, weekNumber: 1, summary: 'Live summary', workCompleted: 'work', nextSteps: 'next', action: 'SUBMIT' },
   });
   expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
 }

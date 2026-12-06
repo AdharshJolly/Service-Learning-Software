@@ -19,8 +19,7 @@ export interface EventPayload {
   projectId?: string;
   projectTitle?: string;
   weeklyUpdateId?: string;
-  reportingPeriodId?: string;
-  weekNumber?: string;
+  weekNumber?: number;
   visitId?: string;
   visitTitle?: string;
   evidenceId?: string;
@@ -68,7 +67,7 @@ export function selectRecipients(actorUserId: string, candidates: readonly Candi
 
 export const dedupeKeyFor = (type: DomainEventType, occurrenceKey: string) => `${type}:${occurrenceKey}`;
 
-const weekLabel = (n?: string) => (n === undefined ? undefined : /^\d+$/.test(n.trim()) ? `Week ${n.trim()}` : n.trim());
+const weekLabel = (n?: number) => (n === undefined ? undefined : `Week ${n}`);
 
 export interface NotificationText {
   title: string;

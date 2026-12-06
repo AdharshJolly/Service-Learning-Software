@@ -18,7 +18,7 @@ export interface NotificationEvent {
   /** Stable for the same underlying condition; changes when the condition is a new one (e.g. another week). */
   dedupeKey: string;
   message: string;
-  reportingPeriodId?: string;
+  weekNumber?: number;
   weeklyUpdateId?: string;
   since?: Date;
 }
@@ -34,10 +34,10 @@ export function deriveNotificationEvents(teamId: string, attention: AttentionIte
   return attention.flatMap((item) => {
     const m = MAPPING[item.code];
     if (!m) return [];
-    const subject = item.weeklyUpdateId ?? item.reportingPeriodId ?? 'project';
+    const subject = item.weeklyUpdateId ?? (item.weekNumber != null ? `week-${item.weekNumber}` : 'project');
     return [{
       ...m, teamId, dedupeKey: `${m.kind}:${teamId}:${subject}`, message: item.message,
-      reportingPeriodId: item.reportingPeriodId, weeklyUpdateId: item.weeklyUpdateId, since: item.since,
+      weekNumber: item.weekNumber, weeklyUpdateId: item.weeklyUpdateId, since: item.since,
     }];
   });
 }

@@ -8,6 +8,7 @@ import type { UserRow } from './sessions';
 import { RECENT_ACTIVITY, findTeam, loadProjectFacts, loadReviews, loadTeamFacts } from './queries/team-monitoring';
 import { availableTransitions } from './domain/project-workflow';
 import { deriveAttention, summarizeWeekly, weeklyRows } from './domain/monitoring';
+import { weeksFor } from './domain/weeks';
 import type { Env } from './shared/env';
 import type { ValidationHook } from './shared/validation-hook';
 
@@ -35,25 +36,26 @@ export function registerMonitoringRoutes(app: Hono<Env>, { authMiddleware, roleM
       if (!(await isRelatedToTeam(user, team.id))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 
       const now = new Date();
-      const { cycle, members, faculty, project, periods, updates } = await loadTeamFacts(team);
+      const { cycle, members, faculty, project, updates } = await loadTeamFacts(team);
       const reviews = await loadReviews(updates.map((u) => u.id));
       const { community, history, visitCount, evidenceCount, lastVisitAt, recentVisits, evidenceEvents } = project
         ? await loadProjectFacts(project.id)
         : { community: null, history: [], visitCount: 0, evidenceCount: 0, lastVisitAt: null, recentVisits: [], evidenceEvents: [] };
 
-      // ---- Weekly progress: one row per expected reporting period, newest first ----
-      const updateByPeriod = new Map(updates.map((u) => [u.reportingPeriodId, u]));
+      // ---- Weekly progress: one row per week since the project started, newest first ----
+      const weekList = weeksFor(project?.startedAt ?? null, project?.completedAt ?? null, now);
+      const updateByWeek = new Map(updates.map((u) => [u.weekNumber, u]));
       const latestReview = new Map<string, (typeof reviews)[number]>();
       for (const r of reviews) if (!latestReview.has(r.weeklyUpdateId)) latestReview.set(r.weeklyUpdateId, r); // reviews are newest-first
-      const periodFacts = periods.map((p) => ({ id: p.id, weekNumber: p.weekNumber, startDate: p.startDate, endDate: p.endDate, status: p.status }));
-      const updateFacts = updates.map((u) => ({ id: u.id, reportingPeriodId: u.reportingPeriodId, status: u.status, submittedAt: u.submittedAt }));
-      const rows = weeklyRows(periodFacts, updateFacts, team.createdAt, now);
-      const weekly = rows.map(({ period, progress }) => {
-        const u = updateByPeriod.get(period.id);
+      const updateFacts = updates.map((u) => ({ id: u.id, weekNumber: u.weekNumber, status: u.status, submittedAt: u.submittedAt }));
+      const rows = weeklyRows(weekList, updateFacts, now).reverse();
+      const weekly = rows.map(({ week, progress, late }) => {
+        const u = updateByWeek.get(week.weekNumber);
         const r = u ? latestReview.get(u.id) : undefined;
         return {
-          period,
+          week: { weekNumber: week.weekNumber, start: week.start, end: week.end },
           progress,
+          late,
           // A draft is the team's private working copy: faculty see that it exists, never its content.
           update: u ? {
             id: u.id, status: u.status, submittedAt: u.submittedAt, updatedAt: u.updatedAt,
@@ -65,14 +67,13 @@ export function registerMonitoringRoutes(app: Hono<Env>, { authMiddleware, roleM
       const weeklySummary = summarizeWeekly(rows);
 
       const attention = deriveAttention({
-        now, teamCreatedAt: team.createdAt, project: project ?? null, hasCommunity: !!community,
-        periods: periodFacts, updates: updateFacts,
+        now, project: project ?? null, hasCommunity: !!community,
+        weeks: weekList, updates: updateFacts,
       });
 
       // ---- Recent activity: derived from existing timestamps; nothing is stored for it ----
-      const weekOf = new Map(periods.map((p) => [p.id, p.weekNumber]));
       const activity: { type: string; at: Date; label: string }[] = [
-        ...updates.filter((u) => u.submittedAt && u.status !== 'DRAFT').map((u) => ({ type: 'WEEKLY_UPDATE_SUBMITTED', at: u.submittedAt!, label: `Weekly update submitted (${weekOf.get(u.reportingPeriodId) ?? 'unknown week'})` })),
+        ...updates.filter((u) => u.submittedAt && u.status !== 'DRAFT').map((u) => ({ type: 'WEEKLY_UPDATE_SUBMITTED', at: u.submittedAt!, label: `Weekly update submitted (Week ${u.weekNumber})` })),
         ...reviews.map((r) => ({ type: 'WEEKLY_UPDATE_REVIEWED', at: r.reviewedAt, label: `Weekly update reviewed by ${r.reviewerName}` })),
         ...history.map((h) => ({ type: 'PROJECT_STATUS_CHANGED', at: h.createdAt, label: h.fromStatus ? `Project moved from ${h.fromStatus} to ${h.toStatus}` : `Project created as ${h.toStatus}` })),
         ...recentVisits.map((v) => ({ type: 'FIELD_VISIT_RECORDED', at: v.createdAt, label: `Field visit recorded: ${v.title}` })),
@@ -88,7 +89,7 @@ export function registerMonitoringRoutes(app: Hono<Env>, { authMiddleware, roleM
         community,
         // Workflow actions the server will currently accept from this faculty member/admin (UI hint; the status route enforces them).
         availableTransitions: project ? availableTransitions({ role: user.role, related: true }, project.status) : [],
-        weekly: { summary: weeklySummary, periods: weekly },
+        weekly: { summary: weeklySummary, weeks: weekly },
         fieldWork: { visitCount, evidenceCount, lastVisitAt, recentVisits },
         attention,
         recentActivity: activity,

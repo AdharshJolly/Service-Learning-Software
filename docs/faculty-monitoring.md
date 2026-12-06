@@ -9,12 +9,12 @@ Source of truth for behaviour is the code (`apps/api/src/monitoring.ts`, `apps/a
 ```
 Faculty ──assigned──> Team ──1:1── Project ──1:1── Community
                         │             └──1:N── Field Visit ──1:N── Evidence
-                        ├──1:N── Weekly Update ──1:N── Faculty Review   (one per reporting period of the team's cycle)
-                        └──N:1── Cycle ──1:N── Reporting Period
+                        ├──1:N── Weekly Update ──1:N── Faculty Review   (one per project week)
+                        └──N:1── Cycle
 ```
 
 Existing endpoints that already return pieces of this (all authorized `resource → team`): `GET /api/teams/:id`,
-`GET /api/teams/:id/weekly-updates`, `GET /api/reporting-periods`, `GET /api/projects/:id/field-visits`,
+`GET /api/teams/:id/weekly-updates`, `GET /api/projects/:id/field-visits`,
 `GET /api/field-visits/:id`, `GET /api/evidence/:id/file`; writes: `POST /api/weekly-updates/:id/review`, `PATCH /api/projects/:id/status`.
 
 The faculty team page used to issue four sequential requests (team, periods, updates, visits) and re-derive everything in

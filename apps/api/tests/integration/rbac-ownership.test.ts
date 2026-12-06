@@ -36,7 +36,7 @@ describe('students', () => {
 
   it('cannot submit weekly updates for another team', async () => {
     const res = await mutate('/api/weekly-updates', studentA, 'POST', {
-      teamId: FX.teamB, reportingPeriodId: FX.period, summary: 's', workCompleted: 'w', nextSteps: 'n', action: 'DRAFT',
+      teamId: FX.teamB, weekNumber: 1, summary: 's', workCompleted: 'w', nextSteps: 'n', action: 'DRAFT',
     });
     expect(res.status).toBe(403);
   });

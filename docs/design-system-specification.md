@@ -698,8 +698,7 @@ All compose primitives; none re-implement button, badge or field behaviour. Stat
 |---|---|---|---|---|---|---|---|---|
 | **Team** (`TeamCard`/row) | Team name (H3) → cycle · faculty (Caption) → members count → cycle status badge (labelled "Cycle: Active", resolves audit ambiguity) | Open team | Edit (admin), More menu | StatusBadge | "No teams in this cycle" + Create team | Skeleton card/row | Inline row error | Row → card < 640 |
 | **Project** | Title (H2) → status badge → description (Body) → metadata (team, dates) → review comments | Submit / Resubmit (student) | Edit | StatusBadge incl. REJECTED danger and NEEDS_REVISION warning | "Propose your project" form | Skeleton | Alert | Single column |
-| **Weekly update** | Week label + period dates (H3, Caption) → state (Draft / Submitted / Reviewed) → four text sections → faculty feedback | Save draft / Submit | Discard | StatusBadge + deadline Caption ("Closes Fri 14 Mar") | "No open reporting period" with next date | Skeleton fields | Inline + summary | Fields stack; sticky action bar |
-| **Reporting period** | Week label → date range → StatusBadge (Open/Closed) → submission count (admin) | Open/Close (future); "Open period" form now | Edit (future) | Open `info`, Closed `neutral` | "No periods yet" + Open a period | Skeleton rows | Inline | Table row |
+| **Weekly update** | Week label + period dates (H3, Caption) → state (Draft / Submitted / Reviewed) → four text sections → faculty feedback | Save draft / Submit | Discard | StatusBadge + Late/Overdue badge when `submittedAt` is past the week's end | "Your project hasn't started yet" | Skeleton fields | Inline + summary | Fields stack; sticky action bar |
 | **Field visit** | Community/location name (H3) → date-time → purpose → evidence count → verification note | Add evidence | View | Evidence count badge; location "Reported by device / typed" label | "No visits recorded" + Record a visit | Skeleton | Inline | Card list |
 | **Evidence** | Thumbnail/icon → file name → caption → captured time → location (labelled unverified) | Download / view | Delete (ConfirmDialog) | Uploaded / failed | "No evidence yet" | Skeleton thumbnails | Retry | 2-col grid on mobile, list on desktop |
 | **Review** | Reviewer → decision StatusBadge → date → remarks | Submit review (faculty) | Edit before locking | Reviewed `success`, Needs revision `warning` | "No reviews yet" | Skeleton | Inline; remarks preserved | Stacked |
@@ -809,7 +808,7 @@ Classification: KEEP / REDESIGN / CONSOLIDATE / REPLACE / NEW. Priority P0 (foun
 | `field-work/visit-form.tsx` | REDESIGN | `domain/field-visit/visit-form.tsx` (Field + DateTimePicker) | P4 |
 | `field-work/evidence-upload-form.tsx`, `evidence-list.tsx` | REDESIGN | `domain/evidence/*` using FileUpload + ConfirmDialog | P4 |
 | `reports/report-panel.tsx` | REDESIGN | `domain/report/report-panel.tsx` | P4 |
-| Team, Project, Weekly update, Period, Review rows (inline in pages) | NEW (extract) | `domain/{team,project,weekly-update,reporting-period,review}/` | P4 |
+| Team, Project, Weekly update, Review rows (inline in pages) | NEW (extract) | `domain/{team,project,weekly-update,review}/` | P4 |
 | Page patterns | NEW | `patterns/{dashboard,list,detail,form,monitoring}-page.tsx` | P5 |
 
 ---
@@ -827,7 +826,7 @@ components/
   scheduling/  calendar, date-picker, date-range-picker, date-time-picker, time-picker
   data/        table, tabs, pagination, timeline, stat-row, step-indicator
   layout/      app-shell, sidebar, topbar, mobile-nav, user-menu, page-header, breadcrumbs   (existing folder)
-  domain/      team/ project/ weekly-update/ reporting-period/ field-visit/ evidence/ review/ notification/ report/
+  domain/      team/ project/ weekly-update/ field-visit/ evidence/ review/ notification/ report/
   patterns/    optional, last (page patterns only if ≥ 3 pages truly share them)
 lib/
   navigation.ts   role → nav items (single source for sidebar and drawer)
@@ -872,7 +871,7 @@ Purpose: validate the direction before coding. Claude Design explores **composit
 | 4 | **Admin dashboard** | "What is the state of the programme?" | Active cycle, team/period/account counts, exceptions, teams table, cycles & periods | Create team / Open period | Create cycle, Accounts, Generate report | No cycles, closed period, exceptions present, error loading | 1440 and 1024 | Stat row, Tabs or sections, Table, DateRangePicker |
 | 5 | **Representative form** (admin team create/edit) | Fill accurately, know what is wrong | Team name, cycle Select, faculty Select, roster grid (6 rows) | Create team | Cancel | Error summary + inline errors, saving, duplicate reg no. | 1280 and 390 | Field, Select, Input, roster Table/grid, error summary, sticky actions |
 | 6 | **Representative detail page** (faculty team) | Understand one team quickly | Team, project, status, weekly updates, reviews, field work, report | Submit review | Generate report | Tabs, revision requested, no updates, loading | 1280 and 768 | Breadcrumb, header with badge, Tabs, Timeline, Card, review RadioGroup |
-| 7 | **Reporting period UI** (admin) | Create and read periods | Cycle, week, start/end, status, submissions | Open period | Edit/close (future) | Success status, end<start error, overlapping | 1280 and 390 | DateRangePicker, Table, StatusBadge, Alert |
+| 7 | **Project weeks** (student progress) | File each week's update | Week number, dates, Late/Overdue, status | Save draft / Submit | None | Project not started, late filing | 1280 and 390 | Details, Alert, StatusBadge |
 | 8 | **Weekly update / evidence UI** (student) | Report progress and attach proof | Period dates, four sections, deadline, visits, evidence list | Submit update | Save draft, Add evidence | Draft saved, submitted, upload progress, wrong type, too big, delete confirm | 1280 and 390 | Textarea + counter, FileUpload, DateTimePicker, ConfirmDialog, Toast |
 | 9 | **Notification UI** | Notice and act on events | Title, time, unread, link | Open item | Mark all read | Empty, unread, live toast, reconnecting | popover + mobile sheet | Bell badge, Popover, Toast, Banner |
 | 10 | **Mobile shell** | Navigate on a phone | Drawer with role nav, user block | — | Close, sign out | Drawer open/closed, current page | 390 | Drawer, header, focus ring |

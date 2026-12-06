@@ -28,7 +28,7 @@ test.describe('RBAC', () => {
     expect((await apiFetch(page, `/api/teams/${IDS.teamB}/weekly-updates`)).status).toBe(403);
     const upd = await apiFetch(page, '/api/weekly-updates', {
       method: 'POST', csrf,
-      body: { teamId: IDS.teamB, reportingPeriodId: IDS.period, summary: 's', workCompleted: 'w', nextSteps: 'n', action: 'DRAFT' },
+      body: { teamId: IDS.teamB, weekNumber: 1, summary: 's', workCompleted: 'w', nextSteps: 'n', action: 'DRAFT' },
     });
     expect(upd.status).toBe(403);
     expect((await apiFetch(page, `/api/projects/${IDS.projectB}`, { method: 'PATCH', csrf, body: { title: 'hijack' } })).status).toBe(403);
@@ -78,7 +78,7 @@ test.describe('RBAC', () => {
     expect(forged.status).toBe(403);
     const forgedPost = await apiFetch(page, '/api/weekly-updates', {
       method: 'POST', csrf,
-      body: { teamId: IDS.teamA, reportingPeriodId: IDS.period, summary: 's', workCompleted: 'w', nextSteps: 'n', action: 'DRAFT', userId: USERS.studentA.id, role: 'ADMIN' },
+      body: { teamId: IDS.teamA, weekNumber: 1, summary: 's', workCompleted: 'w', nextSteps: 'n', action: 'DRAFT', userId: USERS.studentA.id, role: 'ADMIN' },
     });
     expect(forgedPost.status).toBe(403);
   });

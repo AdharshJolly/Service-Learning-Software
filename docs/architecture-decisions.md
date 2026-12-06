@@ -33,7 +33,7 @@
 - **Reasoning**: Institutional platforms require audit trails. Deleting a cycle or project must not silently wipe historical progress records.
 
 ## 9. Weekly Progress Tracking Model
-- **Decision**: Weekly updates belong to the `Team`, constrained by a `reporting_period`.
+- **Decision**: Weekly updates belong to the `Team`, keyed by `(team_id, week_number)`; weeks are derived from the project's `started_at` (rolling 7-day weeks), not admin-defined.
 - **Reasoning**: Instead of tracking progress at the individual student level, work is submitted on behalf of the team to reflect collective contribution, while still capturing `submitted_by_id` for accountability. State machine transitions (DRAFT -> SUBMITTED -> REVIEWED/NEEDS_REVISION) enforce structured workflow between Students and Faculty.
 ## 10. Monorepo Package Boundaries
 - **Decision**: Strict containment of architectural boundaries. Empty/unused packages (`config`, `storage`, `types`) and purely backend-specific packages (`auth`) are consolidated or removed. `packages/db` and `packages/validation` remain as explicit shared infrastructure.

@@ -19,20 +19,19 @@ export async function loadScopedTeams(user: UserRow) {
       .where(eq(schema.facultyProfiles.userId, user.id));
 }
 
-/** Five independent queries keyed by the scoped team/cycle ids, run concurrently. */
-export async function loadOverviewFacts(teamIds: string[], cycleIds: string[]) {
-  const [projects, communities, periods, updates, visits] = await Promise.all([
-    db.select({ id: schema.projects.id, teamId: schema.projects.teamId, title: schema.projects.title, status: schema.projects.status, updatedAt: schema.projects.updatedAt })
+/** Four independent queries keyed by the scoped team ids, run concurrently. Projects carry startedAt/completedAt, which drive the weeks. */
+export async function loadOverviewFacts(teamIds: string[]) {
+  const [projects, communities, updates, visits] = await Promise.all([
+    db.select({ id: schema.projects.id, teamId: schema.projects.teamId, title: schema.projects.title, status: schema.projects.status, updatedAt: schema.projects.updatedAt, startedAt: schema.projects.startedAt, completedAt: schema.projects.completedAt })
       .from(schema.projects).where(inArray(schema.projects.teamId, teamIds)),
     db.select({ teamId: schema.projects.teamId }).from(schema.communities)
       .innerJoin(schema.projects, eq(schema.communities.projectId, schema.projects.id)).where(inArray(schema.projects.teamId, teamIds)),
-    db.select().from(schema.reportingPeriods).where(inArray(schema.reportingPeriods.cycleId, cycleIds)),
     // Deliberately no summary/workCompleted/challenges/nextSteps: the overview never needs weekly update text.
-    db.select({ id: schema.weeklyUpdates.id, teamId: schema.weeklyUpdates.teamId, reportingPeriodId: schema.weeklyUpdates.reportingPeriodId, status: schema.weeklyUpdates.status, submittedAt: schema.weeklyUpdates.submittedAt, updatedAt: schema.weeklyUpdates.updatedAt })
+    db.select({ id: schema.weeklyUpdates.id, teamId: schema.weeklyUpdates.teamId, weekNumber: schema.weeklyUpdates.weekNumber, status: schema.weeklyUpdates.status, submittedAt: schema.weeklyUpdates.submittedAt, updatedAt: schema.weeklyUpdates.updatedAt })
       .from(schema.weeklyUpdates).where(inArray(schema.weeklyUpdates.teamId, teamIds)),
     db.select({ teamId: schema.projects.teamId, last: sql<Date | null>`max(${schema.fieldVisits.createdAt})` })
       .from(schema.fieldVisits).innerJoin(schema.projects, eq(schema.fieldVisits.projectId, schema.projects.id))
       .where(inArray(schema.projects.teamId, teamIds)).groupBy(schema.projects.teamId),
   ]);
-  return { projects, communities, periods, updates, visits };
+  return { projects, communities, updates, visits };
 }
