@@ -55,7 +55,7 @@ export default function AdminDashboard() {
   };
 
   useEffect(() => {
-    load();
+    void load();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
