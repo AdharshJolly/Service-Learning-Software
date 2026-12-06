@@ -99,6 +99,9 @@ test.describe('student field-work workflow', () => {
 
     // Evidence can be attached immediately without opening the visit.
     await expect(page.getByRole('form', { name: 'Attach evidence' })).toBeVisible();
+    await page.getByRole('button', { name: 'Add geotag photo' }).click();
+    await expect(page.getByText('Geotag photo capture is only available on a mobile device.')).toBeVisible();
+    await page.getByRole('button', { name: 'Back to file upload' }).click();
     await expect(page.getByRole('button', { name: 'Add later' })).toBeVisible();
 
     // A file that is not really an image is refused by the server with a clear message.
@@ -182,6 +185,70 @@ test.describe('student field-work workflow', () => {
     });
     expect(res.status).toBe(409);
     expect(res.body.code).toBe('FIELD_WORK_NOT_ALLOWED');
+  });
+});
+
+test.describe('mobile geotag capture', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    userAgent: 'Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36',
+    geolocation: { latitude: 12.9716, longitude: 77.5946 },
+    permissions: ['geolocation'],
+  });
+
+  test('captures, previews and uploads a geotagged photo from the visit', async ({ page }) => {
+    await arrange({ communityA: true });
+    await seedVisits();
+    await page.addInitScript(() => {
+      const getPosition = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+      let firstRequest = true;
+      navigator.geolocation.getCurrentPosition = (success, failure, options) => {
+        if (firstRequest) {
+          firstRequest = false;
+          failure?.({ code: 1, message: 'Permission denied' } as GeolocationPositionError);
+          return;
+        }
+        getPosition(success, failure, options);
+      };
+      Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+        value: async () => {
+          document.documentElement.dataset.cameraOpened = 'true';
+          const canvas = document.createElement('canvas');
+          canvas.width = 640;
+          canvas.height = 480;
+          const context = canvas.getContext('2d')!;
+          const stream = canvas.captureStream(12);
+          const timer = window.setInterval(() => {
+            if (!stream.active) window.clearInterval(timer);
+            context.fillStyle = '#21496a';
+            context.fillRect(0, 0, canvas.width, canvas.height);
+          }, 80);
+          return stream;
+        },
+      });
+    });
+    await signIn(page, USERS.studentA.email, '/student/dashboard');
+    await page.goto(`/student/visits/${F.visitA}`);
+    await page.getByRole('button', { name: 'Add geotag photo' }).click();
+    await expect(page.getByRole('button', { name: 'Take photo' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Allow location and camera' }).click();
+    await expect(page.getByRole('region', { name: 'Geotag photo' }).getByRole('alert')).toContainText('Allow location access');
+    await expect(page.locator('html')).not.toHaveAttribute('data-camera-opened', 'true');
+    await page.getByRole('button', { name: 'Allow location and camera' }).click();
+    await page.getByRole('button', { name: 'Take photo' }).click();
+    await expect(page.getByRole('img', { name: 'Preview of the captured geotag photo' })).toBeVisible();
+    await page.getByRole('region', { name: 'Geotag photo' }).getByLabel('Caption (optional)').fill('Captured on site');
+    await page.getByRole('button', { name: 'Upload geotag photo' }).click();
+    const item = page.getByTestId('evidence-item').filter({ hasText: 'Captured on site' });
+    await expect(item).toContainText('Reported location: 12.97160, 77.59460');
+    const sql = testSql();
+    try {
+      const [photo] = await sql`SELECT captured_at, location_source, mime_type FROM evidence WHERE caption = 'Captured on site'`;
+      expect(photo).toMatchObject({ location_source: 'DEVICE', mime_type: 'image/jpeg' });
+      expect(photo?.captured_at).toBeTruthy();
+    } finally {
+      await sql.end();
+    }
   });
 });
 

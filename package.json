@@ -1,11 +1,14 @@
 {
   "name": "service-learning-platform",
   "version": "1.0.0",
+  "devDependencies": {
+    "concurrently": "^10.0.7",
+    "cross-env": "^10.1.0"
+  },
+  "overrides": {
+    "drizzle-orm": "0.30.10"
+  },
   "private": true,
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
   "scripts": {
     "dev": "concurrently -n api,web \"bun --cwd apps/api dev\" \"bun --cwd apps/web dev\"",
     "build": "bun run --filter \"*\" build",
@@ -22,11 +25,8 @@
     "stop:dev": "docker compose --profile https down",
     "prepare": "git config core.hooksPath .githooks || true"
   },
-  "devDependencies": {
-    "concurrently": "^10.0.7",
-    "cross-env": "^10.1.0"
-  },
-  "overrides": {
-    "drizzle-orm": "0.30.10"
-  }
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
 }
