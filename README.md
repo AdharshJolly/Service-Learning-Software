@@ -27,7 +27,7 @@
 
 ## Overview
 
-A web platform for CHRIST (Deemed to be University) that runs the full service-learning cycle: coordinators open cycles and weekly reporting periods, student teams work on community projects and submit weekly updates with field-visit evidence, and faculty review progress and generate immutable, auditable reports.
+A web platform for CHRIST (Deemed to be University) that runs the full service-learning cycle: coordinators open cycles, student teams work on community projects and submit weekly updates (weeks count automatically from the day the project starts; late filings are flagged) with field-visit evidence, and faculty review progress and generate immutable, auditable reports.
 
 ## Features
 
@@ -35,7 +35,7 @@ A web platform for CHRIST (Deemed to be University) that runs the full service-l
 | --- | --- |
 | **Student** | Join a team, work a project workflow, submit weekly updates, log field visits, upload photo evidence, get in-app notifications |
 | **Faculty** | Monitor assigned teams, request team changes for their students, review and request revisions on weekly updates, see an overview of every team, generate team and faculty reports (PDF / PPTX) |
-| **Admin** | Create cycles, open reporting periods, create students, faculty and admins by invite email (single or bulk from Excel, with preview), manage teams and rosters, set team size limits, organise classes and groups, allot faculty to classes, approve or reject team-change requests, search and manage thousands of accounts |
+| **Admin** | Create cycles, create students, faculty and admins by invite email (single or bulk from Excel, with preview), manage teams and rosters, set team size limits, organise classes and groups, allot faculty to classes, approve or reject team-change requests, search and manage thousands of accounts |
 
 Platform capabilities:
 

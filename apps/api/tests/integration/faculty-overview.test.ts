@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { sql } from '@service-learning/db';
-import { resetAndSeed, FX, setProjectStatus, withDb } from '../support/fixtures';
+import { resetAndSeed, FX, setProjectStatus, startProject, withDb } from '../support/fixtures';
 import { call, login, mutate, type Session } from '../support/http';
 import { arrangeFieldWork } from '../support/field-work';
 
@@ -13,25 +13,26 @@ beforeAll(async () => {
   ]);
 });
 
-/** Baseline: both projects IN_PROGRESS with a community, one fixture period with a SUBMITTED update per team. */
+/** Baseline: both projects IN_PROGRESS with a community, in week 1 with a SUBMITTED update per team. */
 beforeEach(async () => {
   await arrangeFieldWork();
   await withDb(async (db) => {
     await db.execute(sql`DELETE FROM faculty_reviews`);
     await db.execute(sql`DELETE FROM weekly_updates WHERE id NOT IN (${FX.updateA}, ${FX.updateB})`);
     await db.execute(sql`UPDATE weekly_updates SET status = 'SUBMITTED', summary = CASE WHEN team_id = ${FX.teamA} THEN 'A summary' ELSE 'B summary' END, submitted_at = now()`);
-    await db.execute(sql`DELETE FROM reporting_periods WHERE id <> ${FX.period}`);
-    await db.execute(sql`UPDATE reporting_periods SET status = 'OPEN', end_date = now() + interval '6 days' WHERE id = ${FX.period}`);
     await db.execute(sql`UPDATE teams SET created_at = now() - interval '90 days'`);
   });
+  // Both projects started 3 days ago: week 1 is the current week and holds the seeded update.
+  await startProject(FX.projectA, 3);
+  await startProject(FX.projectB, 3);
 });
 
-type Team = { teamId: string; name: string; project: { status: string } | null; hasCommunity: boolean; pendingReviews: number; attention: { code: string; reportingPeriodId?: string }[]; weekly: Record<string, number>; lastActivityAt: string | null };
+type Team = { teamId: string; name: string; project: { status: string } | null; hasCommunity: boolean; pendingReviews: number; attention: { code: string; weekNumber?: number }[]; weekly: Record<string, number>; lastActivityAt: string | null };
 type Overview = { summary: Record<string, number>; teams: Team[]; attention: { code: string; teamId: string; teamName: string; projectTitle: string | null }[] };
 const overview = (s: Session | null, query = '') => call(`/api/faculty/overview${query}`, s ? { session: s } : {});
 const get = async (s: Session) => { const r = await overview(s); expect(r.status).toBe(200); return (await r.json()) as Overview; };
-const monitoring = async (s: Session, teamId: string) => (await (await call(`/api/teams/${teamId}/monitoring`, { session: s })).json()) as { attention: { code: string; reportingPeriodId?: string }[]; weekly: { summary: Record<string, number> } };
-const keyed = (a: { code: string; reportingPeriodId?: string }[]) => a.map((x) => `${x.code}:${x.reportingPeriodId ?? ''}`).sort();
+const monitoring = async (s: Session, teamId: string) => (await (await call(`/api/teams/${teamId}/monitoring`, { session: s })).json()) as { attention: { code: string; weekNumber?: number }[]; weekly: { summary: Record<string, number> } };
+const keyed = (a: { code: string; weekNumber?: number }[]) => a.map((x) => `${x.code}:${x.weekNumber ?? ''}`).sort();
 const codes = (t: Team) => t.attention.map((a) => a.code).sort();
 
 describe('authorization and scope', () => {
@@ -104,28 +105,23 @@ describe('aggregation', () => {
     o = await get(faculty1);
     await withDb((db) => db.execute(sql`INSERT INTO projects (id, team_id, title, description, status) VALUES (${FX.projectA}, ${FX.teamA}, 'Project A', 'Approved project A', 'APPROVED')`));
     expect(o.teams[0]).toMatchObject({ project: null, hasCommunity: false });
-    expect(codes(o.teams[0]!)).toEqual(['NO_PROJECT', 'WEEKLY_UPDATE_UNREVIEWED']);
+    expect(codes(o.teams[0]!)).toEqual(['NO_PROJECT']);
     expect(o.summary).toMatchObject({ activeProjects: 0, setupIncomplete: 1, teamsNeedingAttention: 1 });
   });
   it('missing update, unreviewed and revision follow-up on one team; reviews are not double counted', async () => {
+    // Started 22 days ago: weeks 1..4. Week 1 = seeded SUBMITTED, week 2 = NEEDS_REVISION, week 3 = nothing filed (overdue), week 4 = current.
+    await startProject(FX.projectA, 22);
     await withDb(async (db) => {
-      await db.execute(sql`INSERT INTO reporting_periods (id, cycle_id, week_number, start_date, end_date, status) VALUES
-        ('00000000-0000-4000-8000-000000000121', ${FX.cycle}, 'Week 0', now() - interval '20 days', now() - interval '14 days', 'CLOSED'),
-        ('00000000-0000-4000-8000-000000000122', ${FX.cycle}, 'Week 0b', now() - interval '13 days', now() - interval '8 days', 'CLOSED')`);
-      await db.execute(sql`INSERT INTO weekly_updates (id, team_id, reporting_period_id, summary, work_completed, next_steps, status, submitted_at) VALUES
-        ('00000000-0000-4000-8000-000000000181', ${FX.teamA}, '00000000-0000-4000-8000-000000000122', 's', 'w', 'n', 'NEEDS_REVISION', now() - interval '9 days')`);
+      await db.execute(sql`INSERT INTO weekly_updates (id, team_id, week_number, summary, work_completed, next_steps, status, submitted_at) VALUES
+        ('00000000-0000-4000-8000-000000000181', ${FX.teamA}, 2, 's', 'w', 'n', 'NEEDS_REVISION', now() - interval '9 days')`);
     });
     const o = await get(faculty1);
     expect(codes(o.teams[0]!)).toEqual(['WEEKLY_REVISION_OUTSTANDING', 'WEEKLY_UPDATE_MISSING', 'WEEKLY_UPDATE_UNREVIEWED']);
     expect(o.teams[0]!.pendingReviews).toBe(1);
     expect(o.summary).toMatchObject({ pendingReviews: 1, teamsWithPendingReviews: 1, teamsNeedingRevisionFollowUp: 1, teamsNeedingAttention: 1 });
-    expect(o.teams[0]!.weekly).toMatchObject({ expected: 3, submitted: 1, needsRevision: 1, missing: 1 });
+    expect(o.teams[0]!.weekly).toMatchObject({ expected: 4, submitted: 1, needsRevision: 1, missing: 1, notStarted: 1 });
   });
-  it('a team created mid-cycle owes nothing for earlier periods', async () => {
-    await withDb(async (db) => {
-      await db.execute(sql`INSERT INTO reporting_periods (id, cycle_id, week_number, start_date, end_date, status) VALUES ('00000000-0000-4000-8000-000000000123', ${FX.cycle}, 'Old week', now() - interval '60 days', now() - interval '53 days', 'CLOSED')`);
-      await db.execute(sql`UPDATE teams SET created_at = now() - interval '10 days' WHERE id = ${FX.teamA}`);
-    });
+  it('a project that started this week owes nothing for earlier weeks', async () => {
     expect(codes((await get(faculty1)).teams[0]!)).not.toContain('WEEKLY_UPDATE_MISSING');
   });
   it('teams are ordered by attention count, then name', async () => {
@@ -142,7 +138,7 @@ describe('consistency with team monitoring', () => {
       () => setProjectStatus(FX.projectA, 'PROPOSED'),
       () => withDb((db) => db.execute(sql`UPDATE weekly_updates SET status = 'NEEDS_REVISION' WHERE id = ${FX.updateA}`)),
       () => withDb((db) => db.execute(sql`DELETE FROM communities WHERE project_id = ${FX.projectB}`)),
-      () => withDb((db) => db.execute(sql`UPDATE reporting_periods SET status = 'CLOSED' WHERE id = ${FX.period}`)),
+      () => startProject(FX.projectA, 20, 1),
     ];
     for (const apply of scenarios) {
       await apply();

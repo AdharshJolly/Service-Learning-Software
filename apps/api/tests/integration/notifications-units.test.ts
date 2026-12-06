@@ -18,7 +18,7 @@ describe('selectRecipients', () => {
 });
 
 describe('describeNotification', () => {
-  const ctx = { actor: 'Asha', teamName: 'Team A', payload: { weekNumber: '3', projectTitle: 'Clean Water' } };
+  const ctx = { actor: 'Asha', teamName: 'Team A', payload: { weekNumber: 3, projectTitle: 'Clean Water' } };
   it('covers every event type with a non-empty title and body', () => {
     for (const t of DOMAIN_EVENT_TYPES) {
       const text = describeNotification(t, ctx, 'STUDENT');

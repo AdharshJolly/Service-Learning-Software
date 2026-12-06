@@ -27,7 +27,7 @@ const { db } = createDb(databaseUrl, { max: 1 });
 
 async function main() {
   console.log('Clearing existing data...');
-  await db.execute(sql`TRUNCATE TABLE evidence, field_visits, communities, projects, faculty_assignments, team_members, teams, service_learning_cycles, faculty_profiles, student_profiles, users CASCADE;`);
+  await db.execute(sql`TRUNCATE TABLE faculty_reviews, weekly_updates, notifications, domain_events, evidence, field_visits, communities, projects, faculty_assignments, team_members, teams, service_learning_cycles, faculty_profiles, student_profiles, users CASCADE;`);
   
   console.log('Seeding database...');
   
@@ -100,9 +100,11 @@ async function main() {
     { teamId: at(teams, 0).id, facultyId: at(facultyProfiles, 1).id }, // multi-faculty team
   ]);
 
-  // Create 2 Projects
+  // Create 2 Projects. Team Alpha started 17 days ago, so it is in week 3 (weeks are rolling 7-day windows from startedAt).
+  const DAY = 24 * 60 * 60 * 1000;
+  const startedAt = new Date(Date.now() - 17 * DAY);
   const projects = await db.insert(schema.projects).values([
-    { teamId: at(teams, 0).id, title: 'Digital Literacy for Rural Schools', description: 'Teaching basic computer skills to children.', status: 'IN_PROGRESS' }, // IN_PROGRESS so field visits can be tried locally
+    { teamId: at(teams, 0).id, title: 'Digital Literacy for Rural Schools', description: 'Teaching basic computer skills to children.', status: 'IN_PROGRESS', startedAt }, // IN_PROGRESS so weekly updates and field visits can be tried locally
     { teamId: at(teams, 1).id, title: 'E-Waste Management Awareness', description: 'Campaigning for proper e-waste disposal in local neighborhoods.', status: 'APPROVED' },
   ]).returning();
 
@@ -112,13 +114,23 @@ async function main() {
     { projectId: at(projects, 1).id, name: 'City Green Initiative', location: 'City Center' },
   ]);
 
-  // Create a reporting period for the current week
-  await db.insert(schema.reportingPeriods).values({
-    cycleId: cycle.id,
-    weekNumber: 'Week 1',
-    startDate: new Date(),
-    endDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-    status: 'OPEN',
+  // Weekly updates for Team Alpha: week 1 on time and reviewed, week 2 filed late (shows as Late), week 3 (current) left open.
+  const author = at(studentProfiles, 0);
+  const [week1] = await db.insert(schema.weeklyUpdates).values([
+    {
+      teamId: at(teams, 0).id, weekNumber: 1, submittedById: author.id, status: 'REVIEWED',
+      summary: 'Surveyed the school and met the head teacher.', workCompleted: 'Visited the school, listed available computers.',
+      challenges: null, nextSteps: 'Plan the first lesson.', submittedAt: new Date(startedAt.getTime() + 6 * DAY),
+    },
+    {
+      teamId: at(teams, 0).id, weekNumber: 2, submittedById: author.id, status: 'SUBMITTED',
+      summary: 'Ran the first lesson on typing basics.', workCompleted: 'Taught 20 students; prepared handouts.',
+      challenges: 'Only five working computers.', nextSteps: 'Repair or borrow more machines.', submittedAt: new Date(startedAt.getTime() + 15 * DAY),
+    },
+  ]).returning();
+  if (!week1) throw new Error('Seed failed to create weekly updates');
+  await db.insert(schema.facultyReviews).values({
+    weeklyUpdateId: week1.id, facultyId: at(facultyProfiles, 0).id, remarks: 'Good start. Keep the attendance record.',
   });
 
   console.log('Seeding complete.');

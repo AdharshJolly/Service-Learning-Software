@@ -1,11 +1,11 @@
 import type {
-  CreateCycleInput, CreateReportingPeriodInput, CreateTeamInput, UpdateTeamInput, WeeklyUpdateInput,
+  CreateCycleInput, CreateTeamInput, UpdateTeamInput, WeeklyUpdateInput,
   FacultyReviewInput, CreateProjectInput, UpdateProjectInput, UpdateProjectStatusInput, UpdateUserStatusInput, LoginInput,
   UpsertCommunityInput, CreateUserInput, CreateFieldVisitInput, UpdateFieldVisitInput, CreateReportInput,
 } from '@service-learning/validation';
 import { API_URL } from './config';
 import type {
-  AdminUser, AdminUserPage, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ReportingPeriod,
+  AdminUser, AdminUserPage, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ProjectWeek,
   StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage, BulkResult, TeamOverviewPage, CreatedUserResult, AccountLinkResult,
   TeamChangeRequestRow, TeamChangeStatus, TeamFill,
   TeamSizeSettings, ClassRow, ClassGroupRow, FacultyClassAssignmentInput,
@@ -192,10 +192,8 @@ export const api = {
   getSuggestedFaculty: (teamId: string) => request<{ facultyIds: string[] }>('GET', `/api/admin/teams/${encodeURIComponent(teamId)}/suggested-faculty`),
   getFaculty: () => request<{ faculty: FacultyProfile[] }>('GET', '/api/faculty'),
 
-  getReportingPeriods: () => request<{ periods: ReportingPeriod[] }>('GET', '/api/reporting-periods'),
-  createReportingPeriod: (body: CreateReportingPeriodInput) => request<{ period: ReportingPeriod }>('POST', '/api/reporting-periods', body),
   getWeeklyUpdates: (teamId: string) =>
-    request<{ updates: WeeklyUpdate[]; reviews: FacultyReview[] }>('GET', `/api/teams/${encodeURIComponent(teamId)}/weekly-updates`),
+    request<{ updates: WeeklyUpdate[]; reviews: FacultyReview[]; weeks: ProjectWeek[] }>('GET', `/api/teams/${encodeURIComponent(teamId)}/weekly-updates`),
   saveWeeklyUpdate: (body: WeeklyUpdateInput) => request<{ update: WeeklyUpdate }>('POST', '/api/weekly-updates', body),
   reviewWeeklyUpdate: (id: string, body: FacultyReviewInput) =>
     request<{ review: FacultyReview }>('POST', `/api/weekly-updates/${encodeURIComponent(id)}/review`, body),

@@ -18,9 +18,9 @@ export async function findTeam(teamId: string) {
   return team;
 }
 
-/** Team-scoped facts: cycle, members, assigned faculty, project, the cycle's reporting periods and the team's weekly updates. */
+/** Team-scoped facts: cycle, members, assigned faculty, project (its start/completion drive the weeks) and the team's weekly updates. */
 export async function loadTeamFacts(team: TeamRow) {
-  const [[cycle], members, faculty, [project], periods, updates] = await Promise.all([
+  const [[cycle], members, faculty, [project], updates] = await Promise.all([
     db.select({ id: schema.serviceLearningCycles.id, name: schema.serviceLearningCycles.name, academicYear: schema.serviceLearningCycles.academicYear })
       .from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, team.cycleId)).limit(1),
     db.select({ id: schema.studentProfiles.id, name: schema.studentProfiles.name, rollNumber: schema.studentProfiles.rollNumber, className: schema.studentProfiles.section })
@@ -30,10 +30,9 @@ export async function loadTeamFacts(team: TeamRow) {
       .from(schema.facultyAssignments).innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
       .where(eq(schema.facultyAssignments.teamId, team.id)).orderBy(schema.facultyProfiles.name),
     db.select().from(schema.projects).where(eq(schema.projects.teamId, team.id)).limit(1),
-    db.select().from(schema.reportingPeriods).where(eq(schema.reportingPeriods.cycleId, team.cycleId)).orderBy(desc(schema.reportingPeriods.startDate)),
     db.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.teamId, team.id)),
   ]);
-  return { cycle, members, faculty, project, periods, updates };
+  return { cycle, members, faculty, project, updates };
 }
 
 /** Faculty reviews of the given weekly updates, newest first. */

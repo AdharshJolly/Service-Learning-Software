@@ -45,8 +45,6 @@ const PROTECTED: Record<string, Role[]> = {
   'GET /api/students': A,
   'GET /api/faculty': A,
   'GET /api/faculty/overview': FA,
-  'GET /api/reporting-periods': ALL,
-  'POST /api/reporting-periods': A,
   'GET /api/users': A,
   'POST /api/users': A,
   'POST /api/users/:id/invite': A,

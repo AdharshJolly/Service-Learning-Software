@@ -72,8 +72,15 @@ export async function transitionProject(user: UserRow, projectId: string, body: 
     // (project.feedback is the reviewers' message to the team; a student's comment lives in history only.)
     // Compare-and-set on the status we validated against: if another request moved the project
     // in the meantime this matches no row and the stale request is refused instead of overwriting.
+    const now = new Date();
     const [row] = await tx.update(schema.projects)
-      .set({ status: targetStatus, updatedAt: new Date(), ...(feedback && user.role !== 'STUDENT' ? { feedback } : {}) })
+      .set({
+        status: targetStatus, updatedAt: now,
+        // The weekly-report clock: starts when the project goes IN_PROGRESS, stops when it is COMPLETED (domain/weeks.ts).
+        ...(targetStatus === 'IN_PROGRESS' ? { startedAt: now, completedAt: null } : {}),
+        ...(targetStatus === 'COMPLETED' ? { completedAt: now } : {}),
+        ...(feedback && user.role !== 'STUDENT' ? { feedback } : {}),
+      })
       .where(and(eq(schema.projects.id, project.id), eq(schema.projects.status, project.status)))
       .returning();
     if (!row) throw new HttpError(409, 'Project state changed; reload and try again', 'PROJECT_STATE_CONFLICT');
