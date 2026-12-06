@@ -57,6 +57,97 @@ export default function FacultyDashboard() {
     <div className="space-y-8">
       <PageHeader title="Faculty dashboard" />
 
+      {teams.length === 0 ? (
+        <Section title="Your teams" description="Teams assigned to you this cycle">
+          <EmptyState
+            title="No teams assigned"
+            description="You have no Service Learning teams in the current cycle. Ask the coordinator to assign you to a team."
+            data-testid="overview-empty"
+          />
+        </Section>
+      ) : (
+        <>
+          <div data-testid="overview-attention" className="rounded-xl border border-primary/25 bg-primary/[0.06] p-4 sm:p-6">
+            <Section title="Needs attention" description={attention.length ? `${attention.length} ${attention.length === 1 ? 'item needs' : 'items need'} attention` : undefined}>
+              {attention.length === 0 ? (
+                <p className="text-sm text-foreground-muted">Nothing needs your attention right now.</p>
+              ) : (
+                <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
+                  {attention.map((a, i) => {
+                    const target = a.reportingPeriodId ? `week-${a.reportingPeriodId}` : 'project-review';
+                    const action = {
+                      NO_PROJECT: 'View project setup',
+                      PROJECT_AWAITING_DECISION: 'Review proposal',
+                      PROJECT_AWAITING_START: 'Start project',
+                      COMMUNITY_MISSING: 'View community setup',
+                      WEEKLY_UPDATE_MISSING: 'View missing update',
+                      WEEKLY_UPDATE_UNREVIEWED: 'Review weekly update',
+                      WEEKLY_REVISION_OUTSTANDING: 'View requested revision',
+                    }[a.code];
+                    return (
+                      <li
+                        key={`${a.teamId}-${a.code}-${a.reportingPeriodId ?? i}`}
+                        data-testid="overview-attention-item"
+                        data-code={a.code}
+                        data-team-id={a.teamId}
+                        className="flex flex-col justify-between gap-2 px-3 py-3 text-sm sm:flex-row sm:items-center sm:gap-4 sm:px-4"
+                      >
+                        <div className="min-w-0 space-y-0.5 break-words">
+                          <p className="font-medium text-foreground">{a.teamName}{a.projectTitle ? <span className="font-normal text-foreground-muted">, {a.projectTitle}</span> : null}</p>
+                          <p className="max-w-prose text-foreground-muted">{a.message}{fmt(a.since) ? ` (since ${fmt(a.since)})` : ''}</p>
+                        </div>
+                        <Link href={`/faculty/teams/${a.teamId}#${target}`} className={buttonClasses('outline', 'sm') + ' shrink-0 self-start sm:self-auto'}>
+                          {action}
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </Section>
+          </div>
+
+          <Section title="Your teams" description="Open a team to review its project and weekly progress">
+            <ul className="divide-y divide-border rounded-xl border border-border bg-surface" data-testid="overview-teams">
+              {teams.map((t) => (
+                <li
+                  key={t.teamId}
+                  data-testid="overview-team"
+                  data-team-id={t.teamId}
+                  className="flex flex-col justify-between gap-3 px-4 py-4 sm:flex-row sm:items-center"
+                >
+                  <div className="min-w-0 space-y-2 break-words">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <h3 className="text-h3 text-foreground">{t.name}</h3>
+                      {t.project ? <StatusBadge status={t.project.status} showIcon={false} /> : <span className="text-sm text-foreground-muted">No project yet</span>}
+                      {t.attention.length > 0 && (
+                        <Badge variant="warning" data-testid="team-attention-count">
+                          {t.attention.length} {t.attention.length === 1 ? 'item needs' : 'items need'} attention
+                        </Badge>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-foreground-muted">
+                      {t.project && <span>{t.project.title}</span>}
+                      <span data-testid="team-community">{t.project ? (t.hasCommunity ? 'Community registered' : 'No community yet') : 'Community: n/a'}</span>
+                      <span data-testid="team-weekly">
+                        Weekly: {t.weekly.reviewed}/{t.weekly.expected} reviewed
+                        {t.pendingReviews > 0 ? `, ${t.pendingReviews} awaiting review` : ''}
+                        {t.weekly.needsRevision > 0 ? `, ${t.weekly.needsRevision} in revision` : ''}
+                        {t.weekly.missing > 0 ? `, ${t.weekly.missing} missing` : ''}
+                      </span>
+                      <span>{fmt(t.lastActivityAt) ? `Last activity ${fmt(t.lastActivityAt)}` : 'No activity yet'}</span>
+                    </div>
+                  </div>
+                  <Link href={`/faculty/teams/${t.teamId}`} className={buttonClasses('outline', 'sm') + ' shrink-0 self-start sm:self-auto'}>
+                    Review progress
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        </>
+      )}
+
       <div data-testid="overview-summary">
         <StatGrid
           label="Summary"
@@ -87,59 +178,9 @@ export default function FacultyDashboard() {
         />
       </div>
 
-      {teams.length === 0 ? (
-        <Section title="Your teams" description="Teams assigned to you this cycle">
-          <EmptyState
-            title="No teams assigned"
-            description="You have no Service Learning teams in the current cycle. Ask the coordinator to assign you to a team."
-            data-testid="overview-empty"
-          />
-        </Section>
-      ) : (
-        <>
-          <div data-testid="overview-attention" role="region" aria-labelledby="attention-heading">
-            <Section title="Needs attention" description={attention.length === 0 ? 'Nothing is waiting on you' : `${attention.length} ${attention.length === 1 ? 'item' : 'items'} to act on`}>
-              <h2 id="attention-heading" className="sr-only">Needs attention</h2>
-              {attention.length === 0 ? (
-                <p className="text-sm text-foreground-muted">Nothing needs your attention right now.</p>
-              ) : (
-                <ul className="divide-y divide-border border-y border-border">
-                  {attention.map((a, i) => {
-                    const target = a.reportingPeriodId ? `week-${a.reportingPeriodId}` : 'project-review';
-                    const action = {
-                      NO_PROJECT: 'View project setup',
-                      PROJECT_AWAITING_DECISION: 'Review proposal',
-                      PROJECT_AWAITING_START: 'Start project',
-                      COMMUNITY_MISSING: 'View community setup',
-                      WEEKLY_UPDATE_MISSING: 'View missing update',
-                      WEEKLY_UPDATE_UNREVIEWED: 'Review weekly update',
-                      WEEKLY_REVISION_OUTSTANDING: 'View requested revision',
-                    }[a.code];
-                    return (
-                      <li
-                        key={`${a.teamId}-${a.code}-${a.reportingPeriodId ?? i}`}
-                        data-testid="overview-attention-item"
-                        data-code={a.code}
-                        data-team-id={a.teamId}
-                        className="flex flex-col justify-between gap-2 py-3 text-sm sm:flex-row sm:items-center"
-                      >
-                        <div className="space-y-0.5">
-                          <p className="font-medium text-foreground">{a.teamName}{a.projectTitle ? <span className="font-normal text-foreground-muted">, {a.projectTitle}</span> : null}</p>
-                          <p className="max-w-prose text-foreground-muted">{a.message}{fmt(a.since) ? ` (since ${fmt(a.since)})` : ''}</p>
-                        </div>
-                        <Link href={`/faculty/teams/${a.teamId}#${target}`} className={buttonClasses('outline', 'sm') + ' shrink-0'}>
-                          {action}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </Section>
-          </div>
-
+      {teams.length > 0 && (
           <Section title="Weekly review status" description="Weekly updates across all your teams">
-            <Card>
+            <Card className="shadow-none">
               <CardContent className="pt-5">
                 <BarChart
                   label="Weekly updates by review status"
@@ -154,45 +195,6 @@ export default function FacultyDashboard() {
             </Card>
           </Section>
 
-          <Section title="Your teams" description="Open a team to review its project and weekly progress">
-            <ul className="grid gap-4 lg:grid-cols-2" data-testid="overview-teams">
-              {teams.map((t) => (
-                <li
-                  key={t.teamId}
-                  data-testid="overview-team"
-                  data-team-id={t.teamId}
-                  className="flex flex-col justify-between gap-4 rounded-xl border border-border bg-surface p-5 shadow-elev-1"
-                >
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-3">
-                      <h3 className="text-h3 text-foreground">{t.name}</h3>
-                      {t.project ? <StatusBadge status={t.project.status} showIcon={false} /> : <span className="text-sm text-foreground-muted">No project yet</span>}
-                      {t.attention.length > 0 && (
-                        <Badge variant="warning" data-testid="team-attention-count">
-                          {t.attention.length} {t.attention.length === 1 ? 'item needs' : 'items need'} attention
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-foreground-muted">
-                      {t.project && <span>{t.project.title}</span>}
-                      <span data-testid="team-community">{t.project ? (t.hasCommunity ? 'Community registered' : 'No community yet') : 'Community: n/a'}</span>
-                      <span data-testid="team-weekly">
-                        Weekly: {t.weekly.reviewed}/{t.weekly.expected} reviewed
-                        {t.pendingReviews > 0 ? `, ${t.pendingReviews} awaiting review` : ''}
-                        {t.weekly.needsRevision > 0 ? `, ${t.weekly.needsRevision} in revision` : ''}
-                        {t.weekly.missing > 0 ? `, ${t.weekly.missing} missing` : ''}
-                      </span>
-                      <span>{fmt(t.lastActivityAt) ? `Last activity ${fmt(t.lastActivityAt)}` : 'No activity yet'}</span>
-                    </div>
-                  </div>
-                  <Link href={`/faculty/teams/${t.teamId}`} className={buttonClasses('primary', 'md') + ' w-full shrink-0'}>
-                    Review progress
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        </>
       )}
 
       <ReportPanel testId="faculty-report-panel" title="Faculty report" description="Generate a PDF and presentation summarising every team in your scope." scope={{ reportType: 'FACULTY' }} />

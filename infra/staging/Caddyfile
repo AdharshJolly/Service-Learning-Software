@@ -1,9 +1,35 @@
 # STAGING reverse proxy. HOST_SUFFIX e.g. <vm-ip-with-dashes>.sslip.io (auto HTTPS via Lets Encrypt).
+# Hardening mirrors infra/caddy/Caddyfile (local): HSTS, no Server banner, edge body cap, timeouts.
+# Caddy REPLACES any client-supplied X-Forwarded-For (no trusted_proxies), which the API rate limiter relies on.
 app.{$HOST_SUFFIX} {
 	encode zstd gzip
+	request_body {
+		max_size 6MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
 	reverse_proxy web:3000
 }
 api.{$HOST_SUFFIX} {
 	encode zstd gzip
-	reverse_proxy api:3001
+	# Above the app's own limits (5 MB evidence + multipart overhead); the API enforces the exact ones.
+	request_body {
+		max_size 6MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	reverse_proxy api:3001 {
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 30s
+			read_timeout 30s
+			write_timeout 30s
+		}
+	}
 }
