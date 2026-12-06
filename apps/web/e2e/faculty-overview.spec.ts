@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { APP, IDS, USERS, apiFetch, resetAccountState, testSql, uiLogin } from './support/fixtures';
+import { APP, IDS, USERS, apiFetch, resetAccountState, startProjects, testSql, uiLogin } from './support/fixtures';
 import type { Page } from '@playwright/test';
 
 /**
@@ -18,13 +18,14 @@ async function arrange() {
     await sql`DELETE FROM field_visits`;
     await sql`DELETE FROM communities`;
     await sql`DELETE FROM project_status_history WHERE project_id IN (${IDS.projectA}, ${IDS.projectB})`;
-    await sql`UPDATE projects SET status = 'IN_PROGRESS', feedback = NULL, title = CASE WHEN id = ${IDS.projectA} THEN 'Project A' ELSE 'Project B' END WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
+    await sql`UPDATE projects SET feedback = NULL, title = CASE WHEN id = ${IDS.projectA} THEN 'Project A' ELSE 'Project B' END WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
+    await startProjects(sql);
     await sql`INSERT INTO communities (project_id, name, location) VALUES (${IDS.projectA}, 'Community A', 'Village A'), (${IDS.projectB}, 'Community B', 'Village B')`;
-    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE reporting_period_id = ${IDS.period})`;
-    await sql`DELETE FROM weekly_updates WHERE reporting_period_id = ${IDS.period}`;
-    await sql`INSERT INTO weekly_updates (id, team_id, reporting_period_id, summary, work_completed, next_steps, status, submitted_at) VALUES
-      (${IDS.updateA}, ${IDS.teamA}, ${IDS.period}, 'Overview summary A', 'work A', 'next A', 'SUBMITTED', now()),
-      (${IDS.updateB}, ${IDS.teamB}, ${IDS.period}, 'Overview summary B secret', 'work B', 'next B', 'SUBMITTED', now())`;
+    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE week_number = 1)`;
+    await sql`DELETE FROM weekly_updates WHERE week_number = 1`;
+    await sql`INSERT INTO weekly_updates (id, team_id, week_number, summary, work_completed, next_steps, status, submitted_at) VALUES
+      (${IDS.updateA}, ${IDS.teamA}, 1, 'Overview summary A', 'work A', 'next A', 'SUBMITTED', now()),
+      (${IDS.updateB}, ${IDS.teamB}, 1, 'Overview summary B secret', 'work B', 'next B', 'SUBMITTED', now())`;
     await sql`INSERT INTO faculty_assignments (team_id, faculty_id) SELECT ${IDS.teamA}, id FROM faculty_profiles WHERE user_id = ${USERS.faculty1.id} ON CONFLICT DO NOTHING`;
   } finally {
     await sql.end();
@@ -36,7 +37,7 @@ async function cleanup() {
   try {
     await sql`DELETE FROM communities`;
     await sql`DELETE FROM project_status_history WHERE project_id IN (${IDS.projectA}, ${IDS.projectB})`;
-    await sql`UPDATE projects SET status = 'APPROVED', feedback = NULL WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
+    await sql`UPDATE projects SET status = 'APPROVED', feedback = NULL, started_at = NULL, completed_at = NULL WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
     await sql`INSERT INTO faculty_assignments (team_id, faculty_id) SELECT ${IDS.teamA}, id FROM faculty_profiles WHERE user_id = ${USERS.faculty1.id} ON CONFLICT DO NOTHING`;
   } finally {
     await sql.end();
@@ -71,7 +72,7 @@ test.describe('faculty overview', () => {
 
     // Drill-down is the existing G monitoring page; reviewing there changes the dashboard.
     await item.getByRole('link', { name: /Review weekly update/ }).click();
-    await expect(page).toHaveURL(`${APP}/faculty/teams/${IDS.teamA}#week-${IDS.period}`);
+    await expect(page).toHaveURL(`${APP}/faculty/teams/${IDS.teamA}#week-1`);
     const weekly = page.getByTestId('weekly-row').filter({ hasText: 'Overview summary A' });
     await expect(weekly).toBeFocused();
     await weekly.getByRole('button', { name: 'Review', exact: true }).click();

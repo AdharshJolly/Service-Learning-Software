@@ -34,22 +34,14 @@ export async function adminCreateCycle(admin: Session, name: string, extra: Reco
   return ((await res.json()) as { cycle: { id: string } }).cycle.id;
 }
 
-export async function adminCreatePeriod(admin: Session, cycleId: string, weekNumber: string) {
-  const res = await mutate('/api/reporting-periods', admin, 'POST', {
-    cycleId, weekNumber, startDate: '2027-01-01', endDate: '2027-01-07',
-  });
-  if (res.status !== 200) throw new Error(`createPeriod failed: ${res.status}`);
-  return ((await res.json()) as { period: { id: string } }).period.id;
-}
-
 export async function adminCreateTeam(admin: Session, name: string, cycleId: string, studentRollNumbers?: string[]) {
   const res = await mutate('/api/teams', admin, 'POST', { name, cycleId, studentRollNumbers });
   if (res.status !== 200) throw new Error(`createTeam failed: ${res.status}`);
   return ((await res.json()) as { team: { id: string } }).team.id;
 }
 
-export const weeklyBody = (teamId: string, reportingPeriodId: string, action: 'DRAFT' | 'SUBMIT', summary = 's') => ({
-  teamId, reportingPeriodId, summary, workCompleted: 'w', nextSteps: 'n', action,
+export const weeklyBody = (teamId: string, weekNumber: number, action: 'DRAFT' | 'SUBMIT', summary = 's') => ({
+  teamId, weekNumber, summary, workCompleted: 'w', nextSteps: 'n', action,
 });
 
 export { FX };

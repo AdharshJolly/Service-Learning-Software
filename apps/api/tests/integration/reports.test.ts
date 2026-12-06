@@ -26,7 +26,7 @@ beforeAll(async () => {
   ]);
 });
 
-/** Baseline: both projects IN_PROGRESS with a community; one OPEN period with a SUBMITTED update per team; no visits. */
+/** Baseline: both projects IN_PROGRESS with a community; started 3 days ago (week 1) with a SUBMITTED update per team; no visits. */
 beforeEach(async () => {
   await arrangeFieldWork();
   await withDb(async (db) => {
@@ -34,8 +34,7 @@ beforeEach(async () => {
     await db.execute(sql`DELETE FROM faculty_reviews`);
     await db.execute(sql`DELETE FROM weekly_updates WHERE id NOT IN (${FX.updateA}, ${FX.updateB})`);
     await db.execute(sql`UPDATE weekly_updates SET status = 'SUBMITTED', summary = CASE WHEN team_id = ${FX.teamA} THEN 'A summary' ELSE 'B summary' END, submitted_at = now()`);
-    await db.execute(sql`DELETE FROM reporting_periods WHERE id <> ${FX.period}`);
-    await db.execute(sql`UPDATE reporting_periods SET status = 'OPEN', end_date = now() + interval '6 days' WHERE id = ${FX.period}`);
+    await db.execute(sql`UPDATE projects SET started_at = now() - interval '3 days', completed_at = NULL WHERE id IN (${FX.projectA}, ${FX.projectB})`);
     await db.execute(sql`UPDATE teams SET created_at = now() - interval '90 days'`);
     await db.execute(sql`INSERT INTO faculty_assignments (team_id, faculty_id) SELECT ${FX.teamA}, id FROM faculty_profiles WHERE user_id = ${FX.users.faculty1.id} ON CONFLICT DO NOTHING`);
   });
@@ -352,8 +351,8 @@ describe('snapshot semantics', () => {
     await withDb(async (db) => {
       await db.execute(sql`UPDATE weekly_updates SET summary = 'A summary CHANGED AFTER' WHERE id = ${FX.updateA}`);
       await db.execute(sql`UPDATE projects SET title = 'Project A renamed' WHERE id = ${FX.projectA}`);
-      await db.execute(sql`INSERT INTO reporting_periods (id, cycle_id, week_number, start_date, end_date, status) VALUES ('00000000-0000-4000-8000-000000000121', ${FX.cycle}, 'Week 2', now() - interval '1 day', now() + interval '6 days', 'OPEN')`);
-      await db.execute(sql`INSERT INTO weekly_updates (team_id, reporting_period_id, summary, work_completed, next_steps, status, submitted_at) VALUES (${FX.teamA}, '00000000-0000-4000-8000-000000000121', 'Second week summary', 'w', 'n', 'SUBMITTED', now())`);
+      await db.execute(sql`UPDATE projects SET started_at = now() - interval '10 days' WHERE id = ${FX.projectA}`);
+      await db.execute(sql`INSERT INTO weekly_updates (team_id, week_number, summary, work_completed, next_steps, status, submitted_at) VALUES (${FX.teamA}, 2, 'Second week summary', 'w', 'n', 'SUBMITTED', now())`);
     });
     const visitB = await makeVisit(studentA, FX.projectA, { title: 'Visit after the report' });
     await makeEvidence(studentA, visitB, { name: 'after.png' });
@@ -399,8 +398,8 @@ describe('snapshot semantics', () => {
 describe('confidentiality', () => {
   it('draft weekly update text appears in neither artifact nor the stored snapshot; submitted text does', async () => {
     await withDb(async (db) => {
-      await db.execute(sql`INSERT INTO reporting_periods (id, cycle_id, week_number, start_date, end_date, status) VALUES ('00000000-0000-4000-8000-000000000122', ${FX.cycle}, 'Week 9', now() - interval '20 days', now() - interval '13 days', 'CLOSED')`);
-      await db.execute(sql`INSERT INTO weekly_updates (team_id, reporting_period_id, summary, work_completed, challenges, next_steps, status) VALUES (${FX.teamA}, '00000000-0000-4000-8000-000000000122', 'TOPSECRET-DRAFT-SUMMARY', 'TOPSECRET-DRAFT-WORK', 'TOPSECRET-DRAFT-CHALLENGE', 'TOPSECRET-DRAFT-NEXT', 'DRAFT')`);
+      await db.execute(sql`UPDATE projects SET started_at = now() - interval '20 days' WHERE id = ${FX.projectA}`);
+      await db.execute(sql`INSERT INTO weekly_updates (team_id, week_number, summary, work_completed, challenges, next_steps, status) VALUES (${FX.teamA}, 3, 'TOPSECRET-DRAFT-SUMMARY', 'TOPSECRET-DRAFT-WORK', 'TOPSECRET-DRAFT-CHALLENGE', 'TOPSECRET-DRAFT-NEXT', 'DRAFT')`);
     });
     for (const s of [faculty1, admin]) {
       const r = await create(s);

@@ -30,8 +30,6 @@ const ROUTES: Route[] = [
   { method: 'PATCH', path: `/api/projects/${MISSING}/status`, allowed: ALL, body: { status: 'APPROVED' } },
   { method: 'GET', path: '/api/students', allowed: ['ADMIN'] },
   { method: 'GET', path: '/api/faculty', allowed: ['ADMIN'] },
-  { method: 'GET', path: '/api/reporting-periods', allowed: ALL },
-  { method: 'POST', path: '/api/reporting-periods', allowed: ['ADMIN'], body: {} },
   { method: 'POST', path: '/api/weekly-updates', allowed: ['STUDENT'], body: {} },
   { method: 'POST', path: `/api/weekly-updates/${MISSING}/review`, allowed: ['FACULTY'], body: {} },
 ];
@@ -91,7 +89,7 @@ describe('other server-side authorization findings fixed in Milestone D', () => 
   it('students cannot pass another user id or team id to act on someone else (session identity only)', async () => {
     // No endpoint accepts a userId; the team in the body must be one the session user belongs to.
     const res = await mutate('/api/weekly-updates', sessions.STUDENT, 'POST', {
-      teamId: FX.teamB, reportingPeriodId: FX.period, summary: 's', workCompleted: 'w', nextSteps: 'n', action: 'SUBMIT', userId: FX.users.studentB.id,
+      teamId: FX.teamB, weekNumber: 1, summary: 's', workCompleted: 'w', nextSteps: 'n', action: 'SUBMIT', userId: FX.users.studentB.id,
     });
     expect(res.status).toBe(403);
   });
@@ -125,13 +123,12 @@ describe('validation at the boundary', () => {
     const base = { name: 'C', academicYear: '2026', department: 'CS' };
     expect((await mutate('/api/cycles', sessions.ADMIN, 'POST', { ...base, startDate: 'garbage', endDate: '2026-12-01' })).status).toBe(400);
     expect((await mutate('/api/cycles', sessions.ADMIN, 'POST', { ...base, startDate: '2026-12-01', endDate: '2026-01-01' })).status).toBe(400);
-    expect((await mutate('/api/reporting-periods', sessions.ADMIN, 'POST', { cycleId: FX.cycle, weekNumber: 'W', startDate: 'nope', endDate: '2026-01-01' })).status).toBe(400);
     expect((await mutate('/api/cycles', sessions.ADMIN, 'POST', { ...base, startDate: '2026-01-01', endDate: '2026-12-01' })).status).toBe(200);
   });
 
   it('bounds free-text fields', async () => {
     const res = await mutate('/api/weekly-updates', sessions.STUDENT, 'POST', {
-      teamId: FX.teamA, reportingPeriodId: FX.period, summary: 'x'.repeat(5001), workCompleted: 'w', nextSteps: 'n', action: 'DRAFT',
+      teamId: FX.teamA, weekNumber: 1, summary: 'x'.repeat(5001), workCompleted: 'w', nextSteps: 'n', action: 'DRAFT',
     });
     expect(res.status).toBe(400);
   });

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { sql } from '@service-learning/db';
-import { resetAndSeed, FX, setProjectStatus, withDb } from '../support/fixtures';
+import { resetAndSeed, FX, setProjectStatus, startProject, withDb } from '../support/fixtures';
 import { call, login, mutate, type Session } from '../support/http';
 import { arrangeFieldWork, code, makeEvidence, makeVisit } from '../support/field-work';
 import { rows } from '../support/domain';
@@ -21,20 +21,21 @@ beforeEach(async () => {
   await withDb(async (db) => {
     await db.execute(sql`DELETE FROM faculty_reviews`);
     await db.execute(sql`DELETE FROM weekly_updates WHERE id NOT IN (${FX.updateA}, ${FX.updateB})`);
-    await db.execute(sql`UPDATE weekly_updates SET status = 'SUBMITTED', summary = CASE WHEN team_id = ${FX.teamA} THEN 'A summary' ELSE 'B summary' END, submitted_at = now()`);
-    await db.execute(sql`DELETE FROM reporting_periods WHERE id <> ${FX.period}`);
-    await db.execute(sql`UPDATE reporting_periods SET status = 'OPEN', end_date = now() + interval '6 days' WHERE id = ${FX.period}`);
+    await db.execute(sql`UPDATE weekly_updates SET status = 'SUBMITTED', week_number = 1, summary = CASE WHEN team_id = ${FX.teamA} THEN 'A summary' ELSE 'B summary' END, submitted_at = now()`);
     await db.execute(sql`UPDATE teams SET created_at = now() - interval '90 days'`);
   });
+  // Both projects started 3 days ago: week 1 is the current week and holds the seeded update.
+  await startProject(FX.projectA, 3);
+  await startProject(FX.projectB, 3);
 });
 
 const monitoring = (s: Session | null, teamId: string) => call(`/api/teams/${teamId}/monitoring`, s ? { session: s } : {});
 type Mon = {
   team: { id: string; name: string; cycle: { name: string } | null }; members: { name: string; isLeader: boolean }[]; faculty: { name: string }[];
   project: { id: string; title: string; status: string; history: { toStatus: string }[] } | null; community: { name: string } | null;
-  weekly: { summary: Record<string, number>; periods: { period: { id: string; weekNumber: string }; progress: string; update: Record<string, unknown> | null; review: { remarks: string; reviewerName: string } | null }[] };
+  weekly: { summary: Record<string, number>; weeks: { week: { weekNumber: number }; progress: string; late: boolean; update: Record<string, unknown> | null; review: { remarks: string; reviewerName: string } | null }[] };
   fieldWork: { visitCount: number; evidenceCount: number; lastVisitAt: string | null; recentVisits: { id: string; title: string; evidence: Record<string, unknown>[] }[] };
-  attention: { code: string; reportingPeriodId?: string; weeklyUpdateId?: string }[];
+  attention: { code: string; weekNumber?: number; weeklyUpdateId?: string }[];
   recentActivity: { type: string; label: string }[];
 };
 const get = async (s: Session, teamId: string) => {
@@ -44,8 +45,6 @@ const get = async (s: Session, teamId: string) => {
 };
 const attentionCodes = async (s: Session, teamId: string) => (await get(s, teamId)).attention.map((a) => a.code).sort();
 const MISSING = '00000000-0000-4000-8000-0000000fffff';
-const addPeriod = (id: string, week: string, startOff: string, endOff: string, status = 'OPEN') =>
-  withDb((db) => db.execute(sql`INSERT INTO reporting_periods (id, cycle_id, week_number, start_date, end_date, status) VALUES (${id}, ${FX.cycle}, ${week}, now() + ${startOff}::interval, now() + ${endOff}::interval, ${status}::reporting_period_status)`));
 
 describe('authorization', () => {
   it('assigned faculty and admin may read; the response is the team they asked for', async () => {
@@ -151,23 +150,24 @@ describe('aggregation', () => {
     expect(JSON.stringify(m)).not.toMatch(/storageKey|contentSha256|storage_key|content_sha256/);
     expect(m.recentActivity.map((a) => a.type)).toEqual(expect.arrayContaining(['FIELD_VISIT_RECORDED', 'EVIDENCE_UPLOADED', 'WEEKLY_UPDATE_SUBMITTED']));
   });
-  it('lists weekly progress per expected period with review remarks, newest period first', async () => {
-    await addPeriod('00000000-0000-4000-8000-000000000121', 'Week 0', '-20 days', '-13 days', 'CLOSED');
+  it('lists weekly progress per week with review remarks, newest week first', async () => {
+    await startProject(FX.projectA, 10); // weeks 1 and 2; week 2 is current
     await withDb(async (db) => {
-      await db.execute(sql`INSERT INTO weekly_updates (id, team_id, reporting_period_id, summary, work_completed, next_steps, status, submitted_at) VALUES ('00000000-0000-4000-8000-000000000133', ${FX.teamA}, '00000000-0000-4000-8000-000000000121', 'old', 'old work', 'old next', 'REVIEWED', now() - interval '14 days')`);
+      await db.execute(sql`UPDATE weekly_updates SET week_number = 2 WHERE id = ${FX.updateA}`);
+      await db.execute(sql`INSERT INTO weekly_updates (id, team_id, week_number, summary, work_completed, next_steps, status, submitted_at) VALUES ('00000000-0000-4000-8000-000000000133', ${FX.teamA}, 1, 'old', 'old work', 'old next', 'REVIEWED', now() - interval '5 days')`);
       await db.execute(sql`INSERT INTO faculty_reviews (weekly_update_id, faculty_id, remarks) VALUES ('00000000-0000-4000-8000-000000000133', (SELECT id FROM faculty_profiles WHERE user_id = ${FX.users.faculty1.id}), 'Well done')`);
     });
     const m = await get(faculty1, FX.teamA);
-    expect(m.weekly.periods.map((p) => [p.period.weekNumber, p.progress])).toEqual([['Week 1', 'SUBMITTED'], ['Week 0', 'REVIEWED']]);
-    expect(m.weekly.periods[1]!.review).toMatchObject({ remarks: 'Well done', reviewerName: 'Faculty One' });
-    expect(m.weekly.periods[0]!.update).toMatchObject({ status: 'SUBMITTED', summary: 'A summary' });
+    expect(m.weekly.weeks.map((p) => [p.week.weekNumber, p.progress])).toEqual([[2, 'SUBMITTED'], [1, 'REVIEWED']]);
+    expect(m.weekly.weeks[1]!.review).toMatchObject({ remarks: 'Well done', reviewerName: 'Faculty One' });
+    expect(m.weekly.weeks[0]!.update).toMatchObject({ status: 'SUBMITTED', summary: 'A summary' });
     expect(m.weekly.summary).toMatchObject({ expected: 2, submitted: 1, reviewed: 1, missing: 0 });
   });
   it('shows that a draft exists but never its content', async () => {
     await withDb((db) => db.execute(sql`UPDATE weekly_updates SET status = 'DRAFT', submitted_at = NULL, summary = 'SECRET DRAFT TEXT' WHERE id = ${FX.updateA}`));
     const m = await get(faculty1, FX.teamA);
-    expect(m.weekly.periods[0]!.progress).toBe('DRAFT');
-    expect(m.weekly.periods[0]!.update).toMatchObject({ status: 'DRAFT' });
+    expect(m.weekly.weeks[0]!.progress).toBe('DRAFT');
+    expect(m.weekly.weeks[0]!.update).toMatchObject({ status: 'DRAFT' });
     expect(JSON.stringify(m)).not.toContain('SECRET DRAFT TEXT');
   });
   it('reflects the existing review workflow: reviewing moves the item out of attention', async () => {
@@ -176,29 +176,25 @@ describe('aggregation', () => {
     expect(res.status).toBe(200);
     const m = await get(faculty1, FX.teamA);
     expect(m.attention).toEqual([]);
-    expect(m.weekly.periods[0]).toMatchObject({ progress: 'REVIEWED', review: { remarks: 'Good' } });
+    expect(m.weekly.weeks[0]).toMatchObject({ progress: 'REVIEWED', review: { remarks: 'Good' } });
   });
 });
 
 describe('attention items (deterministic rules)', () => {
-  it('flags an unreviewed submission and links it to its update and period', async () => {
+  it('flags an unreviewed submission and links it to its update and week', async () => {
     const m = await get(faculty1, FX.teamA);
-    expect(m.attention).toEqual([expect.objectContaining({ code: 'WEEKLY_UPDATE_UNREVIEWED', weeklyUpdateId: FX.updateA, reportingPeriodId: FX.period })]);
+    expect(m.attention).toEqual([expect.objectContaining({ code: 'WEEKLY_UPDATE_UNREVIEWED', weeklyUpdateId: FX.updateA, weekNumber: 1 })]);
   });
-  it('flags a missing update only for an expected period that is over', async () => {
-    await addPeriod('00000000-0000-4000-8000-000000000122', 'Week 2', '-12 days', '-5 days');
-    await addPeriod('00000000-0000-4000-8000-000000000123', 'Week 3', '1 day', '8 days');
-    await addPeriod('00000000-0000-4000-8000-000000000124', 'Week 4 (draft)', '-30 days', '-25 days', 'DRAFT');
-    await withDb((db) => db.execute(sql`UPDATE teams SET created_at = now() - interval '60 days'`));
+  it('flags a missing update only for a week that is over', async () => {
+    await startProject(FX.projectA, 15); // weeks 1..3; week 3 is current
     const m = await get(faculty1, FX.teamA);
-    expect(m.attention.filter((a) => a.code === 'WEEKLY_UPDATE_MISSING').map((a) => a.reportingPeriodId)).toEqual(['00000000-0000-4000-8000-000000000122']);
-    expect(m.weekly.periods.find((p) => p.period.weekNumber === 'Week 3')!.progress).toBe('NOT_STARTED');
-    expect(m.weekly.periods.some((p) => p.period.weekNumber.includes('draft'))).toBe(false);
+    expect(m.attention.filter((a) => a.code === 'WEEKLY_UPDATE_MISSING').map((a) => a.weekNumber)).toEqual([2]);
+    expect(m.weekly.weeks.find((p) => p.week.weekNumber === 3)!.progress).toBe('NOT_STARTED');
+    expect(m.weekly.weeks.map((p) => p.week.weekNumber)).toEqual([3, 2, 1]);
   });
-  it('does not blame a team for periods that ended before it existed', async () => {
-    await addPeriod('00000000-0000-4000-8000-000000000125', 'Ancient', '-200 days', '-190 days', 'CLOSED');
-    expect((await get(faculty1, FX.teamA)).weekly.periods.map((p) => p.period.weekNumber)).toEqual(['Week 1']);
-    await withDb((db) => db.execute(sql`UPDATE teams SET created_at = now() - interval '300 days' WHERE id = ${FX.teamA}`));
+  it('a project that started this week owes nothing for earlier weeks', async () => {
+    expect((await get(faculty1, FX.teamA)).weekly.weeks.map((p) => p.week.weekNumber)).toEqual([1]);
+    await startProject(FX.projectA, 15);
     expect(await attentionCodes(faculty1, FX.teamA)).toEqual(['WEEKLY_UPDATE_MISSING', 'WEEKLY_UPDATE_UNREVIEWED']);
   });
   it('flags an outstanding revision request', async () => {

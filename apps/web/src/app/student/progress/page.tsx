@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import type { FacultyReview, ReportingPeriod, Team, WeeklyUpdate } from '@/lib/api/types';
+import type { FacultyReview, ProjectWeek, Team, WeeklyUpdate } from '@/lib/api/types';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,36 +14,41 @@ import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
 import { ChevronDown, MessageSquareText } from 'lucide-react';
-import { formatDateOnly, formatReportingDeadline, formatWeekLabel } from '@/lib/datetime';
+import { formatDateOnly, formatWeekDeadline, formatWeekLabel, formatWeekRange } from '@/lib/datetime';
 
 const DRAFT_FIELDS = ['summary', 'workCompleted', 'challenges', 'nextSteps'] as const;
 
-function draftKey(userId: string, teamId: string, periodId: string) {
-  return `weekly-draft:${userId}:${teamId}:${periodId}`;
+function draftKey(userId: string, teamId: string, weekNumber: number) {
+  return `weekly-draft:${userId}:${teamId}:${weekNumber}`;
 }
 
 interface ProgressData {
   userId: string;
   team: Team;
-  periods: ReportingPeriod[];
+  /** Newest first. Empty until the project is In progress. */
+  weeks: ProjectWeek[];
   updates: WeeklyUpdate[];
   reviews: FacultyReview[];
 }
 
-/** Several periods can be open at once (admins open each week; nothing closes them automatically), newest first. */
-function openPeriodsNewestFirst(periods: ReportingPeriod[]): ReportingPeriod[] {
-  return periods
-    .filter((p) => p.status === 'OPEN')
-    .sort((a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
+/** The API returns weeks oldest first; the page lists the current week first. */
+function newestFirst(weeks: ProjectWeek[]): ProjectWeek[] {
+  return [...weeks].sort((a, b) => b.weekNumber - a.weekNumber);
+}
+
+/** A week is late when its report was filed after the week ended, or when it is overdue and still unfiled. */
+function isWeekLate(week: ProjectWeek, update: WeeklyUpdate | null, now = Date.now()): boolean {
+  if (update?.status === 'SUBMITTED' || update?.status === 'REVIEWED') return !!update.isLate;
+  return Date.parse(week.end) < now;
 }
 
 export default function StudentProgressPage() {
   const [data, setData] = useState<ProgressData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  // One submit at a time; the notice belongs to the period whose form produced it.
-  const [submittingId, setSubmittingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ periodId: string; text: string; saved?: boolean } | null>(null);
+  // One submit at a time; the notice belongs to the week whose form produced it.
+  const [submittingWeek, setSubmittingWeek] = useState<number | null>(null);
+  const [notice, setNotice] = useState<{ weekNumber: number; text: string; saved?: boolean } | null>(null);
   const router = useRouter();
   const [requestedAnchor, setRequestedAnchor] = useState('');
 
@@ -60,10 +65,8 @@ export default function StudentProgressPage() {
         return;
       }
 
-      const periodsData = await api.getReportingPeriods();
       const updatesData = await api.getWeeklyUpdates(team.id);
-
-      setData({ userId: user.id, team, periods: periodsData.periods, updates: updatesData.updates, reviews: updatesData.reviews });
+      setData({ userId: user.id, team, weeks: newestFirst(updatesData.weeks), updates: updatesData.updates, reviews: updatesData.reviews });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load progress data');
     } finally {
@@ -86,27 +89,18 @@ export default function StudentProgressPage() {
   const linkedUpdate = requestedAnchor.startsWith('#update-')
     ? data?.updates.find((update) => update.id === requestedAnchor.slice(8))
     : undefined;
-  const targetAnchor = linkedUpdate ? `#period-${linkedUpdate.reportingPeriodId}` : requestedAnchor;
-
-  useEffect(() => {
-    if (loading || !targetAnchor) return;
-    const target = document.getElementById(targetAnchor.slice(1));
-    if (target?.tagName === 'LI') {
-      target.focus({ preventScroll: true });
-      target.scrollIntoView({ block: 'start' });
-    }
-  }, [loading, targetAnchor]);
+  const targetAnchor = linkedUpdate ? `#week-${linkedUpdate.weekNumber}` : requestedAnchor;
 
   async function handleSubmit(form: HTMLFormElement, action: 'DRAFT' | 'SUBMIT') {
     if (!data) return;
     const fd = new FormData(form);
-    const periodId = fd.get('reportingPeriodId') as string;
-    setSubmittingId(periodId);
+    const weekNumber = Number(fd.get('weekNumber'));
+    setSubmittingWeek(weekNumber);
     setNotice(null);
     try {
       const { update } = await api.saveWeeklyUpdate({
         teamId: data.team.id,
-        reportingPeriodId: periodId,
+        weekNumber,
         summary: fd.get('summary') as string,
         workCompleted: fd.get('workCompleted') as string,
         challenges: fd.get('challenges') as string,
@@ -114,85 +108,80 @@ export default function StudentProgressPage() {
         action,
       });
 
-      try { sessionStorage.removeItem(draftKey(data.userId, data.team.id, periodId)); } catch { /* Storage can be unavailable. */ }
+      try { sessionStorage.removeItem(draftKey(data.userId, data.team.id, weekNumber)); } catch { /* Storage can be unavailable. */ }
       setData((current) => current && ({
         ...current,
         updates: [...current.updates.filter((item) => item.id !== update.id), update],
       }));
-      setNotice({ periodId, text: action === 'DRAFT' ? 'Draft saved.' : 'Update submitted for review.', saved: true });
+      setNotice({ weekNumber, text: action === 'DRAFT' ? 'Draft saved.' : 'Update submitted for review.', saved: true });
     } catch (err: unknown) {
-      setNotice({ periodId, text: err instanceof Error ? err.message : 'Could not save the update' });
+      setNotice({ weekNumber, text: err instanceof Error ? err.message : 'Could not save the update' });
       if (err instanceof ApiError && err.status === 409) {
         // The update changed under us (e.g. a teammate submitted it): show the current server state.
-        const [updatesData, periodsData] = await Promise.all([
-          api.getWeeklyUpdates(data.team.id).catch(() => null),
-          api.getReportingPeriods().catch(() => null),
-        ]);
+        const updatesData = await api.getWeeklyUpdates(data.team.id).catch(() => null);
         setData((current) => current && ({
           ...current,
           updates: updatesData?.updates ?? current.updates,
           reviews: updatesData?.reviews ?? current.reviews,
-          periods: periodsData?.periods ?? current.periods,
+          weeks: updatesData ? newestFirst(updatesData.weeks) : current.weeks,
         }));
       }
     } finally {
-      setSubmittingId(null);
+      setSubmittingWeek(null);
     }
   }
 
   if (loading) return <LoadingState message="Loading your progress..." />;
   if (error || !data) return <ErrorState message={error ?? 'Weekly progress is unavailable.'} onRetry={load} />;
 
-  const openPeriods = openPeriodsNewestFirst(data?.periods ?? []);
-  const multiple = openPeriods.length > 1;
-  const linkedPeriod = openPeriods.find((period) => targetAnchor === `#period-${period.id}`);
-  const firstPeriodId = (linkedPeriod ?? openPeriods[0])?.id;
+  const currentWeekNumber = data.weeks[0]?.weekNumber;
+  const linkedWeek = data.weeks.find((week) => targetAnchor === `#week-${week.weekNumber}`);
+  const firstOpenWeek = (linkedWeek ?? data.weeks[0])?.weekNumber;
   const reviewsByUpdate = new Map<string, FacultyReview[]>();
-  for (const review of [...(data?.reviews ?? [])].sort((a, b) =>
+  for (const review of [...data.reviews].sort((a, b) =>
     Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id)
   )) {
     const reviews = reviewsByUpdate.get(review.weeklyUpdateId) ?? [];
     reviews.push(review);
     reviewsByUpdate.set(review.weeklyUpdateId, reviews);
   }
+  const updateForWeek = (weekNumber: number) => data.updates.find((u) => u.weekNumber === weekNumber) ?? null;
 
   return (
     <div className="space-y-2">
       <PageHeader title="Weekly progress" />
-      {notice && !openPeriods.some((period) => period.id === notice.periodId) && (
-        <InlineAlert tone={notice.saved ? 'success' : 'danger'}>{notice.text}</InlineAlert>
-      )}
 
       <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div>
-          {openPeriods.length === 0 ? (
-            <Section title="Reporting closed" description="No active reporting period">
+          {data.weeks.length === 0 ? (
+            <Section title="Weekly reports" description="Weeks start when your project is In progress">
               <EmptyState
-                title="No open reporting periods"
-                description="You can submit an update when the coordinator opens the next week. Check back then."
+                title="Your project hasn't started yet"
+                description="Weekly reports open once it moves to In progress."
               />
             </Section>
           ) : (
             <>
-              {multiple && (
-                <p className="mb-4 text-sm text-foreground-muted" data-testid="multiple-open-periods">
-                  {openPeriods.length} reporting periods are open. Each week has its own report below, newest first.
-                </p>
-              )}
+              <p className="mb-4 text-sm text-foreground-muted" data-testid="week-count">
+                {data.weeks.length === 1
+                  ? 'Your project is in week 1.'
+                  : `${data.weeks.length} weeks so far. Missed weeks can still be filed and will show as Late.`}
+              </p>
               <div className="relative space-y-3 border-l border-border pl-4 sm:pl-6">
-                {openPeriods.map((period) => {
-                  const update = data?.updates.find((u) => u.reportingPeriodId === period.id) ?? null;
-                  return <PeriodReport
-                    key={period.id}
-                    period={period}
+                {data.weeks.map((week) => {
+                  const update = updateForWeek(week.weekNumber);
+                  return <WeekReport
+                    key={week.weekNumber}
+                    week={week}
+                    current={week.weekNumber === currentWeekNumber}
                     update={update}
-                    initiallyOpen={period.id === firstPeriodId}
-                    linked={period.id === linkedPeriod?.id}
-                    storageKey={draftKey(data.userId, data.team.id, period.id)}
+                    initiallyOpen={week.weekNumber === firstOpenWeek}
+                    linked={week.weekNumber === linkedWeek?.weekNumber}
+                    storageKey={draftKey(data.userId, data.team.id, week.weekNumber)}
                     reviews={update ? reviewsByUpdate.get(update.id) : undefined}
-                    busy={submittingId !== null}
-                    submitting={submittingId === period.id}
-                    notice={notice?.periodId === period.id ? notice : null}
+                    busy={submittingWeek !== null}
+                    submitting={submittingWeek === week.weekNumber}
+                    notice={notice?.weekNumber === week.weekNumber ? notice : null}
                     onSubmit={handleSubmit}
                   />;
                 })}
@@ -202,18 +191,20 @@ export default function StudentProgressPage() {
         </div>
 
         <Section title="Submission history" description="Past updates and faculty feedback">
-          {(!data?.updates || data.updates.length === 0) ? (
+          {data.updates.length === 0 ? (
             <EmptyState title="No submissions yet" description="Submit your first weekly update from the report on this page." />
           ) : (
             <ul className="divide-y divide-border border-y border-border">
               {[...data.updates].sort((x, y) => new Date(y.updatedAt).getTime() - new Date(x.updatedAt).getTime()).map((u) => {
-                const period = data.periods.find((p) => p.id === u.reportingPeriodId);
                 const reviews = reviewsByUpdate.get(u.id);
                 return (
-                  <li key={u.id} id={period?.status !== 'OPEN' ? `period-${u.reportingPeriodId}` : undefined} tabIndex={-1} className="scroll-mt-4 space-y-2 py-4">
+                  <li key={u.id} className="space-y-2 py-4">
                     <div className="flex items-center justify-between gap-3">
-                      <span className="text-sm font-medium text-foreground">{period ? formatWeekLabel(period.weekNumber) : 'Week ?'}</span>
-                      <StatusBadge status={u.status as StatusType} showIcon={false} />
+                      <span className="text-sm font-medium text-foreground">{formatWeekLabel(u.weekNumber)}</span>
+                      <span className="flex items-center gap-2">
+                        {u.isLate && <StatusBadge status="LATE" showIcon={false} />}
+                        <StatusBadge status={u.status as StatusType} showIcon={false} />
+                      </span>
                     </div>
                     <p className="line-clamp-2 max-w-prose text-body-sm text-foreground-muted">{u.summary}</p>
                     <ReviewFeedback reviews={reviews} />
@@ -253,21 +244,23 @@ function ReviewFeedback({ reviews }: { reviews?: FacultyReview[] }) {
   );
 }
 
-function PeriodReport({ period, update, reviews, initiallyOpen, linked, storageKey, busy, submitting, notice, onSubmit }: {
-  period: ReportingPeriod;
+function WeekReport({ week, current, update, reviews, initiallyOpen, linked, storageKey, busy, submitting, notice, onSubmit }: {
+  week: ProjectWeek;
+  current: boolean;
   update: WeeklyUpdate | null;
   reviews?: FacultyReview[];
   initiallyOpen: boolean;
   linked: boolean;
   storageKey: string;
-  /** Some period's form is being saved; every form is disabled so two saves never race. */
+  /** Some week's form is being saved; every form is disabled so two saves never race. */
   busy: boolean;
   submitting: boolean;
   notice: { text: string; saved?: boolean } | null;
   onSubmit: (form: HTMLFormElement, action: 'DRAFT' | 'SUBMIT') => void;
 }) {
   const isLocked = update?.status === 'SUBMITTED' || update?.status === 'REVIEWED';
-  const anchor = `period-${period.id}`;
+  const late = isWeekLate(week, update);
+  const anchor = `week-${week.weekNumber}`;
   const reportRef = useRef<HTMLDetailsElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const savedVersion = update?.updatedAt ?? null;
@@ -312,17 +305,22 @@ function PeriodReport({ period, update, reviews, initiallyOpen, linked, storageK
       id={anchor}
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
-      className="group/period relative scroll-mt-4 rounded-lg border border-border bg-surface open:border-primary/35"
-      data-testid={`period-report-${period.weekNumber}`}
+      className="group/week relative scroll-mt-4 rounded-lg border border-border bg-surface open:border-primary/35"
+      data-testid={`week-report-${week.weekNumber}`}
     >
       <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-3 rounded-lg px-4 py-3 hover:bg-hover focus-visible:outline-focus [&::-webkit-details-marker]:hidden">
-        <span aria-hidden="true" className="absolute -left-[22px] top-6 size-[11px] rounded-full border-2 border-background bg-border-strong group-open/period:bg-primary sm:-left-[30px]" />
+        <span aria-hidden="true" className="absolute -left-[22px] top-6 size-[11px] rounded-full border-2 border-background bg-border-strong group-open/week:bg-primary sm:-left-[30px]" />
         <span className="min-w-0 flex-1">
-          <span className="block break-words text-h3">{formatWeekLabel(period.weekNumber)} report</span>
-          <span className="block text-sm text-foreground-muted">{formatReportingDeadline(period.endDate)}</span>
+          <span className="block break-words text-h3">
+            {formatWeekLabel(week.weekNumber)} report{current ? ' (current week)' : ''}
+          </span>
+          <span className="block text-sm text-foreground-muted">
+            {formatWeekRange(week.start, week.end)} · {formatWeekDeadline(week.end)}
+          </span>
         </span>
+        {late && <StatusBadge status="LATE" />}
         <StatusBadge status={update?.status ?? 'PENDING'} />
-        <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open/period:rotate-180" />
+        <ChevronDown aria-hidden="true" className="size-4 shrink-0 group-open/week:rotate-180" />
       </summary>
 
       <div className="space-y-4 border-t border-border p-4">
@@ -368,7 +366,11 @@ function PeriodReport({ period, update, reviews, initiallyOpen, linked, storageK
               onSubmit(event.currentTarget, 'SUBMIT');
             }}
           >
-            <input type="hidden" name="reportingPeriodId" value={period.id} />
+            <input type="hidden" name="weekNumber" value={week.weekNumber} />
+
+            {late && (
+              <p className="text-sm text-foreground-muted">This week has ended. You can still file it, and it will show as Late.</p>
+            )}
 
             <Field label="Summary of progress" error={fieldErrors.summary}>
               <Input

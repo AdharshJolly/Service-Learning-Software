@@ -5,7 +5,7 @@ import { Badge, type BadgeVariant } from '@/components/ui/badge';
 export type StatusType =
   | 'DRAFT' | 'PROPOSED' | 'PENDING' | 'SUBMITTED' | 'IN_PROGRESS' | 'ACTIVE'
   | 'NEEDS_REVISION' | 'APPROVED' | 'REVIEWED' | 'COMPLETED' | 'REJECTED'
-  | 'OPEN' | 'CLOSED' | 'INACTIVE';
+  | 'OPEN' | 'CLOSED' | 'INACTIVE' | 'LATE';
 
 interface StatusEntry {
   label: string;
@@ -29,6 +29,7 @@ export const STATUS_REGISTRY: Record<StatusType, StatusEntry> = {
   REJECTED: { label: 'Rejected', tone: 'danger', icon: XCircle },
   CLOSED: { label: 'Closed', tone: 'neutral', icon: Lock },
   INACTIVE: { label: 'Inactive', tone: 'neutral', icon: CircleSlash },
+  LATE: { label: 'Late', tone: 'warning', icon: AlertTriangle },
 };
 
 function humanize(raw: string) {

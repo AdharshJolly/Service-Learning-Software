@@ -21,7 +21,7 @@ The faculty dashboard (`/faculty/dashboard`) shows the state of every team a fac
 Scope comes only from the authenticated session. Query strings are ignored, so a client cannot choose a faculty or team. Response: `summary`, `teams` (sorted by attention count, then name) and `attention` (flat list, each item carrying its team id/name/project title for the link). No weekly update text is selected, drafts included; `lastActivityAt` ignores drafts.
 
 ## Query shape
-One scope query (teams + cycle), then five concurrent queries keyed by the scoped team ids: projects, communities, reporting periods of the teams' cycles, weekly update metadata, and a last-visit aggregate. The count does not grow with the number of teams; everything else is in-memory aggregation. No cache or materialized view: not needed at the expected scale.
+One scope query (teams + cycle), then five concurrent queries keyed by the scoped team ids: projects, communities, weekly update metadata, and a last-visit aggregate. The count does not grow with the number of teams; everything else is in-memory aggregation. No cache or materialized view: not needed at the expected scale.
 
 ## Rule reuse
 `domain/monitoring.ts` is the only definition of the seven attention rules and of which periods a team owes (`weeklyRows`, including the team-created-mid-cycle rule). The monitoring endpoint, the overview and the notification mapping all derive from it. `domain/faculty-overview.ts` only aggregates.

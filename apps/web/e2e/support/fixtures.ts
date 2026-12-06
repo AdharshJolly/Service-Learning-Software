@@ -18,7 +18,7 @@ export const USERS = {
 } as const;
 export const IDS = {
   cycle: id(100), teamA: id(101), teamB: id(102), projectA: id(111), projectB: id(112),
-  period: id(120), updateA: id(131), updateB: id(132),
+  updateA: id(131), updateB: id(132),
 };
 
 export const APP = 'https://app.service-learning.test';
@@ -169,6 +169,15 @@ export async function uiLogin(page: Page, email: string, password = PASSWORD) {
   await page.getByLabel('University email').fill(email);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: /sign in/i }).click();
+}
+
+/**
+ * Put both fixture projects in progress, started `daysAgo` days ago, so their weeks exist.
+ * Weeks are derived from started_at (week 1 = the first 7 days); nothing else is stored.
+ */
+export async function startProjects(sql: ReturnType<typeof testSql>, daysAgo = 3) {
+  await sql`UPDATE projects SET status = 'IN_PROGRESS', completed_at = NULL,
+    started_at = now() - make_interval(days => ${daysAgo}) WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
 }
 
 export async function resetAccountState() {

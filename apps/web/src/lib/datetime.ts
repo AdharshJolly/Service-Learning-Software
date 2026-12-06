@@ -94,14 +94,18 @@ export function clampInt(raw: string, min: number, max: number): number | null {
   return n >= min && n <= max ? n : null;
 }
 
-/** "Week 3" for a stored week label of "3"; a label already written as "Week 3" is not prefixed again. */
-export function formatWeekLabel(weekNumber: string): string {
-  const w = weekNumber.trim();
-  return /^week\b/i.test(w) ? w : `Week ${w}`;
+/** "Week 3" for a project week number. */
+export function formatWeekLabel(weekNumber: number): string {
+  return `Week ${weekNumber}`;
 }
 
-/** Open windows still accept submissions after their reporting deadline. */
-export function formatReportingDeadline(endDate: string, now = Date.now()) {
-  const date = formatDateOnly(endDate);
-  return Date.parse(endDate) < now ? `Overdue · Still open (due ${date})` : `Due ${date}`;
+/** "03 Jan to 09 Jan 2030" for a project week (start and end are ISO instants). */
+export function formatWeekRange(start: string, end: string): string {
+  return `${formatDateOnly(start)} to ${formatDateOnly(end)}`;
+}
+
+/** Weeks never close: a week past its end is still fillable, but a filing then shows as Late. */
+export function formatWeekDeadline(end: string, now = Date.now()) {
+  const date = formatDateOnly(end);
+  return Date.parse(end) < now ? `Overdue (was due ${date})` : `Due ${date}`;
 }

@@ -4,7 +4,8 @@ import { db } from '../../db';
 import { HttpError } from '../../errors';
 import { requireTeamAccess, isRelatedToTeam, isTeamMember } from '../../access';
 import type { UserRow } from '../../sessions';
-import { transactionWithEvents, periodWeekNumber } from '../../notifications/recorder';
+import { transactionWithEvents } from '../../notifications/recorder';
+import { weekFor, weeksFor, isLate } from '../../domain/weeks';
 import { logger } from '../../observability/logger';
 
 /**
@@ -14,14 +15,23 @@ import { logger } from '../../observability/logger';
 
 export async function listTeamWeeklyUpdates(user: UserRow, teamId: string) {
   await requireTeamAccess(user, teamId);
-  const updates = await db.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.teamId, teamId));
+  const [project] = await db.select({ startedAt: schema.projects.startedAt, completedAt: schema.projects.completedAt })
+    .from(schema.projects).where(eq(schema.projects.teamId, teamId)).limit(1);
+  const rawUpdates = await db.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.teamId, teamId));
+  const weeks = weeksFor(project?.startedAt ?? null, project?.completedAt ?? null, new Date());
+  const weekByNumber = new Map(weeks.map((w) => [w.weekNumber, w]));
+  // `isLate` is computed from the week's end and the submission time; it is never stored.
+  const updates = rawUpdates.map((u) => {
+    const week = weekByNumber.get(u.weekNumber);
+    return { ...u, isLate: week ? isLate(week, u.submittedAt) : false };
+  });
   const updateIds = updates.map(u => u.id);
   let reviews: (typeof schema.facultyReviews.$inferSelect)[] = [];
   if (updateIds.length > 0) {
     reviews = await db.select().from(schema.facultyReviews).where(inArray(schema.facultyReviews.weeklyUpdateId, updateIds))
       .orderBy(desc(schema.facultyReviews.createdAt), desc(schema.facultyReviews.id));
   }
-  return { updates, reviews };
+  return { updates, reviews, weeks };
 }
 
 /** Save a draft or submit (first submission or resubmission after a revision request), per `body.action`. */
@@ -33,22 +43,28 @@ export async function saveWeeklyUpdate(user: UserRow, body: WeeklyUpdateInput) {
   const targetStatus = body.action === 'SUBMIT' ? 'SUBMITTED' : 'DRAFT';
   const submittedAt = body.action === 'SUBMIT' ? new Date() : null;
 
-  // One transaction. Locks: team (share) pins its cycle against a concurrent cycle change, the period
-  // (share) pins it OPEN, and the existing update row (update) serializes writers so a stale request
-  // re-reads the committed state instead of overwriting it.
+  // One transaction. Locks: team (share) pins its membership, the project (share) pins its start/completion so the
+  // week calendar cannot shift mid-write, and the existing update row (update) serializes writers so a stale
+  // request re-reads the committed state instead of overwriting it.
+  let weekEnd: Date | null = null;
   const update = await transactionWithEvents(async (tx, emit) => {
     const [team] = await tx.select().from(schema.teams).where(eq(schema.teams.id, body.teamId)).for('share');
     if (!team) throw new HttpError(404, 'Team not found', 'NOT_FOUND');
     // Authorization is decided again under the team lock: a membership revoked while this request waited is honoured (audit F4).
     if (!(await isTeamMember(user.id, body.teamId, tx))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 
-    // The server derives the relationship: the period must belong to the team's own cycle.
-    const [period] = await tx.select().from(schema.reportingPeriods).where(eq(schema.reportingPeriods.id, body.reportingPeriodId)).for('share');
-    if (!period || period.cycleId !== team.cycleId) throw new HttpError(400, 'Invalid reporting period', 'INVALID_REPORTING_PERIOD');
-    if (period.status !== 'OPEN') throw new HttpError(409, 'Reporting period is not open', 'REPORTING_PERIOD_NOT_OPEN');
+    // The server derives the week: it exists only once the project has started, and never in the future.
+    const [project] = await tx.select().from(schema.projects).where(eq(schema.projects.teamId, body.teamId)).limit(1).for('share');
+    if (!project || !project.startedAt || (project.status !== 'IN_PROGRESS' && project.status !== 'COMPLETED')) {
+      throw new HttpError(409, 'Weekly reports open once the project is in progress', 'PROJECT_NOT_STARTED');
+    }
+    const submittedNow = new Date();
+    const week = weekFor(project.startedAt, project.completedAt, submittedNow, body.weekNumber);
+    if (!week) throw new HttpError(400, 'That week does not exist yet', 'INVALID_WEEK');
+    weekEnd = week.end;
 
     const [existing] = await tx.select().from(schema.weeklyUpdates)
-      .where(and(eq(schema.weeklyUpdates.teamId, body.teamId), eq(schema.weeklyUpdates.reportingPeriodId, body.reportingPeriodId)))
+      .where(and(eq(schema.weeklyUpdates.teamId, body.teamId), eq(schema.weeklyUpdates.weekNumber, body.weekNumber)))
       .limit(1)
       .for('update');
 
@@ -87,28 +103,28 @@ export async function saveWeeklyUpdate(user: UserRow, body: WeeklyUpdateInput) {
           type: lastReview ? 'WEEKLY_UPDATE_RESUBMITTED' : 'WEEKLY_UPDATE_SUBMITTED', actorUserId: user.id, teamId: team.id,
           entityType: 'weekly_update', entityId: row.id,
           occurrenceKey: lastReview ? `${row.id}:${lastReview.id}` : row.id,
-          payload: { weeklyUpdateId: row.id, reportingPeriodId: period.id, weekNumber: period.weekNumber },
+          payload: { weeklyUpdateId: row.id, weekNumber: row.weekNumber },
         });
       }
       return row;
     }
 
-    // First save for this team/period: if a concurrent request created it first, this one is stale.
+    // First save for this team/week: if a concurrent request created it first, this one is stale.
     const [row] = await tx.insert(schema.weeklyUpdates)
-      .values({ teamId: body.teamId, reportingPeriodId: body.reportingPeriodId, ...values })
-      .onConflictDoNothing({ target: [schema.weeklyUpdates.teamId, schema.weeklyUpdates.reportingPeriodId] })
+      .values({ teamId: body.teamId, weekNumber: week.weekNumber, ...values })
+      .onConflictDoNothing({ target: [schema.weeklyUpdates.teamId, schema.weeklyUpdates.weekNumber] })
       .returning();
     if (!row) throw new HttpError(409, 'Weekly update changed; reload and try again', 'WEEKLY_UPDATE_CONFLICT');
     if (body.action === 'SUBMIT') {
       await emit({
         type: 'WEEKLY_UPDATE_SUBMITTED', actorUserId: user.id, teamId: team.id, entityType: 'weekly_update', entityId: row.id,
-        occurrenceKey: row.id, payload: { weeklyUpdateId: row.id, reportingPeriodId: period.id, weekNumber: period.weekNumber },
+        occurrenceKey: row.id, payload: { weeklyUpdateId: row.id, weekNumber: row.weekNumber },
       });
     }
     return row;
   });
   logger.info('audit', { event: `weekly-update.${body.action === 'SUBMIT' ? 'submit' : 'save'}`, user: user.id, team: body.teamId, update: update.id });
-  return update;
+  return { ...update, isLate: weekEnd ? isLate({ end: weekEnd }, update.submittedAt) : false };
 }
 
 /** Faculty review: REVIEWED or NEEDS_REVISION. */
@@ -135,7 +151,7 @@ export async function reviewWeeklyUpdate(user: UserRow, updateId: string, body: 
     await emit({
       type: body.status === 'NEEDS_REVISION' ? 'WEEKLY_UPDATE_REVISION_REQUESTED' : 'WEEKLY_UPDATE_REVIEWED',
       actorUserId: user.id, teamId: update.teamId, entityType: 'weekly_update', entityId: updateId, occurrenceKey: created.id,
-      payload: { weeklyUpdateId: updateId, reportingPeriodId: update.reportingPeriodId, weekNumber: await periodWeekNumber(tx, update.reportingPeriodId) },
+      payload: { weeklyUpdateId: updateId, weekNumber: update.weekNumber },
     });
     return created;
   });

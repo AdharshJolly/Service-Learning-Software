@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { APP, IDS, USERS, apiFetch, resetAccountState, testSql, uiLogin } from './support/fixtures';
+import { APP, IDS, USERS, apiFetch, resetAccountState, startProjects, testSql, uiLogin } from './support/fixtures';
 import type { Page } from '@playwright/test';
 
 /**
@@ -21,16 +21,18 @@ async function arrange() {
     await sql`DELETE FROM field_visits`;
     await sql`DELETE FROM communities`;
     await sql`DELETE FROM project_status_history WHERE project_id IN (${IDS.projectA}, ${IDS.projectB})`;
-    await sql`UPDATE projects SET status = 'IN_PROGRESS', feedback = NULL, title = 'Project A' WHERE id = ${IDS.projectA}`;
-    await sql`UPDATE projects SET status = 'IN_PROGRESS', feedback = NULL, title = 'Project B' WHERE id = ${IDS.projectB}`;
+    await sql`UPDATE projects SET title = 'Project A' WHERE id = ${IDS.projectA}`;
+    await sql`UPDATE projects SET title = 'Project B' WHERE id = ${IDS.projectB}`;
+    await sql`UPDATE projects SET feedback = NULL WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
+    await startProjects(sql);
     await sql`INSERT INTO communities (project_id, name, location) VALUES (${IDS.projectA}, 'Community A', 'Village A'), (${IDS.projectB}, 'Community B', 'Village B')`;
 
-    // One SUBMITTED update per team in the fixture period (a fresh row each time).
-    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE reporting_period_id = ${IDS.period})`;
-    await sql`DELETE FROM weekly_updates WHERE reporting_period_id = ${IDS.period}`;
-    await sql`INSERT INTO weekly_updates (id, team_id, reporting_period_id, summary, work_completed, next_steps, status, submitted_at) VALUES
-      (${IDS.updateA}, ${IDS.teamA}, ${IDS.period}, 'Monitoring summary A', 'work A', 'next A', 'SUBMITTED', now()),
-      (${IDS.updateB}, ${IDS.teamB}, ${IDS.period}, 'Monitoring summary B secret', 'work B', 'next B', 'SUBMITTED', now())`;
+    // One SUBMITTED update per team for week 1 (a fresh row each time).
+    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE week_number = 1)`;
+    await sql`DELETE FROM weekly_updates WHERE week_number = 1`;
+    await sql`INSERT INTO weekly_updates (id, team_id, week_number, summary, work_completed, next_steps, status, submitted_at) VALUES
+      (${IDS.updateA}, ${IDS.teamA}, 1, 'Monitoring summary A', 'work A', 'next A', 'SUBMITTED', now()),
+      (${IDS.updateB}, ${IDS.teamB}, 1, 'Monitoring summary B secret', 'work B', 'next B', 'SUBMITTED', now())`;
 
     const [a] = await sql`SELECT id FROM student_profiles WHERE user_id = ${USERS.studentA.id}`;
     const [b] = await sql`SELECT id FROM student_profiles WHERE user_id = ${USERS.studentB.id}`;
@@ -52,7 +54,7 @@ async function cleanup() {
     await sql`DELETE FROM field_visits`;
     await sql`DELETE FROM communities`;
     await sql`DELETE FROM project_status_history WHERE project_id IN (${IDS.projectA}, ${IDS.projectB})`;
-    await sql`UPDATE projects SET status = 'APPROVED', feedback = NULL WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
+    await sql`UPDATE projects SET status = 'APPROVED', feedback = NULL, started_at = NULL, completed_at = NULL WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
   } finally {
     await sql.end();
   }

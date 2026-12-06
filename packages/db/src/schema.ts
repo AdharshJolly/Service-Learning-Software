@@ -191,6 +191,9 @@ export const projects = pgTable('projects', {
   description: text('description').notNull(),
   status: projectStatusEnum('status').default('PROPOSED').notNull(),
   feedback: text('feedback'),
+  // Weekly reporting runs from startedAt (APPROVED -> IN_PROGRESS) to completedAt (IN_PROGRESS -> COMPLETED); see domain/weeks.ts.
+  startedAt: timestamp('started_at', { withTimezone: true }),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
@@ -219,24 +222,13 @@ export const communities = pgTable('communities', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-export const reportingPeriodStatusEnum = pgEnum('reporting_period_status', ['DRAFT', 'OPEN', 'CLOSED']);
 export const weeklyUpdateStatusEnum = pgEnum('weekly_update_status', ['DRAFT', 'SUBMITTED', 'REVIEWED', 'NEEDS_REVISION']);
-
-export const reportingPeriods = pgTable('reporting_periods', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  cycleId: uuid('cycle_id').references(() => serviceLearningCycles.id).notNull(),
-  weekNumber: varchar('week_number', { length: 50 }).notNull(),
-  startDate: timestamp('start_date').notNull(),
-  endDate: timestamp('end_date').notNull(),
-  status: reportingPeriodStatusEnum('status').default('DRAFT').notNull(),
-  createdAt: timestamp('created_at').defaultNow().notNull(),
-  updatedAt: timestamp('updated_at').defaultNow().notNull(),
-});
 
 export const weeklyUpdates = pgTable('weekly_updates', {
   id: uuid('id').primaryKey().defaultRandom(),
   teamId: uuid('team_id').references(() => teams.id).notNull(),
-  reportingPeriodId: uuid('reporting_period_id').references(() => reportingPeriods.id).notNull(),
+  // 1-based week of the project, in rolling 7-day windows from projects.startedAt.
+  weekNumber: integer('week_number').notNull(),
   submittedById: uuid('submitted_by_id').references(() => studentProfiles.id), // Nullable until submitted
   summary: text('summary').notNull(),
   workCompleted: text('work_completed').notNull(),
@@ -247,7 +239,7 @@ export const weeklyUpdates = pgTable('weekly_updates', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 }, (t) => ({
-  unq: uniqueIndex('weekly_updates_team_period_idx').on(t.teamId, t.reportingPeriodId),
+  unq: uniqueIndex('weekly_updates_team_week_idx').on(t.teamId, t.weekNumber),
 }));
 
 export const facultyReviews = pgTable('faculty_reviews', {

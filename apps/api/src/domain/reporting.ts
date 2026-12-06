@@ -7,7 +7,7 @@
  * Reuse, not duplication: which weekly periods a team owes, where each stands, who needs attention and how a faculty
  * roll-up is summarised all come from ./monitoring and ./faculty-overview, the same functions the dashboards use.
  */
-import { summarizeWeekly, weeklyRows, type AttentionCode, type PeriodFacts, type UpdateFacts, type WeeklyProgress, type WeeklySummary } from './monitoring';
+import { summarizeWeekly, weeklyRows, type AttentionCode, type WeekFacts, type UpdateFacts, type WeeklyProgress, type WeeklySummary } from './monitoring';
 import { summarizeOverview, summarizeTeam, type OverviewSummary } from './faculty-overview';
 import type { ProjectStatus } from './project-workflow';
 
@@ -54,11 +54,12 @@ export interface TeamReportPayloadV1 {
 }
 
 export interface WeeklyPeriodV1 {
-  weekNumber: string;
+  weekNumber: number;
   startDate: string;
   endDate: string;
-  periodStatus: PeriodFacts['status'];
   progress: WeeklyProgress;
+  /** Submitted after the week ended (computed, never stored). */
+  late: boolean;
   /** null = the team has no update row. A DRAFT is present with its status only: draft text is the team's private working copy. */
   update: {
     status: UpdateFacts['status']; submittedAt: string | null;
@@ -85,7 +86,7 @@ export interface FacultyReportPayloadV1 {
   summary: OverviewSummary;
   teams: {
     name: string; cycleName: string | null; project: { title: string; status: ProjectStatus } | null; hasCommunity: boolean;
-    weekly: WeeklySummary; pendingReviews: number; attention: { code: AttentionCode; weekNumber: string | null }[];
+    weekly: WeeklySummary; pendingReviews: number; attention: { code: AttentionCode; weekNumber: number | null }[];
     visitCount: number; evidenceCount: number;
   }[];
 }
@@ -114,8 +115,8 @@ export interface TeamReportInput {
   project: { title: string; description: string; status: ProjectStatus; feedback: string | null; createdAt: Date; updatedAt: Date } | null;
   history: { fromStatus: ProjectStatus | null; toStatus: ProjectStatus; comment: string | null; createdAt: Date; id: string }[];
   community: { name: string; contactInfo: string | null; location: string | null } | null;
-  periods: (PeriodFacts & { id: string })[];
-  updates: { id: string; reportingPeriodId: string; status: UpdateFacts['status']; submittedAt: Date | null; summary: string; workCompleted: string; challenges: string | null; nextSteps: string }[];
+  weeks: WeekFacts[];
+  updates: { id: string; weekNumber: number; status: UpdateFacts['status']; submittedAt: Date | null; summary: string; workCompleted: string; challenges: string | null; nextSteps: string }[];
   reviews: { id: string; weeklyUpdateId: string; remarks: string; reviewedAt: Date; reviewerName: string }[];
   visits: { id: string; title: string; visitedAt: Date; purpose: string; outcome: string | null; createdAt: Date; createdByName: string | null }[];
   evidence: {
@@ -127,20 +128,19 @@ export interface TeamReportInput {
 export function buildTeamPayload(input: TeamReportInput): TeamReportPayloadV1 {
   const { now } = input;
 
-  // Weekly progress: exactly the periods the monitoring rules say the team owes (weeklyRows), oldest first.
-  const rows = weeklyRows(input.periods, input.updates, input.team.createdAt, now)
-    .sort((a, b) => a.period.startDate.getTime() - b.period.startDate.getTime() || cmp(a.period.weekNumber, b.period.weekNumber) || cmp(a.period.id, b.period.id));
+  // Weekly progress: exactly the weeks the monitoring rules say the team owes (weeklyRows), oldest first.
+  const rows = weeklyRows(input.weeks, input.updates, now).sort((a, b) => a.week.weekNumber - b.week.weekNumber);
   const updateById = new Map(input.updates.map((u) => [u.id, u]));
   // Newest review wins, as in the monitoring view; id breaks timestamp ties so the choice is deterministic.
   const latestReview = new Map<string, TeamReportInput['reviews'][number]>();
   for (const r of [...input.reviews].sort((a, b) => b.reviewedAt.getTime() - a.reviewedAt.getTime() || cmp(b.id, a.id))) {
     if (!latestReview.has(r.weeklyUpdateId)) latestReview.set(r.weeklyUpdateId, r);
   }
-  const periods: WeeklyPeriodV1[] = rows.map(({ period, update, progress }) => {
+  const periods: WeeklyPeriodV1[] = rows.map(({ week, update, progress, late }) => {
     const full = update ? updateById.get(update.id) : undefined;
     const review = full ? latestReview.get(full.id) : undefined;
     return {
-      weekNumber: period.weekNumber, startDate: iso(period.startDate), endDate: iso(period.endDate), periodStatus: period.status, progress,
+      weekNumber: week.weekNumber, startDate: iso(week.start), endDate: iso(week.end), progress, late,
       update: full ? {
         status: full.status,
         // A draft has no "submitted" moment worth reporting and its text is private to the team.
@@ -197,8 +197,8 @@ export interface FacultyReportInput {
   teams: {
     id: string; name: string; createdAt: Date; cycle: { id: string; name: string } | null;
     project: { id: string; title: string; status: ProjectStatus } | null; hasCommunity: boolean;
-    periods: (PeriodFacts & { id: string })[];
-    updates: { id: string; reportingPeriodId: string; status: UpdateFacts['status']; submittedAt: Date | null }[];
+    weeks: WeekFacts[];
+    updates: { id: string; weekNumber: number; status: UpdateFacts['status']; submittedAt: Date | null }[];
     visitCount: number; evidenceCount: number;
   }[];
 }
@@ -206,8 +206,8 @@ export interface FacultyReportInput {
 export function buildFacultyPayload(input: FacultyReportInput): FacultyReportPayloadV1 {
   const teams = [...input.teams].sort((a, b) => cmp(a.name, b.name) || cmp(a.id, b.id));
   const overviews = teams.map((t) => summarizeTeam({
-    now: input.now, teamCreatedAt: t.createdAt, teamId: t.id, name: t.name, cycle: t.cycle, project: t.project, hasCommunity: t.hasCommunity,
-    periods: t.periods, updates: t.updates, lastActivityAt: null,
+    now: input.now, teamId: t.id, name: t.name, cycle: t.cycle, project: t.project, hasCommunity: t.hasCommunity,
+    weeks: t.weeks, updates: t.updates, lastActivityAt: null,
   }));
   return {
     kind: 'FACULTY',
@@ -215,11 +215,10 @@ export function buildFacultyPayload(input: FacultyReportInput): FacultyReportPay
     summary: summarizeOverview(overviews),
     teams: teams.map((t, i) => {
       const o = overviews[i]!;
-      const weekOf = new Map(t.periods.map((p) => [p.id, p.weekNumber]));
       return {
         name: t.name, cycleName: t.cycle?.name ?? null, project: t.project ? { title: t.project.title, status: t.project.status } : null,
         hasCommunity: t.hasCommunity, weekly: o.weekly, pendingReviews: o.pendingReviews,
-        attention: o.attention.map((a) => ({ code: a.code, weekNumber: a.reportingPeriodId ? weekOf.get(a.reportingPeriodId) ?? null : null })),
+        attention: o.attention.map((a) => ({ code: a.code, weekNumber: a.weekNumber ?? null })),
         visitCount: t.visitCount, evidenceCount: t.evidenceCount,
       };
     }),
