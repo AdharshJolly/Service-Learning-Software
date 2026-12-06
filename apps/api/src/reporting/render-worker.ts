@@ -7,7 +7,9 @@ declare const self: {
   postMessage(message: unknown, transfer?: unknown[]): void;
 };
 
-self.onmessage = async (event) => {
+self.onmessage = (event) => { void handle(event); };
+
+async function handle(event: MessageEvent<{ snapshot: ReportSnapshot; format: ReportFormat }>): Promise<void> {
   try {
     const { snapshot, format } = event.data;
     const bytes = await rendererFor(snapshot.schemaVersion, format)(snapshot);
