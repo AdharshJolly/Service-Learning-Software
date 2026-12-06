@@ -4,6 +4,8 @@ set -euo pipefail
 cd ~/staging
 REPO_L=$(echo "$REPO" | tr 'A-Z' 'a-z')
 echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin >/dev/null
+# Never leave the registry token in ~/.docker/config.json on the VM.
+trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
 
 PREV_API=""; PREV_WEB=""
 if [ -f .env ]; then
@@ -30,7 +32,20 @@ write_env "ghcr.io/${REPO_L}-api:${SHA}" "ghcr.io/${REPO_L}-web:${SHA}"
 docker compose pull api web
 docker compose up -d db redis
 
-if docker compose run --rm -w /app/packages/db api bun run src/migrate.ts \
+# Staging holds dummy data only. RESET_DB=1 (manual workflow run) wipes the schema and reseeds.
+reset_and_seed() {
+  echo "RESET_DB=1: wiping the staging database."
+  docker compose stop api web
+  docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d service_learning \
+    -c "DROP SCHEMA IF EXISTS public CASCADE; DROP SCHEMA IF EXISTS drizzle CASCADE; CREATE SCHEMA public;"
+  docker compose exec -T redis redis-cli FLUSHALL >/dev/null
+  docker compose run --rm -w /app/packages/db api bun run src/migrate.ts
+  # The image sets NODE_ENV=production, which the seed refuses; override for this one run only.
+  docker compose run --rm -e NODE_ENV=staging -w /app/packages/db api bun run src/seed.ts
+}
+
+if { [ "${RESET_DB:-0}" != "1" ] || reset_and_seed; } \
+   && docker compose run --rm -w /app/packages/db api bun run src/migrate.ts \
    && docker compose up -d --remove-orphans; then
   for i in $(seq 1 30); do
     if docker compose exec -T api bun -e "const r=await fetch('http://localhost:3001/health/ready');process.exit(r.ok?0:1)" 2>/dev/null; then
@@ -43,7 +58,10 @@ if docker compose run --rm -w /app/packages/db api bun run src/migrate.ts \
 fi
 
 echo "Deploy failed; rolling back." >&2
-docker compose logs --tail=60 api >&2 || true
+# The Actions log may become public. With MAIL_PROVIDER=log the API logs invite and reset links
+# (live account tokens), so drop any line that could carry a credential. Full logs: `docker compose logs api` on the VM.
+docker compose logs --no-log-prefix --tail=60 api 2>&1 \
+  | grep -viE 'token|invite|reset|password|secret|cookie|authorization|session|https?://[^ ]*(accept|reset)' >&2 || true
 if [ -n "$PREV_API" ]; then
   write_env "$PREV_API" "$PREV_WEB"
   docker compose up -d
