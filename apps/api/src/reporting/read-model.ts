@@ -2,15 +2,16 @@
  * Authorized report read model (Milestone I; docs/reporting.md, ADR 19). Every function here takes the *snapshot
  * transaction* and an already-authorized scope; it reads, it never writes. Query shape (no N+1; the number of queries
  * does not grow with the data):
- *   TEAM    : 1 team row, then three concurrent rounds keyed only by that team (6: cycle, members, faculty, project, periods,
+ *   TEAM    : 1 team row, then three concurrent rounds keyed only by that team (5: cycle, members, faculty, project,
  *             updates), (4: reviews by update ids, community, status history, visits) and (1: live evidence by visit ids).
- *   FACULTY : 1 scope query, then 6 independent queries keyed by the scoped team ids (projects, communities, periods,
+ *   FACULTY : 1 scope query, then 5 independent queries keyed by the scoped team ids (projects, communities,
  *             updates WITHOUT text, visit counts, evidence counts).
  * Soft-deleted evidence is excluded in SQL here *and* again by the pure builder (defence in depth).
  */
 import { schema, eq, and, inArray, isNull, sql } from '@service-learning/db';
 import type { db } from '../db';
 import type { FacultyReportInput, TeamReportInput } from '../domain/reporting';
+import { weeksFor } from '../domain/weeks';
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -28,7 +29,7 @@ export async function readTeamReportInput(tx: Tx, teamId: string, now: Date): Pr
   const [team] = await tx.select().from(schema.teams).where(eq(schema.teams.id, teamId)).limit(1);
   if (!team) throw new ScopeGoneError();
 
-  const [[cycle], members, faculty, [project], periods, updates] = await Promise.all([
+  const [[cycle], members, faculty, [project], updates] = await Promise.all([
     tx.select().from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, team.cycleId)).limit(1),
     tx.select({ id: schema.studentProfiles.id, name: schema.studentProfiles.name, rollNumber: schema.studentProfiles.rollNumber, className: schema.studentProfiles.section })
       .from(schema.teamMembers).innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
@@ -37,7 +38,6 @@ export async function readTeamReportInput(tx: Tx, teamId: string, now: Date): Pr
       .from(schema.facultyAssignments).innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
       .where(eq(schema.facultyAssignments.teamId, team.id)),
     tx.select().from(schema.projects).where(eq(schema.projects.teamId, team.id)).limit(1),
-    tx.select().from(schema.reportingPeriods).where(eq(schema.reportingPeriods.cycleId, team.cycleId)),
     tx.select().from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.teamId, team.id)),
   ]);
 
@@ -76,8 +76,8 @@ export async function readTeamReportInput(tx: Tx, teamId: string, now: Date): Pr
       project: project ? { title: project.title, description: project.description, status: project.status, feedback: project.feedback, createdAt: project.createdAt, updatedAt: project.updatedAt } : null,
       history: history as TeamReportInput['history'],
       community: community ? { name: community.name, contactInfo: community.contactInfo, location: community.location } : null,
-      periods: periods.map((p) => ({ id: p.id, weekNumber: p.weekNumber, startDate: p.startDate, endDate: p.endDate, status: p.status })),
-      updates: updates.map((u) => ({ id: u.id, reportingPeriodId: u.reportingPeriodId, status: u.status, submittedAt: u.submittedAt, summary: u.summary, workCompleted: u.workCompleted, challenges: u.challenges, nextSteps: u.nextSteps })),
+      weeks: weeksFor(project?.startedAt ?? null, project?.completedAt ?? null, now),
+      updates: updates.map((u) => ({ id: u.id, weekNumber: u.weekNumber, status: u.status, submittedAt: u.submittedAt, summary: u.summary, workCompleted: u.workCompleted, challenges: u.challenges, nextSteps: u.nextSteps })),
       reviews, visits, evidence,
     },
   };
@@ -101,16 +101,14 @@ export async function readFacultyReportInput(tx: Tx, facultyProfileId: string | 
 
   if (teams.length === 0) return { input: { now, faculty, teams: [] }, facultyName: faculty?.name ?? null };
   const teamIds = teams.map((t) => t.id);
-  const cycleIds = [...new Set(teams.map((t) => t.cycleId))];
 
-  const [projects, communities, periods, updates, visitCounts, evidenceCounts] = await Promise.all([
-    tx.select({ id: schema.projects.id, teamId: schema.projects.teamId, title: schema.projects.title, status: schema.projects.status })
+  const [projects, communities, updates, visitCounts, evidenceCounts] = await Promise.all([
+    tx.select({ id: schema.projects.id, teamId: schema.projects.teamId, title: schema.projects.title, status: schema.projects.status, startedAt: schema.projects.startedAt, completedAt: schema.projects.completedAt })
       .from(schema.projects).where(inArray(schema.projects.teamId, teamIds)),
     tx.select({ teamId: schema.projects.teamId }).from(schema.communities)
       .innerJoin(schema.projects, eq(schema.communities.projectId, schema.projects.id)).where(inArray(schema.projects.teamId, teamIds)),
-    tx.select().from(schema.reportingPeriods).where(inArray(schema.reportingPeriods.cycleId, cycleIds)),
     // Deliberately no text columns: the faculty report never needs weekly update content (drafts stay private).
-    tx.select({ id: schema.weeklyUpdates.id, teamId: schema.weeklyUpdates.teamId, reportingPeriodId: schema.weeklyUpdates.reportingPeriodId, status: schema.weeklyUpdates.status, submittedAt: schema.weeklyUpdates.submittedAt })
+    tx.select({ id: schema.weeklyUpdates.id, teamId: schema.weeklyUpdates.teamId, weekNumber: schema.weeklyUpdates.weekNumber, status: schema.weeklyUpdates.status, submittedAt: schema.weeklyUpdates.submittedAt })
       .from(schema.weeklyUpdates).where(inArray(schema.weeklyUpdates.teamId, teamIds)),
     tx.select({ teamId: schema.projects.teamId, n: sql<number>`count(*)::int` })
       .from(schema.fieldVisits).innerJoin(schema.projects, eq(schema.fieldVisits.projectId, schema.projects.id))
@@ -124,10 +122,8 @@ export async function readFacultyReportInput(tx: Tx, facultyProfileId: string | 
   const hasCommunity = new Set(communities.map((c) => c.teamId));
   const visitsByTeam = new Map(visitCounts.map((v) => [v.teamId, v.n]));
   const evidenceByTeam = new Map(evidenceCounts.map((v) => [v.teamId, v.n]));
-  const periodsByCycle = new Map<string, FacultyReportInput['teams'][number]['periods']>();
-  for (const p of periods) periodsByCycle.set(p.cycleId, [...(periodsByCycle.get(p.cycleId) ?? []), { id: p.id, weekNumber: p.weekNumber, startDate: p.startDate, endDate: p.endDate, status: p.status }]);
   const updatesByTeam = new Map<string, FacultyReportInput['teams'][number]['updates']>();
-  for (const u of updates) updatesByTeam.set(u.teamId, [...(updatesByTeam.get(u.teamId) ?? []), { id: u.id, reportingPeriodId: u.reportingPeriodId, status: u.status, submittedAt: u.submittedAt }]);
+  for (const u of updates) updatesByTeam.set(u.teamId, [...(updatesByTeam.get(u.teamId) ?? []), { id: u.id, weekNumber: u.weekNumber, status: u.status, submittedAt: u.submittedAt }]);
 
   return {
     facultyName: faculty?.name ?? null,
@@ -138,7 +134,7 @@ export async function readFacultyReportInput(tx: Tx, facultyProfileId: string | 
         return {
           id: t.id, name: t.name, createdAt: t.createdAt, cycle: { id: t.cycleId, name: t.cycleName },
           project: p ? { id: p.id, title: p.title, status: p.status } : null, hasCommunity: hasCommunity.has(t.id),
-          periods: periodsByCycle.get(t.cycleId) ?? [], updates: updatesByTeam.get(t.id) ?? [],
+          weeks: weeksFor(p?.startedAt ?? null, p?.completedAt ?? null, now), updates: updatesByTeam.get(t.id) ?? [],
           visitCount: visitsByTeam.get(t.id) ?? 0, evidenceCount: evidenceByTeam.get(t.id) ?? 0,
         };
       }),

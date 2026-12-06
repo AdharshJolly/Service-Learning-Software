@@ -34,8 +34,7 @@ The core data flow relies on this hierarchy:
 
 The following schemas were added to support Weekly Progress Tracking:
 
-- `reporting_periods`: Defines the weeks or phases for which teams must submit updates. Belongs to a `cycleId`.
-- `weekly_updates`: Submitted by students (teams) for a specific `reportingPeriodId`. Includes summary, challenges, next steps. Uses a composite unique constraint on `(team_id, reporting_period_id)` to ensure one submission per team per week.
+- `weekly_updates`: Submitted by students (teams) for a specific `weekNumber`. Weeks are not stored: they are computed from `projects.started_at` (rolling 7-day weeks, ending at `completed_at`). Includes summary, work completed, next steps. Uses a composite unique constraint on `(team_id, week_number)` to ensure one submission per team per week. Late is computed (`submitted_at` after the week's end), never stored.
 - `reports` / `report_artifacts` (Milestone I, migration 0008): immutable report snapshots (jsonb payload, schema/renderer version, scope, who/when, per-user idempotency key) and one stored file per format (metadata + server-generated storage key; bytes are not in PostgreSQL). `UPDATE`/`DELETE` are refused by trigger. See [reporting.md](reporting.md).
 - `faculty_reviews`: Submitted by faculty to provide remarks on a `weekly_update`. Includes the faculty's `remarks` and status outcome (`REVIEWED` or `NEEDS_REVISION`).
 
@@ -50,7 +49,7 @@ Migrations are SQL files in `packages/db/drizzle/` and **are tracked in Git** (n
 - `bun run db:migrate` applies pending migrations (requires `DATABASE_URL`; there is no default database).
 - A fresh clone can recreate the schema with `bun install && bun run db:migrate`; the API integration tests do exactly this against an empty `*_test` database on every run.
 - Never edit an applied migration; add a new one. Never change a deployed database by hand.
-- `bun run db:seed` to insert realistic test data, including cycles, teams, projects, communities, and a reporting period.
+- `bun run db:seed` to insert realistic test data, including cycles, teams, projects, communities, and an in-progress project started 17 days ago (weeks 1 to 3). The seed truncates its tables first and refuses `NODE_ENV=production`.
 - Connection pool (Milestone J): `DB_POOL_MAX` (10), `DB_IDLE_TIMEOUT_SECONDS` (30), `DB_CONNECT_TIMEOUT_SECONDS` (10), `DB_STATEMENT_TIMEOUT_MS` (30000; 0 disables).
 - `apps/api/tests/infra/migrations.test.ts` proves a fresh database builds, a re-run is a no-op, and a database at an older migration with data upgrades. Backups and restore remain an operator task.
 
@@ -113,8 +112,8 @@ Migrations are SQL files in `packages/db/drizzle/` and **are tracked in Git** (n
 
 ## Constraints & Indexes
 - Authorization lookups are indexed: `team_members(student_id)` (unique, see above), `faculty_assignments(faculty_id)` (the composite primary keys already cover lookups by team).
-- Foreign Keys enforce relational integrity. Cross-table relationships a foreign key cannot express (`weekly_updates.reporting_period.cycle_id = weekly_updates.team.cycle_id`; a team with a project/updates may not change cycle) are verified in the API inside the writing transaction, with row locks (see [project-workflow.md](project-workflow.md)); they are **not** database constraints.
-- `weekly_updates (team_id, reporting_period_id)` is unique: one update per team per period; first-save races resolve through `ON CONFLICT DO NOTHING`.
+- Foreign Keys enforce relational integrity. Cross-table relationships a foreign key cannot express (a team with a project/updates may not change cycle) are verified in the API inside the writing transaction, with row locks (see [project-workflow.md](project-workflow.md)); they are **not** database constraints.
+- `weekly_updates (team_id, week_number)` is unique: one update per team per week; first-save races resolve through `ON CONFLICT DO NOTHING`.
 - `users.status` (`ACTIVE`/`INACTIVE`) is the account state; users are never deleted. Deactivation also stamps `sessions.revoked_at` for the user's live sessions.
 - Unique constraints on `roll_number`, `employee_id`, and `email`.
 - Indexes on `role`, `team_id`, `project_id` for quick lookups.

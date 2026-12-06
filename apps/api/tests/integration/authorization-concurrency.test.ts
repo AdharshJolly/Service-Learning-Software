@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { sql, schema, eq } from '@service-learning/db';
-import { resetAndSeed, withDb, FX } from '../support/fixtures';
+import { resetAndSeed, withDb, startProject, FX } from '../support/fixtures';
 import { login, mutate, type Session } from '../support/http';
 
 /**
@@ -32,7 +32,7 @@ async function waitForBlockedBackend(): Promise<void> {
 
 const submitBody = () => ({
   teamId: FX.teamA,
-  reportingPeriodId: FX.period,
+  weekNumber: 1,
   summary: 'late edit',
   workCompleted: 'work',
   nextSteps: 'next',
@@ -54,6 +54,7 @@ beforeEach(async () => {
   await resetAndSeed(process.env.TEST_DATABASE_URL!);
   // Make the seeded update editable so an un-revoked submit would genuinely write.
   await withDb((db) => db.execute(sql`UPDATE weekly_updates SET status = 'DRAFT', submitted_at = NULL WHERE id = ${FX.updateA}`));
+  await startProject(FX.projectA); // weekly reports exist only once the project is in progress
   student = await login(FX.users.studentA.email);
 });
 

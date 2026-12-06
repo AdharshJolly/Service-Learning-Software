@@ -27,6 +27,10 @@ Docs-only changes (`docs/`, `*.md`, `.github/dependabot.yml`, `LICENSE`) skip th
 
 Runs are serialised (`concurrency: deploy-staging`). To redeploy without a code change, re-run the workflow from the GitHub Actions tab.
 
+### Resetting staging data
+
+Staging holds dummy data only. To wipe and reseed it: GitHub Actions → "Deploy staging" → Run workflow → tick `reset_db`. Only this manual run resets; pushes never do. `deploy.sh` then stops api and web, drops the `public` and `drizzle` schemas, flushes Redis, re-runs migrations and runs the seed (with a one-run `NODE_ENV=staging` override, because the image's `production` setting makes the seed refuse). Seed users share the dummy password `password123`, and staging is public, so treat it as demo data only. If the reset fails, the rollback restores the previous image tags but cannot restore the wiped data.
+
 ## Repository secrets
 
 | Secret | Used for |

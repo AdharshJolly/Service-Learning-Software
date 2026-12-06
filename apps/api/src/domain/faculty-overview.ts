@@ -35,7 +35,7 @@ export function summarizeTeam(input: TeamOverviewInput): TeamOverview {
   const attention = deriveAttention(input);
   return {
     teamId: input.teamId, name: input.name, cycle: input.cycle, project: input.project, hasCommunity: input.hasCommunity,
-    weekly: summarizeWeekly(weeklyRows(input.periods, input.updates, input.teamCreatedAt, input.now)),
+    weekly: summarizeWeekly(weeklyRows(input.weeks, input.updates, input.now)),
     pendingReviews: pendingReviewCount(attention),
     attention,
     lastActivityAt: input.lastActivityAt,

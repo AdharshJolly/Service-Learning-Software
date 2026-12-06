@@ -17,14 +17,15 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
 import { StepIndicator, type Step } from '@/components/data/step-indicator';
 import { cn } from '@/lib/utils';
-import { formatReportingDeadline, formatWeekLabel } from '@/lib/datetime';
+import { formatWeekDeadline, formatWeekLabel } from '@/lib/datetime';
+import type { ProjectWeek, WeeklyUpdate } from '@/lib/api/types';
 
 const PROJECT_STEPS = ['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED'];
 const PROJECT_STEP_LABELS: Record<string, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected' };
 
 export default function StudentDashboard() {
   const router = useRouter();
-  const [data, setData] = useState<{ team: any, project: any, updates: any[], periods: any[], studentProfile?: any } | null>(null);
+  const [data, setData] = useState<{ team: any, project: any, updates: WeeklyUpdate[], weeks: ProjectWeek[], studentProfile?: any } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
@@ -43,17 +44,16 @@ export default function StudentDashboard() {
       if (team) {
         const teamDetail = await api.getTeam(team.id);
         const updatesData = await api.getWeeklyUpdates(team.id);
-        const periodsData = await api.getReportingPeriods();
 
         setData({
           team: teamDetail.team,
           project: teamDetail.project,
           updates: updatesData.updates,
-          periods: periodsData.periods,
+          weeks: [...updatesData.weeks].sort((a, b) => b.weekNumber - a.weekNumber),
           studentProfile
         });
       } else {
-        setData({ team: null, project: null, updates: [], periods: [], studentProfile });
+        setData({ team: null, project: null, updates: [], weeks: [], studentProfile });
       }
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) router.push('/login');
@@ -117,19 +117,18 @@ export default function StudentDashboard() {
     );
   }
 
-  // Several periods can be open at once; the newest is the "current" one and the rest are listed in the Weekly Action card.
-  const openPeriods = data.periods
-    .filter((p: any) => p.status === 'OPEN')
-    .sort((a: any, b: any) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
-  const activePeriod = openPeriods[0];
-  const updateFor = (periodId: string) => data.updates.find((u: any) => u.reportingPeriodId === periodId);
-  const pendingPeriods = openPeriods.filter((p: any) => {
-    const u = updateFor(p.id);
+  // Weeks run automatically while the project is In progress (newest first). Missed weeks stay fillable and show as Late.
+  const weeks = data.weeks;
+  const currentWeek = weeks[0];
+  const updateFor = (weekNumber: number) => data.updates.find((u) => u.weekNumber === weekNumber);
+  const pendingWeeks = weeks.filter((w) => {
+    const u = updateFor(w.weekNumber);
     return !u || u.status === 'DRAFT' || u.status === 'NEEDS_REVISION';
-  }).sort((a, b) => Date.parse(a.endDate) - Date.parse(b.endDate));
-  const dueNext = pendingPeriods[0];
+  }).sort((a, b) => a.weekNumber - b.weekNumber);
+  const dueNext = pendingWeeks[0];
   const dueWeek = dueNext ? formatWeekLabel(dueNext.weekNumber) : '';
-  const dueStatus = dueNext ? updateFor(dueNext.id)?.status ?? 'PENDING' : null;
+  const dueStatus = dueNext ? updateFor(dueNext.weekNumber)?.status ?? 'PENDING' : null;
+  const dueOverdue = dueNext ? Date.parse(dueNext.end) < Date.now() : false;
 
   const projectStatus: string | undefined = data.project?.status;
   const currentIdx = projectStatus ? PROJECT_STEPS.indexOf(projectStatus) : -1;
@@ -164,17 +163,18 @@ export default function StudentDashboard() {
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="break-words text-h2">{dueWeek} update</h3>
+                  {dueOverdue && <StatusBadge status="LATE" />}
                   <StatusBadge status={dueStatus} />
                 </div>
-                <p className="text-sm text-foreground-muted">{formatReportingDeadline(dueNext.endDate)}</p>
+                <p className="text-sm text-foreground-muted">{formatWeekDeadline(dueNext.end)}</p>
               </div>
-              <Link href={`/student/progress#period-${dueNext.id}`} className={cn(buttonClasses(), 'h-auto min-h-11 w-full whitespace-normal break-words py-2 text-center sm:w-auto')}>
+              <Link href={`/student/progress#week-${dueNext.weekNumber}`} className={cn(buttonClasses(), 'h-auto min-h-11 w-full whitespace-normal break-words py-2 text-center sm:w-auto')}>
                 {dueStatus === 'NEEDS_REVISION' ? 'Revise' : dueStatus === 'DRAFT' ? 'Continue' : 'Submit'} {dueWeek} update
                 <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </Link>
             </div>
           ) : (
-            <p className="text-sm text-foreground-muted">{activePeriod ? 'All open weeks are up to date.' : 'No reporting periods are open.'}</p>
+            <p className="text-sm text-foreground-muted">{currentWeek ? 'All weeks are up to date.' : 'Weekly reports open once your project is In progress.'}</p>
           )}
         </section>
 
@@ -258,20 +258,25 @@ export default function StudentDashboard() {
 
         <div className="min-w-0 xl:col-start-1">
           <section aria-labelledby="weekly-heading">
-            <SectionHeader title="Reporting weeks" id="weekly-heading" />
+            <SectionHeader title="Weekly reports" id="weekly-heading" />
             <Card className="shadow-none">
               <CardContent className="pt-5">
-                {!activePeriod ? (
-                  <p className="py-4 text-center text-sm text-foreground-muted">No active reporting period</p>
+                {!currentWeek ? (
+                  <p className="py-4 text-center text-sm text-foreground-muted">Weeks start when the project is In progress</p>
                 ) : (
                   <div className="space-y-4">
                     <ul className="divide-y divide-border border-y border-border">
-                      {openPeriods.map((p: any) => {
-                        const u = updateFor(p.id);
+                      {weeks.slice(0, 5).map((w) => {
+                        const u = updateFor(w.weekNumber);
+                        const filed = u?.status === 'SUBMITTED' || u?.status === 'REVIEWED';
+                        const late = filed ? !!u?.isLate : Date.parse(w.end) < Date.now();
                         return (
-                          <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                            <span className="text-sm text-foreground">{formatWeekLabel(p.weekNumber)}</span>
-                            {u ? <StatusBadge status={u.status as StatusType} /> : <StatusBadge status="PENDING" />}
+                          <li key={w.weekNumber} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                            <span className="text-sm text-foreground">{formatWeekLabel(w.weekNumber)}</span>
+                            <span className="flex items-center gap-2">
+                              {late && <StatusBadge status="LATE" />}
+                              <StatusBadge status={u ? (u.status as StatusType) : 'PENDING'} />
+                            </span>
                           </li>
                         );
                       })}

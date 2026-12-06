@@ -103,13 +103,11 @@ export interface TeamDetail {
   fieldWork?: FieldWorkFlags;
 }
 
-export interface ReportingPeriod {
-  id: string;
-  cycleId: string;
-  weekNumber: string;
-  startDate: string;
-  endDate: string;
-  status: 'DRAFT' | 'OPEN' | 'CLOSED';
+/** A week of a project, counted from its start (rolling 7 days). `end` is when a submission starts counting as late. */
+export interface ProjectWeek {
+  weekNumber: number;
+  start: string;
+  end: string;
 }
 
 export type WeeklyUpdateStatus = 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION';
@@ -117,7 +115,9 @@ export type WeeklyUpdateStatus = 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REV
 export interface WeeklyUpdate {
   id: string;
   teamId: string;
-  reportingPeriodId: string;
+  weekNumber: number;
+  /** Computed by the server: submitted after the week ended. */
+  isLate?: boolean;
   submittedById: string | null;
   summary: string;
   workCompleted: string;
@@ -200,14 +200,16 @@ export type AttentionCode =
 export interface AttentionItem {
   code: AttentionCode;
   message: string;
-  reportingPeriodId?: string;
+  weekNumber?: number;
   weeklyUpdateId?: string;
   since?: string;
 }
 
 export interface MonitoringWeeklyRow {
-  period: ReportingPeriod;
+  week: ProjectWeek;
   progress: WeeklyProgress;
+  /** Filed after the week ended. */
+  late: boolean;
   /** Drafts carry no content: they are the team's private working copy. */
   update: { id: string; status: WeeklyUpdateStatus; submittedAt: string | null; updatedAt: string; summary?: string; workCompleted?: string; challenges?: string | null; nextSteps?: string } | null;
   review: { remarks: string; reviewedAt: string; reviewerName: string } | null;
@@ -223,7 +225,7 @@ export interface TeamMonitoring {
   availableTransitions: ProjectStatus[];
   weekly: {
     summary: { expected: number; submitted: number; reviewed: number; needsRevision: number; missing: number; draft: number; notStarted: number };
-    periods: MonitoringWeeklyRow[];
+    weeks: MonitoringWeeklyRow[];
   };
   fieldWork: { visitCount: number; evidenceCount: number; lastVisitAt: string | null; recentVisits: FieldVisit[] };
   attention: AttentionItem[];

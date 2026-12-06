@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
 import { sql } from '@service-learning/db';
-import { resetAndSeed, FX, setProjectStatus, withDb } from '../support/fixtures';
+import { resetAndSeed, FX, setProjectStatus, startProject, withDb } from '../support/fixtures';
 import { call, login, mutate, type Session } from '../support/http';
-import { createStudent, rows, weeklyBody, adminCreatePeriod } from '../support/domain';
+import { createStudent, rows, weeklyBody } from '../support/domain';
 import { arrangeFieldWork, makeEvidence, makeVisit, visitBody } from '../support/field-work';
 import { notificationHub, type HubConnection } from '../../src/notifications/hub';
 import { transactionWithEvents } from '../../src/notifications/recorder';
@@ -18,6 +18,7 @@ beforeAll(async () => {
   await withDb(async (db) => {
     await db.execute(sql`INSERT INTO team_members (team_id, student_id) VALUES (${FX.teamA}, ${m.profileId})`);
   });
+  await startProject(FX.projectA, 75); // weeks 1..11 exist
   [admin, faculty1, faculty2, studentA, studentB, mate] = await Promise.all([
     login(FX.users.admin.email), login(FX.users.faculty1.email), login(FX.users.faculty2.email),
     login(FX.users.studentA.email), login(FX.users.studentB.email), login('k-mate@e2e.test'),
@@ -38,17 +39,17 @@ const list = async (s: Session, qs = '') => {
 };
 const unread = async (s: Session) => ((await (await call('/api/notifications/unread-count', { session: s })).json()) as { unreadCount: number }).unreadCount;
 
-const save = (s: Session, periodId: string, action: 'DRAFT' | 'SUBMIT') => mutate('/api/weekly-updates', s, 'POST', weeklyBody(FX.teamA, periodId, action, 'summary'));
+const save = (s: Session, week: number, action: 'DRAFT' | 'SUBMIT') => mutate('/api/weekly-updates', s, 'POST', weeklyBody(FX.teamA, week, action, 'summary'));
 const review = (s: Session, updateId: string, status: 'REVIEWED' | 'NEEDS_REVISION') =>
   mutate(`/api/weekly-updates/${updateId}/review`, s, 'POST', { remarks: 'remarks', status });
-const updateId = async (periodId: string) =>
-  (await rows<{ id: string }>(sql`SELECT id FROM weekly_updates WHERE team_id = ${FX.teamA} AND reporting_period_id = ${periodId}`))[0]!.id;
+const updateId = async (week: number) =>
+  (await rows<{ id: string }>(sql`SELECT id FROM weekly_updates WHERE team_id = ${FX.teamA} AND week_number = ${week}`))[0]!.id;
 
 beforeEach(clear);
 
 describe('weekly update events', () => {
   it('submit notifies the other team member and the assigned faculty, never the actor or unrelated users', async () => {
-    const p = await adminCreatePeriod(admin, FX.cycle, 'k-w7');
+    const p = 7;
     expect((await save(studentA, p, 'DRAFT')).status).toBe(200);
     expect(await allCount()).toBe(0); // drafts emit nothing
     expect((await save(studentA, p, 'SUBMIT')).status).toBe(200);
@@ -56,8 +57,8 @@ describe('weekly update events', () => {
     const [m] = await forUser(mateUserId);
     const [f] = await forUser(FX.users.faculty1.id);
     expect(m).toMatchObject({ type: 'WEEKLY_UPDATE_SUBMITTED', title: 'Weekly report submitted', actor_user_id: FX.users.studentA.id });
-    expect(m!.body).toBe('Student A submitted the weekly report for k-w7.');
-    expect(f!.body).toBe('Student A submitted the weekly report for k-w7 (Team A).');
+    expect(m!.body).toBe('Student A submitted the weekly report for Week 7.');
+    expect(f!.body).toBe('Student A submitted the weekly report for Week 7 (Team A).');
     expect(await forUser(FX.users.studentA.id)).toHaveLength(0);
     expect(await forUser(FX.users.studentB.id)).toHaveLength(0);
     expect(await forUser(FX.users.faculty2.id)).toHaveLength(0);
@@ -65,7 +66,7 @@ describe('weekly update events', () => {
   });
 
   it('review and revision request notify the team (not the reviewer); repeated revision requests each notify', async () => {
-    const p = await adminCreatePeriod(admin, FX.cycle, 'k-w8');
+    const p = 8;
     await save(studentA, p, 'SUBMIT');
     const id = await updateId(p);
     await clear();
@@ -90,7 +91,7 @@ describe('weekly update events', () => {
   });
 
   it('a rejected request (not editable, wrong team) emits nothing', async () => {
-    const p = await adminCreatePeriod(admin, FX.cycle, 'k-w9');
+    const p = 9;
     expect((await save(studentB, p, 'SUBMIT')).status).toBe(403);
     expect((await review(faculty2, FX.updateA, 'REVIEWED')).status).toBe(403);
     expect(await allCount()).toBe(0);
@@ -215,7 +216,8 @@ describe('transaction semantics', () => {
       notificationHub.subscribe(fake(FX.users.faculty2.id, f2)),
       notificationHub.subscribe(fake(FX.users.studentA.id, a)),
     ];
-    const p = await adminCreatePeriod(admin, FX.cycle, 'k-live');
+    await startProject(FX.projectA, 75);
+    const p = 2;
     await save(studentA, p, 'SUBMIT');
     offs.forEach((o) => o());
     expect(f1).toHaveLength(2);
@@ -239,7 +241,8 @@ describe('transaction semantics', () => {
   it('a deactivated member stops receiving notifications', async () => {
     await withDb(async (db) => { await db.execute(sql`UPDATE users SET status = 'INACTIVE' WHERE id = ${mateUserId}`); });
     try {
-      const p = await adminCreatePeriod(admin, FX.cycle, 'k-inactive');
+      await startProject(FX.projectA, 75);
+      const p = 3;
       await save(studentA, p, 'SUBMIT');
       expect(await forUser(mateUserId)).toHaveLength(0);
       expect(await forUser(FX.users.faculty1.id)).toHaveLength(1);

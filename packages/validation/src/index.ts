@@ -136,16 +136,10 @@ export const facultyClassAssignmentsSchema = z.object({
   assignments: z.array(z.object({ className: classNameField, groupId: z.string().uuid().nullable().default(null) })).max(200),
 });
 
-export const createReportingPeriodSchema = z.object({
-  cycleId: z.string().uuid(),
-  weekNumber: z.string().trim().min(1, 'Week number is required').max(50),
-  startDate: dateString,
-  endDate: dateString,
-}).refine(endNotBeforeStart, endNotBeforeStartIssue);
-
 export const weeklyUpdateSchema = z.object({
   teamId: z.string().uuid(),
-  reportingPeriodId: z.string().uuid(),
+  // Weeks are derived from the project's start (see the API's domain/weeks.ts); the client names one by number.
+  weekNumber: z.number().int().min(1).max(520),
   summary: z.string().max(5000),
   workCompleted: z.string().max(5000),
   challenges: z.string().max(5000).optional(),
@@ -218,7 +212,6 @@ export const rejectTeamChangeSchema = z.object({ note: z.string().trim().min(3, 
 // Browser-safe request contract types (input side of each schema, i.e. what a client sends).
 export type LoginInput = z.input<typeof loginSchema>;
 export type CreateCycleInput = z.input<typeof createCycleSchema>;
-export type CreateReportingPeriodInput = z.input<typeof createReportingPeriodSchema>;
 export type CreateTeamInput =z.input<typeof createTeamSchema>;
 export type BulkSetupInput = z.output<typeof bulkSetupSchema>;
 export type CreateUserInput = z.output<typeof createUserSchema>;
