@@ -54,12 +54,6 @@ async function teamCandidates(tx: Tx, teamId: string): Promise<Candidate[]> {
   return [...students, ...faculty].map((r) => ({ userId: r.userId, role: r.role as RecipientRole }));
 }
 
-/** Week label of a reporting period, for the sentence. */
-export async function periodWeekNumber(tx: Tx, reportingPeriodId: string): Promise<string | undefined> {
-  const [p] = await tx.select({ weekNumber: schema.reportingPeriods.weekNumber }).from(schema.reportingPeriods).where(eq(schema.reportingPeriods.id, reportingPeriodId)).limit(1);
-  return p?.weekNumber;
-}
-
 /**
  * Persist the domain event and one notification per recipient, inside the caller's transaction. If that transaction rolls
  * back, so do these rows. Returns the notifications actually created (a dedupe hit creates nothing).

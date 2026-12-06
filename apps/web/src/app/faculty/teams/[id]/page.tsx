@@ -10,7 +10,7 @@ import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
 import { Section } from '@/components/layout/section';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
-import { formatDateOnly, formatDateTimeLocal, formatReportingDeadline, formatWeekLabel } from '@/lib/datetime';
+import { formatDateOnly, formatDateTimeLocal, formatWeekDeadline, formatWeekLabel, formatWeekRange } from '@/lib/datetime';
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { PageHeader } from '@/components/layout/page-header';
 import { ChangeRequestsPanel } from '@/components/teams/change-requests-panel';
@@ -64,9 +64,9 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
       if (!loadedTeamId) return;
       const requested = window.location.hash.slice(1);
       const row = requested.startsWith('update-')
-        ? data?.weekly.periods.find((item) => item.update?.id === requested.slice(7))
+        ? data?.weekly.weeks.find((item) => item.update?.id === requested.slice(7))
         : undefined;
-      const anchor = row ? `week-${row.period.id}` : requested;
+      const anchor = row ? `week-${row.week.weekNumber}` : requested;
       const fallback = anchor.startsWith('visit-') ? 'field-visits' : (anchor.startsWith('week-') || anchor.startsWith('update-')) ? 'weekly-progress' : '';
       const target = document.getElementById(anchor) ?? document.getElementById(fallback);
       target?.focus({ preventScroll: true });
@@ -75,7 +75,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
     focusTarget();
     window.addEventListener('hashchange', focusTarget);
     return () => window.removeEventListener('hashchange', focusTarget);
-  }, [loadedTeamId, data?.weekly.periods]);
+  }, [loadedTeamId, data?.weekly.weeks]);
 
   async function handleReviewSubmit(e: React.FormEvent<HTMLFormElement>, updateId: string) {
     e.preventDefault();
@@ -127,7 +127,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
 
   const { project, community, weekly, fieldWork } = data;
   const transitions: string[] = data.availableTransitions;
-  const periodsWithContent = weekly.periods;
+  const weekRows = weekly.weeks;
 
   return (
     <div className="space-y-2">
@@ -148,7 +148,7 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
           ) : (
             <ul className="divide-y divide-border border-y border-border">
               {data.attention.map((a, i) => (
-                <li key={`${a.code}-${a.reportingPeriodId ?? i}`} data-testid="attention-item" data-code={a.code} className="py-3 text-sm">
+                <li key={`${a.code}-${a.weekNumber ?? i}`} data-testid="attention-item" data-code={a.code} className="py-3 text-sm">
                   <span className="font-medium text-foreground">{a.message}</span>
                   {a.since ? <span className="text-foreground-muted">, since {fmtDate(a.since)}</span> : null}
                 </li>
@@ -283,19 +283,23 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
             title="Weekly progress"
             description={`${weekly.summary.expected} expected, ${weekly.summary.reviewed} reviewed, ${weekly.summary.submitted} awaiting review, ${weekly.summary.needsRevision} need revision, ${weekly.summary.missing} missing`}
           >
-            {periodsWithContent.length === 0 ? (
-              <EmptyState title="No reporting periods" description="The admin has not opened reporting periods for this team's cycle. Weekly updates appear here once they do." />
+            {weekRows.length === 0 ? (
+              <EmptyState title="No weeks yet" description="Weekly updates appear here once the project is In progress." />
             ) : (
               <div className="divide-y divide-border border-y border-border">
-                {periodsWithContent.map((row: MonitoringWeeklyRow) => {
-                  const { update, review, period, progress } = row;
+                {weekRows.map((row: MonitoringWeeklyRow) => {
+                  const { update, review, week, progress, late } = row;
+                  const open = Date.parse(week.end) >= Date.now();
                   return (
-                    <div key={period.id} id={`week-${period.id}`} tabIndex={-1} data-testid="weekly-row" data-progress={progress} className="scroll-mt-4 space-y-5 py-5">
+                    <div key={week.weekNumber} id={`week-${week.weekNumber}`} tabIndex={-1} data-testid="weekly-row" data-progress={progress} data-late={late ? 'true' : 'false'} className="scroll-mt-4 space-y-5 py-5">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="space-y-1.5">
-                          <h3 className="text-h3 text-foreground">{formatWeekLabel(period.weekNumber)}</h3>
-                          <p className="text-caption text-foreground-muted">{period.status === 'OPEN' ? formatReportingDeadline(period.endDate) : `${fmtDate(period.startDate)} to ${fmtDate(period.endDate)}`}{update?.submittedAt ? `, submitted ${fmtDateTime(update.submittedAt)}` : ''}</p>
-                          <ProgressBadge progress={progress} />
+                          <h3 className="text-h3 text-foreground">{formatWeekLabel(week.weekNumber)}</h3>
+                          <p className="text-caption text-foreground-muted">{open ? formatWeekDeadline(week.end) : formatWeekRange(week.start, week.end)}{update?.submittedAt ? `, submitted ${fmtDateTime(update.submittedAt)}` : ''}</p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <ProgressBadge progress={progress} />
+                            {late && <StatusBadge status="LATE" />}
+                          </div>
                         </div>
                         {progress === 'SUBMITTED' && update && !reviewingId && (
                           <Button onClick={() => { setReviewingId(update.id); setReviewError(null); }} size="sm" variant="primary">
@@ -304,8 +308,8 @@ export default function FacultyTeamMonitoringPage({ params }: { params: { id: st
                         )}
                       </div>
 
-                      {progress === 'MISSING' && <p className="text-sm text-foreground-muted">No update was submitted for this period.</p>}
-                      {progress === 'NOT_STARTED' && <p className="text-sm text-foreground-muted">The period is open and the team has not started its update.</p>}
+                      {progress === 'MISSING' && <p className="text-sm text-foreground-muted">No update was submitted for this week.</p>}
+                      {progress === 'NOT_STARTED' && <p className="text-sm text-foreground-muted">The week is open and the team has not started its update.</p>}
                       {progress === 'DRAFT' && <p className="text-sm text-foreground-muted">The team has a draft that is not marked &quot;Ready for Review&quot; yet.</p>}
                       {update && update.status !== 'DRAFT' && (
                         <div className="grid gap-5 xl:grid-cols-2">

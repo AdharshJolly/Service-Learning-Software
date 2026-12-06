@@ -97,7 +97,7 @@ export function buildReportDocument(snapshot: ReportSnapshot): ReportDocument {
 
 // ---- Team report ---------------------------------------------------------------------------------------------------
 function periodTitle(p: WeeklyPeriodV1): string {
-  return `${p.weekNumber} (${fmtDate(p.startDate)} to ${fmtDate(p.endDate)})`;
+  return `Week ${p.weekNumber} (${fmtDate(p.startDate)} to ${fmtDate(p.endDate)})`;
 }
 
 function teamDocument(s: TeamReportSnapshot): ReportDocument {
@@ -151,19 +151,19 @@ function teamDocument(s: TeamReportSnapshot): ReportDocument {
       id: 'weekly', title: 'Weekly Progress',
       blocks: [
         { type: 'kv', rows: [
-          ['Reporting periods expected', String(weekly.summary.expected)], ['Submitted, awaiting review', String(weekly.summary.submitted)],
+          ['Weeks elapsed', String(weekly.summary.expected)], ['Submitted, awaiting review', String(weekly.summary.submitted)],
           ['Reviewed', String(weekly.summary.reviewed)], ['Revision requested', String(weekly.summary.needsRevision)],
           ['Missing', String(weekly.summary.missing)], ['Draft (not submitted)', String(weekly.summary.draft)], ['Not started', String(weekly.summary.notStarted)],
         ] },
         weekly.periods.length
           ? { type: 'records', items: weekly.periods.map((w) => ({
               title: periodTitle(w),
-              fields: [['Status', PROGRESS[w.progress]] as KV, ...(w.update?.submittedAt ? [['Submitted', fmtDateTime(w.update.submittedAt)] as KV] : [])],
+              fields: [['Status', w.late ? `${PROGRESS[w.progress]} (late)` : PROGRESS[w.progress]] as KV, ...(w.update?.submittedAt ? [['Submitted', fmtDateTime(w.update.submittedAt)] as KV] : [])],
               texts: w.update?.content
                 ? [['Summary', w.update.content.summary], ['Work completed', w.update.content.workCompleted], ['Challenges', orNotProvided(w.update.content.challenges)], ['Next steps', w.update.content.nextSteps]] as KV[]
                 : [[ 'Content', w.update?.status === 'DRAFT' ? 'A draft exists but has not been submitted; draft content is not included.' : w.progress === 'NOT_STARTED' ? 'No update has been submitted yet.' : 'No update was submitted.' ] as KV],
             })) }
-          : { type: 'paragraph', text: 'No reporting periods were expected of this team at the data cutoff.' },
+          : { type: 'paragraph', text: 'The project had not started at the data cutoff, so no weeks have elapsed.' },
       ],
     },
     {
@@ -249,7 +249,7 @@ function facultyDocument(s: FacultyReportSnapshot): ReportDocument {
       id: 'attention', title: 'Open Items',
       blocks: needing.length
         ? [{ type: 'records', items: needing.map((t) => ({
-            title: t.name, fields: [], texts: [['Open items', t.attention.map((a) => `${ATTENTION[a.code] ?? words(a.code)}${a.weekNumber ? ` (${a.weekNumber})` : ''}`).join('; ')] as KV],
+            title: t.name, fields: [], texts: [['Open items', t.attention.map((a) => `${ATTENTION[a.code] ?? words(a.code)}${a.weekNumber ? ` (Week ${a.weekNumber})` : ''}`).join('; ')] as KV],
           })) }]
         : [{ type: 'paragraph', text: NONE_RECORDED }],
     },

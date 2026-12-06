@@ -3,6 +3,7 @@ import { rateLimitByUser } from './rate-limit/middleware';
 import { loadOverviewFacts, loadScopedTeams } from './queries/faculty-overview';
 import type { UserRow } from './sessions';
 import { byAttention, summarizeOverview, summarizeTeam } from './domain/faculty-overview';
+import { weeksFor } from './domain/weeks';
 import type { Env } from './shared/env';
 
 /**
@@ -13,7 +14,7 @@ import type { Env } from './shared/env';
  * id that could widen the scope. Attention rules are NOT here: they live in domain/monitoring and are reused as-is.
  *
  * Query shape: 1 scope query, then 5 independent queries run concurrently, each keyed by the scoped team ids
- * (projects, communities, reporting periods of those teams' cycles, weekly updates WITHOUT their text, last-visit
+ * (projects with their start/completion dates, communities, weekly updates WITHOUT their text, last-visit
  * aggregate). Everything else is in-memory aggregation; the number of queries does not grow with the number of teams.
  */
 type Deps = { authMiddleware: MiddlewareHandler<Env>; roleMiddleware: (roles: string[]) => MiddlewareHandler<Env> };
@@ -29,15 +30,12 @@ export function registerFacultyOverviewRoutes(app: Hono<Env>, { authMiddleware, 
       return c.json({ generatedAt: now, summary: summarizeOverview([]), teams: [], attention: [] });
     }
     const teamIds = teams.map((t) => t.id);
-    const cycleIds = [...new Set(teams.map((t) => t.cycleId))];
 
-    const { projects, communities, periods, updates, visits } = await loadOverviewFacts(teamIds, cycleIds);
+    const { projects, communities, updates, visits } = await loadOverviewFacts(teamIds);
 
     const projectByTeam = new Map(projects.map((p) => [p.teamId, p]));
     const communityTeams = new Set(communities.map((x) => x.teamId));
     const lastVisit = new Map(visits.map((v) => [v.teamId, v.last ? new Date(v.last) : null]));
-    const periodsByCycle = new Map<string, typeof periods>();
-    for (const p of periods) periodsByCycle.set(p.cycleId, [...(periodsByCycle.get(p.cycleId) ?? []), p]);
     const updatesByTeam = new Map<string, typeof updates>();
     for (const u of updates) updatesByTeam.set(u.teamId, [...(updatesByTeam.get(u.teamId) ?? []), u]);
 
@@ -49,11 +47,11 @@ export function registerFacultyOverviewRoutes(app: Hono<Env>, { authMiddleware, 
         ...teamUpdates.filter((u) => u.status !== 'DRAFT').map((u) => u.updatedAt), // a draft's timestamp is private to the team
       ].filter((d): d is Date => !!d).map((d) => d.getTime());
       return summarizeTeam({
-        now, teamCreatedAt: t.createdAt, teamId: t.id, name: t.name, cycle: { id: t.cycleId, name: t.cycleName },
+        now, teamId: t.id, name: t.name, cycle: { id: t.cycleId, name: t.cycleName },
         project: project ? { id: project.id, title: project.title, status: project.status } : null,
         hasCommunity: communityTeams.has(t.id),
-        periods: (periodsByCycle.get(t.cycleId) ?? []).map((p) => ({ id: p.id, weekNumber: p.weekNumber, startDate: p.startDate, endDate: p.endDate, status: p.status })),
-        updates: teamUpdates.map((u) => ({ id: u.id, reportingPeriodId: u.reportingPeriodId, status: u.status, submittedAt: u.submittedAt })),
+        weeks: weeksFor(project?.startedAt ?? null, project?.completedAt ?? null, now),
+        updates: teamUpdates.map((u) => ({ id: u.id, weekNumber: u.weekNumber, status: u.status, submittedAt: u.submittedAt })),
         lastActivityAt: times.length ? new Date(Math.max(...times)) : null,
       });
     }).sort(byAttention);
