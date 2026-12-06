@@ -22,10 +22,10 @@ function teamInput(over: Partial<TeamReportInput> = {}): TeamReportInput {
     project: { title: 'Clean water monitoring', description: LONG, status: 'IN_PROGRESS', feedback: 'Looks good', createdAt: d('2026-01-10'), updatedAt: d('2026-02-01') },
     history: [{ id: 'h1', fromStatus: null, toStatus: 'PROPOSED', comment: null, createdAt: d('2026-01-10') }],
     community: { name: 'Village NGO', contactInfo: 'ngo@example.org', location: 'Bengaluru' },
-    periods: Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, weekNumber: `Week ${i + 1}`, startDate: d(`2026-0${i + 2}-01`), endDate: d(`2026-0${i + 2}-07`), status: 'CLOSED' as const })),
+    weeks: Array.from({ length: 5 }, (_, i) => ({ weekNumber: i + 1, start: d(`2026-0${i + 2}-01`), end: d(`2026-0${i + 2}-07`) })),
     updates: [
-      { id: 'u0', reportingPeriodId: 'p0', status: 'REVIEWED', submittedAt: d('2026-02-07'), summary: LONG, workCompleted: 'Built the water sensor prototype', challenges: null, nextSteps: 'Deploy the sensors' },
-      { id: 'u1', reportingPeriodId: 'p1', status: 'DRAFT', submittedAt: null, summary: 'HIDDEN-DRAFT', workCompleted: 'HIDDEN-DRAFT', challenges: null, nextSteps: 'HIDDEN-DRAFT' },
+      { id: 'u0', weekNumber: 1, status: 'REVIEWED', submittedAt: d('2026-02-07'), summary: LONG, workCompleted: 'Built the water sensor prototype', challenges: null, nextSteps: 'Deploy the sensors' },
+      { id: 'u1', weekNumber: 2, status: 'DRAFT', submittedAt: null, summary: 'HIDDEN-DRAFT', workCompleted: 'HIDDEN-DRAFT', challenges: null, nextSteps: 'HIDDEN-DRAFT' },
     ],
     reviews: [{ id: 'r0', weeklyUpdateId: 'u0', remarks: 'Excellent progress on the sensor build', reviewedAt: d('2026-02-09'), reviewerName: 'Dr. John Doe' }],
     visits: Array.from({ length: 4 }, (_, i) => ({ id: `v${i}`, title: `Site visit ${i + 1}`, visitedAt: d(`2026-03-0${i + 1}`), purpose: `Survey the pump ${i + 1} ${LONG.slice(0, 150)}`, outcome: i % 2 ? null : 'Pump surveyed', createdAt: d(`2026-03-0${i + 1}`), createdByName: 'Asha Rao' })),
@@ -49,7 +49,7 @@ const facultySnapshot = (): ReportSnapshot => ({
     now, faculty: { name: 'Dr. John Doe', department: 'CS' },
     teams: Array.from({ length: 30 }, (_, i) => ({
       id: `t${i}`, name: `Team ${String(i).padStart(2, '0')}`, createdAt: d('2026-01-05'), cycle: { id: 'c', name: 'Cycle' }, project: { id: `p${i}`, title: `Project number ${i} with a long descriptive title`, status: 'IN_PROGRESS' as const },
-      hasCommunity: i % 2 === 0, periods: [{ id: 'p0', weekNumber: 'Week 1', startDate: d('2026-02-01'), endDate: d('2026-02-07'), status: 'CLOSED' as const }], updates: [], visitCount: i, evidenceCount: i * 2,
+      hasCommunity: i % 2 === 0, weeks: [{ weekNumber: 1, start: d('2026-02-01'), end: d('2026-02-07') }], updates: [], visitCount: i, evidenceCount: i * 2,
     })),
   }),
 });

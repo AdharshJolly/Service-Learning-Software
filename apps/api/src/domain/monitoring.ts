@@ -4,51 +4,39 @@
  * data by one of the documented rules below; there is no scoring and nothing subjective.
  */
 import type { ProjectStatus } from './project-workflow';
+import { isLate, isOverdue } from './weeks';
 
 export type UpdateStatus = 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION';
-export type PeriodStatus = 'DRAFT' | 'OPEN' | 'CLOSED';
 
-export interface PeriodFacts { id: string; weekNumber: string; startDate: Date; endDate: Date; status: PeriodStatus }
-export interface UpdateFacts { id: string; reportingPeriodId: string; status: UpdateStatus; submittedAt: Date | null }
+/** A derived project week (domain/weeks.ts); only the fields the rules need. */
+export interface WeekFacts { weekNumber: number; start: Date; end: Date }
+export interface UpdateFacts { id: string; weekNumber: number; status: UpdateStatus; submittedAt: Date | null }
 
-/** What the team has done for one reporting period, as faculty should read it. */
+/** What the team has done for one week, as faculty should read it. */
 export type WeeklyProgress = 'NOT_STARTED' | 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION' | 'MISSING';
 
-/** A period is over once it is CLOSED or its end date has passed. */
-export const isPeriodOver = (p: Pick<PeriodFacts, 'status' | 'endDate'>, now: Date) => p.status === 'CLOSED' || p.endDate.getTime() < now.getTime();
-
-/**
- * Periods the team is expected to report on: not DRAFT (not yet in effect) and not already over before the team
- * existed (a team created mid-cycle owes nothing for earlier weeks) — unless it did report on them anyway.
- */
-export function isExpectedPeriod(p: PeriodFacts, teamCreatedAt: Date, hasUpdate: boolean): boolean {
-  if (p.status === 'DRAFT') return false;
-  return hasUpdate || p.endDate.getTime() >= teamCreatedAt.getTime();
-}
-
-export function weeklyProgress(period: PeriodFacts, update: UpdateFacts | undefined, now: Date): WeeklyProgress {
-  const over = isPeriodOver(period, now);
+export function weeklyProgress(week: WeekFacts, update: UpdateFacts | undefined, now: Date): WeeklyProgress {
+  const over = isOverdue(week, now);
   if (!update) return over ? 'MISSING' : 'NOT_STARTED';
-  // A draft is private to the team: it counts as "nothing submitted" once the period is over.
+  // A draft is private to the team: it counts as "nothing submitted" once the week is over.
   if (update.status === 'DRAFT') return over ? 'MISSING' : 'DRAFT';
   return update.status;
 }
 
-/** One expected reporting period with the team's update for it (if any) and what that amounts to. */
-export interface WeeklyRow { period: PeriodFacts; update: UpdateFacts | undefined; progress: WeeklyProgress }
+/** One week the team owes, with the team's update for it (if any), what that amounts to, and whether it was filed late. */
+export interface WeeklyRow { week: WeekFacts; update: UpdateFacts | undefined; progress: WeeklyProgress; late: boolean }
 
 /**
- * The single definition of "which periods does this team owe, and where does each stand". Order follows `periods`.
- * Used by the team monitoring view, the attention rules and the faculty overview, so they cannot disagree.
+ * The single definition of "which weeks does this team owe, and where does each stand". Weeks come from the project's
+ * start (domain/weeks.ts), so there is no admin-defined calendar. Order follows `weeks`. Used by the team monitoring
+ * view, the attention rules and the faculty overview, so they cannot disagree.
  */
-export function weeklyRows(periods: PeriodFacts[], updates: UpdateFacts[], teamCreatedAt: Date, now: Date): WeeklyRow[] {
-  const byPeriod = new Map(updates.map((u) => [u.reportingPeriodId, u]));
-  return periods
-    .filter((p) => isExpectedPeriod(p, teamCreatedAt, byPeriod.has(p.id)))
-    .map((period) => {
-      const update = byPeriod.get(period.id);
-      return { period, update, progress: weeklyProgress(period, update, now) };
-    });
+export function weeklyRows(weeks: WeekFacts[], updates: UpdateFacts[], now: Date): WeeklyRow[] {
+  const byWeek = new Map(updates.map((u) => [u.weekNumber, u]));
+  return weeks.map((week) => {
+    const update = byWeek.get(week.weekNumber);
+    return { week, update, progress: weeklyProgress(week, update, now), late: !!update && update.status !== 'DRAFT' && isLate(week, update.submittedAt) };
+  });
 }
 
 export interface WeeklySummary { expected: number; submitted: number; reviewed: number; needsRevision: number; missing: number; draft: number; notStarted: number }
@@ -78,19 +66,18 @@ export type AttentionCode =
 export interface AttentionItem {
   code: AttentionCode;
   message: string;
-  /** Set for items about one reporting period / weekly update, so the UI can link to it. */
-  reportingPeriodId?: string;
+  /** Set for items about one week / weekly update, so the UI can link to it. */
+  weekNumber?: number;
   weeklyUpdateId?: string;
-  /** Date the condition arose from, where one exists (submission time, period end). */
+  /** Date the condition arose from, where one exists (submission time, week end). */
   since?: Date;
 }
 
 export interface AttentionInput {
   now: Date;
-  teamCreatedAt: Date;
   project: { status: ProjectStatus } | null;
   hasCommunity: boolean;
-  periods: PeriodFacts[];
+  weeks: WeekFacts[];
   updates: UpdateFacts[];
 }
 
@@ -100,13 +87,13 @@ export interface AttentionInput {
  *  - PROJECT_AWAITING_DECISION    project is PROPOSED: faculty can approve or reject it.
  *  - PROJECT_AWAITING_START       project is APPROVED: faculty can start it.
  *  - COMMUNITY_MISSING            project is IN_PROGRESS but has no community, which blocks recording visits (COMMUNITY_REQUIRED).
- *  - WEEKLY_UPDATE_MISSING        an expected period is over and has no submitted update.
+ *  - WEEKLY_UPDATE_MISSING        a week has ended with no submitted update (a draft does not count).
  *  - WEEKLY_UPDATE_UNREVIEWED     the update is SUBMITTED (its current submission is not yet reviewed).
  *  - WEEKLY_REVISION_OUTSTANDING  faculty asked for a revision that has not been resubmitted.
  * No rule exists for field visits: the domain does not require any (docs/field-visits-evidence.md), so none is invented.
  */
 export function deriveAttention(input: AttentionInput): AttentionItem[] {
-  const { now, project, periods, updates } = input;
+  const { now, project, weeks, updates } = input;
   const items: AttentionItem[] = [];
   if (!project) {
     items.push({ code: 'NO_PROJECT', message: 'The team has not proposed a project yet.' });
@@ -118,13 +105,13 @@ export function deriveAttention(input: AttentionInput): AttentionItem[] {
     }
   }
 
-  for (const { period, update, progress } of weeklyRows(periods, updates, input.teamCreatedAt, now)) {
+  for (const { week, update, progress } of weeklyRows(weeks, updates, now)) {
     if (progress === 'MISSING') {
-      items.push({ code: 'WEEKLY_UPDATE_MISSING', message: `No weekly update was submitted for ${period.weekNumber}.`, reportingPeriodId: period.id, since: period.endDate });
+      items.push({ code: 'WEEKLY_UPDATE_MISSING', message: `No weekly update was submitted for Week ${week.weekNumber}.`, weekNumber: week.weekNumber, since: week.end });
     } else if (progress === 'SUBMITTED') {
-      items.push({ code: 'WEEKLY_UPDATE_UNREVIEWED', message: `The update for ${period.weekNumber} is waiting for review.`, reportingPeriodId: period.id, weeklyUpdateId: update!.id, since: update!.submittedAt ?? undefined });
+      items.push({ code: 'WEEKLY_UPDATE_UNREVIEWED', message: `The update for Week ${week.weekNumber} is waiting for review.`, weekNumber: week.weekNumber, weeklyUpdateId: update!.id, since: update!.submittedAt ?? undefined });
     } else if (progress === 'NEEDS_REVISION') {
-      items.push({ code: 'WEEKLY_REVISION_OUTSTANDING', message: `A revision was requested for ${period.weekNumber} and has not been resubmitted.`, reportingPeriodId: period.id, weeklyUpdateId: update!.id });
+      items.push({ code: 'WEEKLY_REVISION_OUTSTANDING', message: `A revision was requested for Week ${week.weekNumber} and has not been resubmitted.`, weekNumber: week.weekNumber, weeklyUpdateId: update!.id });
     }
   }
   return items;

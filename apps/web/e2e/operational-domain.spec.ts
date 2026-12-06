@@ -1,28 +1,22 @@
 import { test, expect, type Page } from '@playwright/test';
-import { APP, IDS, USERS, apiFetch, apiLogin, resetAccountState, testSql, uiLogin } from './support/fixtures';
+import { APP, IDS, USERS, apiFetch, apiLogin, resetAccountState, startProjects, testSql, uiLogin } from './support/fixtures';
 
 /**
  * Milestone E: cycle/period visibility, weekly-update lifecycle + conflicts, faculty review scope and the
  * admin account lifecycle, through the real UI and real API. State is arranged directly in the TEST database.
  */
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString().padStart(12, '0')}`;
-const E = { period: id(121), otherCycle: id(140), otherPeriod: id(141) };
-
+const OTHER_CYCLE = id(140);
 async function arrange() {
   const sql = testSql();
   try {
-    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE reporting_period_id = ${E.period})`;
-    await sql`DELETE FROM weekly_updates WHERE reporting_period_id = ${E.period}`;
-    await sql`DELETE FROM reporting_periods WHERE id IN (${E.period}, ${E.otherPeriod})`;
-    await sql`DELETE FROM service_learning_cycles WHERE id = ${E.otherCycle}`;
-    // Exactly one OPEN period for this team so the progress page is deterministic.
-    await sql`UPDATE reporting_periods SET status = 'CLOSED' WHERE id = ${IDS.period}`;
-    await sql`INSERT INTO reporting_periods (id, cycle_id, week_number, start_date, end_date, status)
-      VALUES (${E.period}, ${IDS.cycle}, 'E2E', now() - interval '1 day', now() + interval '6 days', 'OPEN')`;
+    await sql`DELETE FROM service_learning_cycles WHERE id = ${OTHER_CYCLE}`;
     await sql`INSERT INTO service_learning_cycles (id, name, academic_year, department, start_date, end_date, status)
-      VALUES (${E.otherCycle}, 'Unrelated E2E Cycle', '2030', 'Other', now(), now() + interval '30 days', 'ACTIVE')`;
-    await sql`INSERT INTO reporting_periods (id, cycle_id, week_number, start_date, end_date, status)
-      VALUES (${E.otherPeriod}, ${E.otherCycle}, 'Unrelated', now(), now() + interval '7 days', 'OPEN')`;
+      VALUES (${OTHER_CYCLE}, 'Unrelated E2E Cycle', '2030', 'Other', now(), now() + interval '30 days', 'ACTIVE')`;
+    // Projects started 3 days ago: exactly week 1 exists, so the progress page is deterministic.
+    await startProjects(sql);
+    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE team_id = ${IDS.teamA})`;
+    await sql`DELETE FROM weekly_updates WHERE team_id = ${IDS.teamA}`;
   } finally {
     await sql.end();
   }
@@ -31,11 +25,14 @@ async function arrange() {
 async function restore() {
   const sql = testSql();
   try {
-    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE reporting_period_id = ${E.period})`;
-    await sql`DELETE FROM weekly_updates WHERE reporting_period_id = ${E.period}`;
-    await sql`DELETE FROM reporting_periods WHERE id IN (${E.period}, ${E.otherPeriod})`;
-    await sql`DELETE FROM service_learning_cycles WHERE id = ${E.otherCycle}`;
-    await sql`UPDATE reporting_periods SET status = 'OPEN' WHERE id = ${IDS.period}`;
+    await sql`DELETE FROM service_learning_cycles WHERE id = ${OTHER_CYCLE}`;
+    await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE team_id = ${IDS.teamA})`;
+    await sql`DELETE FROM weekly_updates WHERE team_id = ${IDS.teamA}`;
+    await sql`UPDATE projects SET status = 'APPROVED', started_at = NULL, completed_at = NULL WHERE id IN (${IDS.projectA}, ${IDS.projectB})`;
+    // Seeded SUBMITTED week-1 update other specs (RBAC) rely on.
+    await sql`INSERT INTO weekly_updates (id, team_id, week_number, submitted_by_id, summary, work_completed, next_steps, status, submitted_at)
+      SELECT ${IDS.updateA}, ${IDS.teamA}, 1, sp.id, 'A summary', 'A work', 'A next', 'SUBMITTED', now()
+      FROM student_profiles sp WHERE sp.user_id = ${USERS.studentA.id}`;
   } finally {
     await sql.end();
   }
@@ -44,7 +41,7 @@ async function restore() {
 async function update() {
   const sql = testSql();
   try {
-    const [u] = await sql`SELECT id, status, summary FROM weekly_updates WHERE team_id = ${IDS.teamA} AND reporting_period_id = ${E.period}`;
+    const [u] = await sql`SELECT id, status, summary FROM weekly_updates WHERE team_id = ${IDS.teamA} AND week_number = 1`;
     return u as { id: string; status: string; summary: string } | undefined;
   } finally {
     await sql.end();
@@ -54,8 +51,8 @@ async function update() {
 async function seedUpdate(status: string, summary = 'Seeded summary') {
   const sql = testSql();
   try {
-    await sql`INSERT INTO weekly_updates (team_id, reporting_period_id, summary, work_completed, next_steps, status, submitted_at)
-      VALUES (${IDS.teamA}, ${E.period}, ${summary}, 'work', 'next', ${status}::weekly_update_status, now())`;
+    await sql`INSERT INTO weekly_updates (team_id, week_number, summary, work_completed, next_steps, status, submitted_at)
+      VALUES (${IDS.teamA}, 1, ${summary}, 'work', 'next', ${status}::weekly_update_status, now())`;
   } finally {
     await sql.end();
   }
@@ -78,18 +75,16 @@ test.describe('student', () => {
     const csrf = await apiLogin(page, USERS.studentA.email);
     const cycles = await apiFetch(page, '/api/cycles');
     expect(cycles.body.cycles.map((c: { id: string }) => c.id)).toEqual([IDS.cycle]);
-    const periods = await apiFetch(page, '/api/reporting-periods');
-    const periodIds = periods.body.periods.map((p: { id: string }) => p.id);
-    expect(periodIds).toContain(E.period);
-    expect(periodIds).not.toContain(E.otherPeriod);
+    const weeks = await apiFetch(page, `/api/teams/${IDS.teamA}/weekly-updates`);
+    expect(weeks.body.weeks.map((w: { weekNumber: number }) => w.weekNumber)).toEqual([1]);
     expect((await apiFetch(page, `/api/teams/${IDS.teamB}/weekly-updates`)).status).toBe(403);
-    // the API refuses a period of an unrelated cycle even though the student can name its id
-    const wrongCycle = await apiFetch(page, '/api/weekly-updates', {
+    // a week that has not begun yet is refused
+    const futureWeek = await apiFetch(page, '/api/weekly-updates', {
       method: 'POST', csrf,
-      body: { teamId: IDS.teamA, reportingPeriodId: E.otherPeriod, summary: 's', workCompleted: 'w', nextSteps: 'n', action: 'DRAFT' },
+      body: { teamId: IDS.teamA, weekNumber: 9, summary: 's', workCompleted: 'w', nextSteps: 'n', action: 'DRAFT' },
     });
-    expect(wrongCycle.status).toBe(400);
-    expect(wrongCycle.body.code).toBe('INVALID_REPORTING_PERIOD');
+    expect(futureWeek.status).toBe(400);
+    expect(futureWeek.body.code).toBe('INVALID_WEEK');
 
     await page.goto('/student/progress');
     await fillProgress(page, 'Draft summary');
@@ -111,7 +106,7 @@ test.describe('student', () => {
 
     // a teammate submits it in another session while this form is still open
     const sql = testSql();
-    try { await sql`UPDATE weekly_updates SET status = 'SUBMITTED', summary = 'Teammate submitted' WHERE team_id = ${IDS.teamA} AND reporting_period_id = ${E.period}`; }
+    try { await sql`UPDATE weekly_updates SET status = 'SUBMITTED', summary = 'Teammate submitted' WHERE team_id = ${IDS.teamA} AND week_number = 1`; }
     finally { await sql.end(); }
 
     await page.getByLabel('Summary of Progress').fill('Stale overwrite attempt');
@@ -128,8 +123,6 @@ test.describe('faculty', () => {
     const csrf = await apiLogin(page, USERS.faculty1.email);
     const cycles = await apiFetch(page, '/api/cycles');
     expect(cycles.body.cycles.map((c: { id: string }) => c.id)).toEqual([IDS.cycle]);
-    const periods = await apiFetch(page, '/api/reporting-periods');
-    expect(periods.body.periods.map((p: { id: string }) => p.id)).not.toContain(E.otherPeriod);
 
     // unrelated team's update (assigned to faculty2)
     const foreign = await apiFetch(page, `/api/weekly-updates/${IDS.updateB}/review`, { method: 'POST', csrf, body: { remarks: 'x', status: 'REVIEWED' } });
@@ -209,7 +202,7 @@ test.describe('admin', () => {
     expect(self.status).toBe(409);
     expect(self.body.code).toBe('CANNOT_DEACTIVATE_SELF');
 
-    const move = await apiFetch(page, `/api/teams/${IDS.teamA}`, { method: 'PATCH', csrf, body: { name: 'Team A', cycleId: E.otherCycle } });
+    const move = await apiFetch(page, `/api/teams/${IDS.teamA}`, { method: 'PATCH', csrf, body: { name: 'Team A', cycleId: OTHER_CYCLE } });
     expect(move.status).toBe(409);
     expect(move.body.code).toBe('TEAM_CYCLE_LOCKED');
     const sql = testSql();
@@ -219,6 +212,6 @@ test.describe('admin', () => {
     } finally { await sql.end(); }
 
     const all = await apiFetch(page, '/api/cycles');
-    expect(all.body.cycles.map((c: { id: string }) => c.id)).toContain(E.otherCycle); // admin sees everything
+    expect(all.body.cycles.map((c: { id: string }) => c.id)).toContain(OTHER_CYCLE); // admin sees everything
   });
 });

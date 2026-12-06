@@ -19,7 +19,7 @@ PostgreSQL ─▶ authorized read model ─▶ immutable ReportSnapshot (jsonb, 
 | `TEAM` | one team | team, members, faculty, project + lifecycle + history, community/NGO, weekly progress, review summary, field visits, evidence metadata, report details |
 | `FACULTY` | one faculty member, or every team (admin only) | overview counts, one row per team, open items, report details |
 
-A team belongs to exactly one cycle, so a `TEAM` report already **is** the team + reporting-cycle report; the cycle is recorded in the snapshot scope (`cycleId`, `cycleName`) rather than inventing a third scope type. Reporting periods are the weekly rows inside it.
+A team belongs to exactly one cycle, so a `TEAM` report already **is** the team + reporting-cycle report; the cycle is recorded in the snapshot scope (`cycleId`, `cycleName`) rather than inventing a third scope type. Project weeks are the weekly rows inside it.
 
 ## API
 

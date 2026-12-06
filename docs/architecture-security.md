@@ -90,7 +90,7 @@ Tooling (`.env`): `DATABASE_URL` for `db:migrate`/`db:seed`; `TEST_DATABASE_URL`
 8. Authenticated JSON responses are `no-store`.
 
 ## Collection visibility and cross-resource integrity (Milestone E)
-Collection endpoints return **filtered results, not 403**: `GET /api/cycles` and `/api/reporting-periods` are scoped to the cycles of the caller's teams (admin: all), so they cannot be used to enumerate institutional data. Writes verify the complete relationship server-side (team ↔ cycle ↔ period ↔ update ↔ faculty assignment) inside the transaction and never trust that two ids are related just because both exist; mismatches are refused without writing. Details: [project-workflow.md](project-workflow.md#operational-domain-milestone-e).
+Collection endpoints return **filtered results, not 403**: `GET /api/cycles` is scoped to the cycles of the caller's teams (admin: all), so they cannot be used to enumerate institutional data. Writes verify the complete relationship server-side (team ↔ cycle ↔ project week ↔ update ↔ faculty assignment) inside the transaction and never trust that two ids are related just because both exist; mismatches are refused without writing. Details: [project-workflow.md](project-workflow.md#operational-domain-milestone-e).
 
 ## Authorization & workflow (Milestone D)
 Resource ownership is decided server-side from the session user (`apps/api/src/access.ts`); non-admins get the same 403 for a missing and an unrelated resource. Project status is governed by a state machine, not a writable field. Full model, matrix and error codes: [project-workflow.md](project-workflow.md).

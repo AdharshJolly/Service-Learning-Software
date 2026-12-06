@@ -5,10 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api, ApiError, type Cycle, type Team } from '@/lib/api';
 import { buttonClasses } from '@/components/ui/button';
-import { InlineAlert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/layout/page-header';
-import { formatDateOnly, formatWeekLabel } from '@/lib/datetime';
-import { Badge } from '@/components/ui/badge';
 import { Section } from '@/components/layout/section';
 import { CalendarRange, Users, GraduationCap, UserCheck } from 'lucide-react';
 import { StatGrid } from '@/components/data/stat-grid';
@@ -19,29 +16,26 @@ import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { CreateCycleDialog } from '@/components/admin/create-cycle-dialog';
-import { OpenPeriodDialog } from '@/components/admin/open-period-dialog';
 
 const RECENT_TEAMS = 8;
 
-type DashboardData = { periods: Awaited<ReturnType<typeof api.getReportingPeriods>>['periods']; cycles: Cycle[]; teams: Team[]; students: number; faculty: number };
+type DashboardData = { cycles: Cycle[]; teams: Team[]; students: number; faculty: number };
 
 export default function AdminDashboard() {
   const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const load = async () => {
     setLoading(true);
     setError('');
     try {
-      const [cycles, teams, students, faculty, periods] = await Promise.all([
-        api.getCycles(), api.getTeams(), api.getStudents(), api.getFaculty(), api.getReportingPeriods(),
+      const [cycles, teams, students, faculty] = await Promise.all([
+        api.getCycles(), api.getTeams(), api.getStudents(), api.getFaculty(),
       ]);
       setData({
         cycles: cycles.cycles,
-        periods: periods.periods,
         teams: teams.teams,
         students: students.students.length,
         faculty: faculty.faculty.length,
@@ -65,47 +59,16 @@ export default function AdminDashboard() {
   const cycles = data?.cycles ?? [];
   const teams = data?.teams ?? [];
   const teamCount = (cycleId: string) => teams.filter((t) => t.cycleId === cycleId).length;
-  const openPeriods = (data?.periods ?? []).filter((period) => period.status === 'OPEN')
-    .sort((a, b) => Date.parse(a.endDate) - Date.parse(b.endDate));
   const cycleOf = (cycleId: string) => cycles.find((c) => c.id === cycleId);
 
   return (
     <div className="space-y-8">
       <PageHeader title="Dashboard" />
 
-      {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
-
-      <Section
-        title="Weekly reporting"
-        description={`${openPeriods.length} ${openPeriods.length === 1 ? 'period' : 'periods'} open`}
-        className="rounded-xl border border-primary/25 bg-primary/[0.06] p-4 sm:p-6"
-        actions={<OpenPeriodDialog cycles={cycles} onOpened={(message) => { setNotice(message); void load(); }} />}
-      >
-        {openPeriods.length === 0 ? <p className="text-sm text-foreground-muted">No reporting periods are open.</p> : (
-          <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface">
-            {openPeriods.map((period) => {
-              const overdue = Date.parse(period.endDate) < Date.now();
-              return (
-                <li key={period.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-3 text-sm sm:px-4">
-                  <div className="min-w-0 break-words">
-                    <p className="font-semibold">{formatWeekLabel(period.weekNumber)}</p>
-                    <p className="text-foreground-muted">{cycleOf(period.cycleId)?.name ?? 'Cycle'}</p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-foreground-muted">Due <time dateTime={period.endDate}>{formatDateOnly(period.endDate)}</time></span>
-                    <Badge variant={overdue ? 'warning' : 'info'}>{overdue ? 'Overdue, still open' : 'Open'}</Badge>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Section>
-
       <div className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
         <Section
           title="Cycles"
-          description="Create a cycle each term, then open a reporting period each week."
+          description="Create a cycle each term. Weekly reports start on their own once a project is In progress."
           actions={<CreateCycleDialog onCreated={load} />}
         >
           {cycles.length === 0 ? (
