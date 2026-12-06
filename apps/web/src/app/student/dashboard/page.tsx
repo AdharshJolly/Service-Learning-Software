@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import Link from 'next/link';
-import { Users, FolderKanban, CalendarDays, ClipboardCheck, MapPin } from 'lucide-react';
+import { Users, CalendarDays, MapPin, ArrowRight } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,8 +15,6 @@ import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
-import { StatGrid } from '@/components/data/stat-grid';
-import { ProgressDonut } from '@/components/ui/charts';
 import { StepIndicator, type Step } from '@/components/data/step-indicator';
 import { cn } from '@/lib/utils';
 import { formatReportingDeadline, formatWeekLabel } from '@/lib/datetime';
@@ -125,12 +123,10 @@ export default function StudentDashboard() {
     .sort((a: any, b: any) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime());
   const activePeriod = openPeriods[0];
   const updateFor = (periodId: string) => data.updates.find((u: any) => u.reportingPeriodId === periodId);
-  const existingUpdate = activePeriod ? updateFor(activePeriod.id) : null;
   const pendingPeriods = openPeriods.filter((p: any) => {
     const u = updateFor(p.id);
     return !u || u.status === 'DRAFT' || u.status === 'NEEDS_REVISION';
   }).sort((a, b) => Date.parse(a.endDate) - Date.parse(b.endDate));
-  const pendingCount = pendingPeriods.length;
   const dueNext = pendingPeriods[0];
   const dueWeek = dueNext ? formatWeekLabel(dueNext.weekNumber) : '';
   const dueStatus = dueNext ? updateFor(dueNext.id)?.status ?? 'PENDING' : null;
@@ -155,78 +151,46 @@ export default function StudentDashboard() {
         description={data.studentProfile ? `Welcome back, ${data.studentProfile.name.split(' ')[0]}` : 'Manage your Service Learning project'}
       />
 
-      {dueNext && dueStatus && (
-        <section aria-labelledby="due-next-heading">
-          <SectionHeader title="Due next" id="due-next-heading" />
-          <Card>
-            <CardContent className="flex flex-col gap-4 pt-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:gap-8">
+        <section aria-labelledby="due-next-heading" className="min-w-0 rounded-xl border border-primary/25 bg-primary/[0.06] p-4 sm:p-6">
+          <div className="mb-4 flex items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <CalendarDays className="size-5" aria-hidden="true" />
+            </span>
+            <h2 id="due-next-heading" className="text-h3">Due next</h2>
+          </div>
+          {dueNext && dueStatus ? (
+            <div className="space-y-4">
+              <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="break-words text-h3">{dueWeek} update</h3>
+                  <h3 className="break-words text-h2">{dueWeek} update</h3>
                   <StatusBadge status={dueStatus} />
                 </div>
-                <p className="mt-1 text-sm text-foreground-muted">
-                  {formatReportingDeadline(dueNext.endDate)}
-                </p>
+                <p className="text-sm text-foreground-muted">{formatReportingDeadline(dueNext.endDate)}</p>
               </div>
-              <Link href={`/student/progress#period-${dueNext.id}`} className={cn(buttonClasses(), 'h-auto min-h-11 whitespace-normal break-words py-2 text-center')}>
+              <Link href={`/student/progress#period-${dueNext.id}`} className={cn(buttonClasses(), 'h-auto min-h-11 w-full whitespace-normal break-words py-2 text-center sm:w-auto')}>
                 {dueStatus === 'NEEDS_REVISION' ? 'Revise' : dueStatus === 'DRAFT' ? 'Continue' : 'Submit'} {dueWeek} update
+                <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </Link>
-            </CardContent>
-          </Card>
+            </div>
+          ) : (
+            <p className="text-sm text-foreground-muted">{activePeriod ? 'All open weeks are up to date.' : 'No reporting periods are open.'}</p>
+          )}
         </section>
-      )}
 
-      <StatGrid
-        label="Overview"
-        items={[
-          { label: 'Team', value: data.team.name, icon: Users, hint: 'Your service learning team' },
-          { label: 'Project status', icon: FolderKanban, value: data.project ? (PROJECT_STEP_LABELS[data.project.status] ?? data.project.status.replace(/_/g, ' ').toLowerCase()) : 'No project', hint: data.project ? data.project.title : 'Action required' },
-          {
-            label: 'Current week',
-            icon: CalendarDays,
-            value: activePeriod ? formatWeekLabel(activePeriod.weekNumber) : 'N/A',
-            hint: !activePeriod ? 'No active reporting period'
-              : openPeriods.length > 1 ? `${openPeriods.length} periods open`
-              : existingUpdate ? `Update ${existingUpdate.status.replace(/_/g, ' ').toLowerCase()}` : 'Update not yet submitted',
-          },
-          { label: 'Updates to submit', icon: ClipboardCheck, value: pendingCount, hint: pendingCount === 0 ? 'All caught up' : 'Open weeks needing your update' },
-        ]}
-      />
-
-      <section aria-labelledby="progress-heading" className="grid gap-4 md:grid-cols-2">
-        <h2 id="progress-heading" className="sr-only">Progress and quick actions</h2>
-        <Card>
-          <CardHeader><CardTitle>Project progress</CardTitle></CardHeader>
-          <CardContent className="flex items-center justify-center">
-            {data.project && currentIdx >= 0 ? (
-              <ProgressDonut
-                label="Project steps completed"
-                value={Math.round(((projectStatus === 'COMPLETED' ? PROJECT_STEPS.length : currentIdx) / PROJECT_STEPS.length) * 100)}
-              />
-            ) : (
-              <p className="py-6 text-sm text-foreground-muted">Propose a project to start tracking progress.</p>
-            )}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Quick actions</CardTitle></CardHeader>
-          <CardContent className="flex flex-col gap-3">
-            <Link href="/student/visits" className={cn(buttonClasses('outline', 'md'), 'w-full justify-start gap-2')}>
-              <MapPin className="h-4 w-4" aria-hidden="true" />Log a field visit
+        <section aria-labelledby="workspace-heading" className="min-w-0 space-y-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 id="workspace-heading" className="text-h2">Project</h2>
+              <p className="mt-1 break-words text-sm text-foreground-muted">{data.team.name}</p>
+            </div>
+            <Link href="/student/visits" className={buttonClasses('outline', 'sm')}>
+              <MapPin className="size-4" aria-hidden="true" />Log a field visit
             </Link>
-          </CardContent>
-        </Card>
-      </section>
-
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
-        <section aria-labelledby="workspace-heading" className="space-y-4 lg:col-span-2">
-          <SectionHeader title="Project" description="Your team's central service learning project." id="workspace-heading" className="mb-0" />
-
-          {!needsProposal ? <StepIndicator label="Project progress" steps={steps} /> : null}
+          </div>
 
           {needsProposal ? (
-            <Card>
+            <Card className="shadow-none">
               <CardHeader className="border-b border-border">
                 <CardTitle>
                   {data.project?.status === 'REJECTED' ? 'Revise your project proposal' : 'Propose a project'}
@@ -269,15 +233,15 @@ export default function StudentDashboard() {
               </CardContent>
             </Card>
           ) : (
-            <Card>
-              <CardHeader className="flex-row items-start justify-between gap-4 border-b border-border">
+            <Card className="shadow-none">
+              <CardHeader className="flex-row flex-wrap items-start justify-between gap-3 border-b border-border">
                 <div className="min-w-0 space-y-1">
-                  <CardTitle>{data.project.title}</CardTitle>
-                  <p className="text-body-sm text-foreground-muted">{data.team.name}</p>
+                  <CardTitle className="break-words">{data.project.title}</CardTitle>
                 </div>
                 <StatusBadge status={data.project.status as StatusType} />
               </CardHeader>
               <CardContent className="space-y-4 pt-5">
+                <StepIndicator label="Project progress" steps={steps} />
                 {data.project.status === 'PROPOSED' && (
                   <InlineAlert tone="info" title="Proposal under review">
                     Your project proposal has been submitted. You can begin submitting weekly updates once approved.
@@ -292,28 +256,21 @@ export default function StudentDashboard() {
           )}
         </section>
 
-        <div className="space-y-8 lg:col-span-1">
+        <div className="min-w-0 xl:col-start-1">
           <section aria-labelledby="weekly-heading">
-            <SectionHeader title="Weekly update" id="weekly-heading" />
-            <Card>
+            <SectionHeader title="Reporting weeks" id="weekly-heading" />
+            <Card className="shadow-none">
               <CardContent className="pt-5">
                 {!activePeriod ? (
                   <p className="py-4 text-center text-sm text-foreground-muted">No active reporting period</p>
                 ) : (
                   <div className="space-y-4">
-                    <div>
-                      <p className="text-overline text-foreground-muted">{openPeriods.length > 1 ? 'Open Periods' : 'Current Period'}</p>
-                      <p className="text-h3 text-foreground">
-                        {openPeriods.length > 1 ? `${openPeriods.length} weeks open` : formatWeekLabel(activePeriod.weekNumber)}
-                      </p>
-                    </div>
-
                     <ul className="divide-y divide-border border-y border-border">
                       {openPeriods.map((p: any) => {
                         const u = updateFor(p.id);
                         return (
-                          <li key={p.id} className="flex items-center justify-between py-2.5">
-                            <span className="text-sm text-foreground">{openPeriods.length > 1 ? formatWeekLabel(p.weekNumber) : 'Status'}</span>
+                          <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                            <span className="text-sm text-foreground">{formatWeekLabel(p.weekNumber)}</span>
                             {u ? <StatusBadge status={u.status as StatusType} /> : <StatusBadge status="PENDING" />}
                           </li>
                         );
