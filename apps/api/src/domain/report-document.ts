@@ -50,7 +50,15 @@ export function fmtSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
-const orNotProvided = (v: string | null | undefined) => (v && v.trim() !== '' ? v : NOT_PROVIDED);
+const locationSourceLabel = (source: string) => (source === 'DEVICE' ? 'device' : 'entered manually');
+
+function missingContentNote(w: { update?: { status?: string } | null; progress: string }): string {
+  if (w.update?.status === 'DRAFT') return 'A draft exists but has not been submitted; draft content is not included.';
+  if (w.progress === 'NOT_STARTED') return 'No update has been submitted yet.';
+  return 'No update was submitted.';
+}
+
+const orNotProvided =(v: string | null | undefined) => (v && v.trim() !== '' ? v : NOT_PROVIDED);
 const words = (code: string) => { const t = code.toLowerCase().replaceAll(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
 
 const PROJECT_STATUS: Record<ProjectStatus, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected' };
@@ -161,7 +169,7 @@ function teamDocument(s: TeamReportSnapshot): ReportDocument {
               fields: [['Status', w.late ? `${PROGRESS[w.progress]} (late)` : PROGRESS[w.progress]] as KV, ...(w.update?.submittedAt ? [['Submitted', fmtDateTime(w.update.submittedAt)] as KV] : [])],
               texts: w.update?.content
                 ? [['Summary', w.update.content.summary], ['Work completed', w.update.content.workCompleted], ['Challenges', orNotProvided(w.update.content.challenges)], ['Next steps', w.update.content.nextSteps]] as KV[]
-                : [[ 'Content', w.update?.status === 'DRAFT' ? 'A draft exists but has not been submitted; draft content is not included.' : w.progress === 'NOT_STARTED' ? 'No update has been submitted yet.' : 'No update was submitted.' ] as KV],
+                : [[ 'Content', missingContentNote(w) ] as KV],
             })) }
           : { type: 'paragraph', text: 'The project had not started at the data cutoff, so no weeks have elapsed.' },
       ],
@@ -199,7 +207,7 @@ function teamDocument(s: TeamReportSnapshot): ReportDocument {
               ['Field visit', visit] as KV,
               ['Uploaded', fmtDate(e.uploadedAt)] as KV,
               ['Captured', e.capturedAt ? fmtDateTime(e.capturedAt) : NOT_PROVIDED] as KV,
-              ['Location (as asserted by uploader)', e.location ? `${e.location.latitude.toFixed(5)}, ${e.location.longitude.toFixed(5)} (${e.location.source === 'DEVICE' ? 'device' : 'entered manually'})` : NOT_PROVIDED] as KV,
+              ['Location (as asserted by uploader)', e.location ? `${e.location.latitude.toFixed(5)}, ${e.location.longitude.toFixed(5)} (${locationSourceLabel(e.location.source)})` : NOT_PROVIDED] as KV,
             ],
             texts: e.caption ? [['Caption', e.caption] as KV] : [],
           })) }]
@@ -224,7 +232,8 @@ function teamDocument(s: TeamReportSnapshot): ReportDocument {
 function facultyDocument(s: FacultyReportSnapshot): ReportDocument {
   const p = s.payload;
   const sum = p.summary;
-  const scoped = p.faculty ? `${p.faculty.name} ${p.faculty.department ? ` (${p.faculty.department})` : ''}` : 'All teams';
+  const department = p.faculty?.department ? ` (${p.faculty.department})` : '';
+  const scoped = p.faculty ? `${p.faculty.name} ${department}` : 'All teams';
   const needing = p.teams.filter((t) => t.attention.length > 0);
 
   const sections: Section[] = [

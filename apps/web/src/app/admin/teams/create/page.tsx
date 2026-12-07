@@ -46,6 +46,29 @@ function downloadInviteCsv(result: BulkResult) {
   URL.revokeObjectURL(url);
 }
 
+type BulkTeam = BulkResult['teams'][number];
+
+const ROW_STATUS_LABEL: Record<string, string> = {
+  CREATED_USER: 'New account',
+  REUSED: 'Existing student',
+  SKIPPED: 'Not saved',
+};
+
+function teamOutcome(t: BulkTeam): string {
+  if (t.status !== 'OK') return 'skipped, nothing saved';
+  return t.teamCreated ? 'new team' : 'existing team';
+}
+
+function facultyOutcome(f: NonNullable<BulkTeam['faculty']>): string {
+  if (f.status === 'ERROR' || f.status === 'SKIPPED') return f.message ?? '';
+  return f.status === 'CREATED_USER' ? 'new account' : 'existing';
+}
+
+function inviteNote(invite: { sent: boolean; error?: string | null }): string {
+  if (invite.sent) return ' Invite sent.';
+  return ` Invite not sent${invite.error ? `: ${invite.error}` : ''}.`;
+}
+
 export default function BulkCreateTeamsPage() {
   const router = useRouter();
   const [grid, setGrid] = useState<string[][]>(blankGrid(12));
@@ -202,7 +225,7 @@ export default function BulkCreateTeamsPage() {
             {result.teams.map((t) => (
               <div key={t.name}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2">
-                  <h3 className="text-h3 text-foreground">{t.name} <span className="text-sm font-normal text-foreground-muted">({t.status === 'OK' ? (t.teamCreated ? 'new team' : 'existing team') : 'skipped, nothing saved'})</span></h3>
+                  <h3 className="text-h3 text-foreground">{t.name} <span className="text-sm font-normal text-foreground-muted">({teamOutcome(t)})</span></h3>
                   {t.fill && (
                     <span className="tabular text-sm text-foreground-muted">
                       {t.fill.size} / {t.fill.max}{t.fill.incomplete ? `, below minimum of ${t.fill.min}` : ''}{t.fill.overLimit ? ', over limit' : ''}
@@ -210,17 +233,17 @@ export default function BulkCreateTeamsPage() {
                   )}
                 </div>
                 {t.errors.map((e, i) => <p key={i} className="py-1 text-sm text-danger-text">{e.message}</p>)}
-                {t.faculty && <p className="py-1 text-sm">Faculty {t.faculty.email}: {t.faculty.status === 'ERROR' || t.faculty.status === 'SKIPPED' ? t.faculty.message : t.faculty.status === 'CREATED_USER' ? 'new account' : 'existing'}</p>}
+                {t.faculty && <p className="py-1 text-sm">Faculty {t.faculty.email}: {facultyOutcome(t.faculty)}</p>}
                 <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full text-left text-sm">
                     <tbody className="divide-y divide-border">
                       {t.rows.map((r, i) => (
                         <tr key={i}>
                           <td className="tabular px-3 py-2">{r.registerNumber}</td>
-                          <td className="px-3 py-2">{r.status === 'CREATED_USER' ? 'New account' : r.status === 'REUSED' ? 'Existing student' : r.status === 'SKIPPED' ? 'Not saved' : 'Error'}</td>
+                          <td className="px-3 py-2">{ROW_STATUS_LABEL[r.status] ?? 'Error'}</td>
                           <td className="px-3 py-2 text-foreground-muted">
                             {r.message}
-                            {r.invite && (r.invite.sent ? ' Invite sent.' : ` Invite not sent${r.invite.error ? `: ${r.invite.error}` : ''}.`)}
+                            {r.invite && inviteNote(r.invite)}
                           </td>
                           <td className="px-3 py-2 text-right">
                             {r.invite && !r.invite.sent && (

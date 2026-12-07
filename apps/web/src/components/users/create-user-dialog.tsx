@@ -34,11 +34,12 @@ export function CreateUserDialog({ open, onOpenChange, onCreated }: Readonly<{ o
     setBusy(true); setError('');
     const base = { email: form.email.trim(), name: form.name.trim() };
     try {
-      const body = role === 'STUDENT'
-        ? { role, ...base, registerNumber: form.registerNumber.trim(), className: form.className.trim(), teamId: form.teamId, ...(form.groupName.trim() ? { groupName: form.groupName.trim() } : {}) }
-        : role === 'FACULTY'
-          ? { role, ...base, ...(form.employeeId.trim() ? { employeeId: form.employeeId.trim() } : {}) }
-          : { role, ...base };
+      let body: Record<string, unknown> = { role, ...base };
+      if (role === 'STUDENT') {
+        body = { ...body, registerNumber: form.registerNumber.trim(), className: form.className.trim(), teamId: form.teamId, ...(form.groupName.trim() ? { groupName: form.groupName.trim() } : {}) };
+      } else if (role === 'FACULTY') {
+        body = { ...body, ...(form.employeeId.trim() ? { employeeId: form.employeeId.trim() } : {}) };
+      }
       setResult(await api.createUser(body as Parameters<typeof api.createUser>[0]));
       onCreated();
     } catch (err) {

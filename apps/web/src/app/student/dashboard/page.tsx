@@ -21,7 +21,8 @@ import { formatWeekDeadline, formatWeekLabel } from '@/lib/datetime';
 import type { ProjectWeek, WeeklyUpdate } from '@/lib/api/types';
 
 const PROJECT_STEPS = ['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED'];
-const PROJECT_STEP_LABELS: Record<string, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected' };
+const DUE_ACTION: Record<string, string> = { NEEDS_REVISION: 'Revise', DRAFT: 'Continue' };
+const PROJECT_STEP_LABELS:Record<string, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected' };
 
 export default function StudentDashboard() {
   const router = useRouter();
@@ -132,16 +133,19 @@ export default function StudentDashboard() {
 
   const projectStatus: string | undefined = data.project?.status;
   const currentIdx = projectStatus ? PROJECT_STEPS.indexOf(projectStatus) : -1;
+  const stepState = (i: number): Step['state'] => {
+    if (currentIdx < 0) return 'upcoming';
+    if (i < currentIdx || (projectStatus === 'COMPLETED' && i === currentIdx)) return 'complete';
+    return i === currentIdx ? 'current' : 'upcoming';
+  };
   const steps: Step[] = PROJECT_STEPS.map((key, i) => ({
     label: PROJECT_STEP_LABELS[key],
-    state:
-      currentIdx < 0 ? 'upcoming'
-      : i < currentIdx || (projectStatus === 'COMPLETED' && i === currentIdx) ? 'complete'
-      : i === currentIdx ? 'current'
-      : 'upcoming',
+    state: stepState(i),
   }));
 
   const needsProposal = !data.project || data.project.status === 'REJECTED';
+  let proposeLabel = data.project ? 'Resubmit proposal' : 'Submit proposal';
+  if (proposing) proposeLabel = 'Submitting...';
 
   return (
     <div className="space-y-8">
@@ -169,7 +173,7 @@ export default function StudentDashboard() {
                 <p className="text-sm text-foreground-muted">{formatWeekDeadline(dueNext.end)}</p>
               </div>
               <Link href={`/student/progress#week-${dueNext.weekNumber}`} className={cn(buttonClasses(), 'h-auto min-h-11 w-full whitespace-normal break-words py-2 text-center sm:w-auto')}>
-                {dueStatus === 'NEEDS_REVISION' ? 'Revise' : dueStatus === 'DRAFT' ? 'Continue' : 'Submit'} {dueWeek} update
+                {DUE_ACTION[dueStatus] ?? 'Submit'} {dueWeek} update
                 <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </Link>
             </div>
@@ -227,7 +231,7 @@ export default function StudentDashboard() {
                     />
                   </Field>
                   <Button type="submit" loading={proposing} className="w-full sm:w-auto">
-                    {proposing ? 'Submitting...' : (data.project ? 'Resubmit proposal' : 'Submit proposal')}
+                    {proposeLabel}
                   </Button>
                 </form>
               </CardContent>

@@ -23,7 +23,7 @@ export function StepIndicator({ steps, label, className }: Readonly<{ steps: Ste
           </span>
           <span className={cn('text-sm', s.state === 'current' ? 'font-medium text-foreground' : 'text-foreground-muted')}>
             {s.label}
-            <span className="sr-only">{s.state === 'complete' ? ' (complete)' : s.state === 'current' ? ' (current)' : ' (upcoming)'}</span>
+            <span className="sr-only">{` (${{ complete: 'complete', current: 'current', upcoming: 'upcoming' }[s.state] ?? 'upcoming'})`}</span>
           </span>
           {i < steps.length - 1 ? <span aria-hidden="true" className="hidden h-px flex-1 bg-border sm:block" /> : null}
         </li>
