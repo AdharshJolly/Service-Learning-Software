@@ -53,8 +53,19 @@ const initialState = (): NotificationsState => ({
   connection: 'closed', toasts: initialToastState(),
 });
 
+const descending = (a: string, b: string) => (a < b ? 1 : -1);
+
 const newestFirst = (a: NotificationItem, b: NotificationItem) =>
-  a.createdAt === b.createdAt ? (a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1;
+  a.createdAt === b.createdAt ? descending(a.id, b.id) : descending(a.createdAt, b.createdAt);
+
+/** Queues a toast for each unread notification not seen before, oldest first. */
+function toastsForFresh(current: ReturnType<typeof enqueueToast>, fresh: readonly NotificationItem[]): ReturnType<typeof enqueueToast> {
+  let toasts = current;
+  for (const n of [...fresh].reverse()) {
+    if (n.readAt === null) toasts = enqueueToast(toasts, { id: n.id, title: n.title, body: n.body });
+  }
+  return toasts;
+}
 
 export function mergeItems(existing: readonly NotificationItem[], incoming: readonly NotificationItem[]): NotificationItem[] {
   const byId = new Map<string, NotificationItem>();
@@ -258,12 +269,7 @@ export class NotificationStore {
       // be contiguous, so restart the list from this page (scrolling loads the rest again).
       const restart = wasReady && !overlap && page.nextCursor !== null && this.state.items.length > 0;
       const fresh = page.notifications.filter((n) => !this.known.has(n.id));
-      let toasts = this.state.toasts;
-      if (wasReady) {
-        for (const n of [...fresh].reverse()) {
-          if (n.readAt === null) toasts = enqueueToast(toasts, { id: n.id, title: n.title, body: n.body });
-        }
-      }
+      const toasts = wasReady ? toastsForFresh(this.state.toasts, fresh) : this.state.toasts;
       if (restart) this.known.clear();
       for (const n of page.notifications) this.known.add(n.id);
       const replace = restart || !wasReady;
@@ -301,7 +307,7 @@ export class NotificationStore {
 
   async markRead(id: string): Promise<void> {
     const item = this.state.items.find((n) => n.id === id);
-    if (!item || item.readAt !== null) return;
+    if (item?.readAt !== null) return;
     const gen = this.generation;
     this.applyRead(id);
     try {

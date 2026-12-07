@@ -14,7 +14,28 @@ import { VisitForm } from '@/components/field-work/visit-form';
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { EvidenceUploadForm } from '@/components/field-work/evidence-upload-form';
 
-export default function StudentVisitDetailPage({ params }: { params: { id: string } }) {
+function VisitSummary({ visit }: Readonly<{ visit: FieldVisitDetail['visit'] }>) {
+  const author = visit.createdByName ? ` by ${visit.createdByName}` : '';
+  const edited = visit.updatedAt === visit.createdAt ? '' : `, last edited ${formatDateTimeLocal(visit.updatedAt)}`;
+  return (
+    <div className="space-y-5">
+      <div>
+        <h3 className="text-overline text-foreground-muted">Purpose</h3>
+        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{visit.purpose}</p>
+      </div>
+      <div>
+        <h3 className="text-overline text-foreground-muted">Notes / outcome</h3>
+        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{visit.outcome || 'None recorded.'}</p>
+      </div>
+      <p className="text-caption text-foreground-muted">
+        Recorded {formatDateTimeLocal(visit.createdAt)}{author}
+        {edited}
+      </p>
+    </div>
+  );
+}
+
+export default function StudentVisitDetailPage({ params }: Readonly<{ params: { id: string } }>) {
   const router = useRouter();
   const [data, setData] = useState<FieldVisitDetail | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
@@ -58,17 +79,18 @@ export default function StudentVisitDetailPage({ params }: { params: { id: strin
   }
 
   const { visit, project, community, canRecord } = data;
+  const communitySuffix = community ? `, ${community.name}` : '';
   return (
     <div className="space-y-8">
       <Breadcrumbs items={[{ label: 'Dashboard', href: '/student/dashboard' }, { label: 'Field visits', href: '/student/visits' }, { label: visit.title }]} />
-      <PageHeader title={visit.title} description={`${formatDateTimeLocal(visit.visitedAt)}${community ? `, ${community.name}` : ''}`}>
+      <PageHeader title={visit.title} description={`${formatDateTimeLocal(visit.visitedAt)}${communitySuffix}`}>
         <StatusBadge status={project.status} />
       </PageHeader>
 
       {!canRecord && (
-        <p role="status" className="rounded-lg border border-dashed border-border p-4 text-sm text-foreground-muted">
+        <output className="block rounded-lg border border-dashed border-border p-4 text-sm text-foreground-muted">
           This project is {project.status.replace('_', ' ').toLowerCase()}, so the visit and its evidence can no longer be changed.
-        </p>
+        </output>
       )}
 
       <Card>
@@ -81,20 +103,7 @@ export default function StudentVisitDetailPage({ params }: { params: { id: strin
             <VisitForm initial={visit} submitLabel="Save changes" onCancel={() => setEditing(false)}
               onSubmit={async (body) => { await api.updateFieldVisit(visit.id, body); setEditing(false); await load(); }} />
           ) : (
-            <div className="space-y-5">
-              <div>
-                <h3 className="text-overline text-foreground-muted">Purpose</h3>
-                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{visit.purpose}</p>
-              </div>
-              <div>
-                <h3 className="text-overline text-foreground-muted">Notes / outcome</h3>
-                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{visit.outcome || 'None recorded.'}</p>
-              </div>
-              <p className="text-caption text-foreground-muted">
-                Recorded {formatDateTimeLocal(visit.createdAt)}{visit.createdByName ? ` by ${visit.createdByName}` : ''}
-                {visit.updatedAt !== visit.createdAt ? `, last edited ${formatDateTimeLocal(visit.updatedAt)}` : ''}
-              </p>
-            </div>
+            <VisitSummary visit={visit} />
           )}
         </CardContent>
       </Card>

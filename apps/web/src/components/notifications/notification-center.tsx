@@ -9,6 +9,8 @@ import { notificationHref } from '@/lib/notifications/navigation';
 import { useNotifications } from '@/lib/notifications/use-notifications';
 import { ToastViewport } from './toast-viewport';
 
+const CONNECTION_LABEL: Record<string, string> = { live: 'Live', closed: 'Offline' };
+
 function timeAgo(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
   if (s < 60) return 'just now';
@@ -18,7 +20,7 @@ function timeAgo(iso: string, now = Date.now()): string {
 }
 
 /** Bell + unread badge + notification center + toast queue. Mounted only for a signed-in user; owns the store lifecycle. */
-export function NotificationCenter({ role }: { role: Role }) {
+export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
   const router = useRouter();
   const state = useNotifications();
   const [open, setOpen] = useState(false);
@@ -101,7 +103,7 @@ export function NotificationCenter({ role }: { role: Role }) {
               <div>
                 <h2 className="text-sm font-semibold">Notifications</h2>
                 <p className="text-caption text-foreground-muted" data-testid="notification-connection">
-                  {state.connection === 'live' ? 'Live' : state.connection === 'closed' ? 'Offline' : 'Reconnecting…'}
+                  {CONNECTION_LABEL[state.connection] ?? 'Reconnecting…'}
                 </p>
               </div>
               <button
@@ -123,7 +125,7 @@ export function NotificationCenter({ role }: { role: Role }) {
   );
 }
 
-function PanelBody({ state, onOpen }: { state: ReturnType<typeof useNotifications>; onOpen: (n: NotificationItem) => void }) {
+function PanelBody({ state, onOpen }: Readonly<{ state: ReturnType<typeof useNotifications>; onOpen: (n: NotificationItem) => void }>) {
   const sentinel = useRef<HTMLDivElement>(null);
   const loadMore = useCallback(() => { void notificationStore.loadMore(); }, []);
 

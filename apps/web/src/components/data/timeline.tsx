@@ -19,7 +19,7 @@ const dot: Record<NonNullable<TimelineEntry['tone']>, string> = {
 };
 
 /** Vertical activity list: 1px rail, 8px status dot, time, title, detail. */
-export function Timeline({ entries, label, className }: { entries: TimelineEntry[]; label: string; className?: string }) {
+export function Timeline({ entries, label, className }: Readonly<{ entries: TimelineEntry[]; label: string; className?: string }>) {
   return (
     <ol aria-label={label} className={cn('relative space-y-4 border-l border-border pl-5', className)}>
       {entries.map((e) => (

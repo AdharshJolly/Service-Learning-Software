@@ -20,10 +20,47 @@ const JOB_ERRORS: Record<string, string> = {
   FORBIDDEN: 'You no longer have access to generate this report.',
 };
 const jobError = (code: string | null) => (code && JOB_ERRORS[code]) || 'The report could not be generated. Try again.';
-const fmtUtc = (iso: string) => `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+const PHASE_ACTION_LABEL: Partial<Record<Phase, string>> = {
+  generating: 'Generating...',
+  waiting: 'Check status',
+  failed: 'Try again',
+  generated: 'Generate a new report',
+};
+const fmtUtc =(iso: string) => `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const fmtSize = (n: number) => (n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 type Scope = { reportType: 'TEAM'; teamId: string } | { reportType: 'FACULTY'; facultyId?: string };
+
+/** Polls a queued/running job with a gentle back-off. Returns null if the panel moved on (superseded or unmounted). */
+async function pollUntilDone(initial: ReportJob, current: () => boolean): Promise<ReportJob | null> {
+  let job = initial;
+  let delay = POLL_START_MS;
+  const deadline = Date.now() + POLL_GIVE_UP_MS;
+  while (job.status === 'QUEUED' || job.status === 'RUNNING') {
+    if (Date.now() > deadline) throw new Error('The report is still processing. Check its status again shortly.');
+    await sleep(delay);
+    if (!current()) return null;
+    delay = Math.min(delay * 1.5, POLL_MAX_MS);
+    job = (await api.getReportJob(job.id)).job;
+  }
+  return job;
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function reportFilename(report: ReportMeta, format: ReportFormat) {
+  const kind = report.reportType === 'TEAM' ? 'team' : 'faculty';
+  return `${kind}-report-${report.generatedAt.slice(0, 10).replaceAll('-', '')}.${format.toLowerCase()}`;
+}
 
 /**
  * One generation control for a team or a faculty scope. The server decides what the caller may report on; this only
@@ -31,7 +68,43 @@ type Scope = { reportType: 'TEAM'; teamId: string } | { reportType: 'FACULTY'; f
  * the job with a gentle back-off until it succeeds or fails, and stops if the panel unmounts. The server renders the
  * report once per job, so a double click while generating is ignored here.
  */
-export function ReportPanel({ title, description, scope, testId }: { title: string; description: string; scope: Scope; testId: string }) {
+type SavedJob = { jobId: string; reportId?: string };
+
+/** Remember (or forget) the job so a reload can resume it; storage may be unavailable, the page can still follow the job. */
+function persistReference(storageKey: string, next: SavedJob | undefined) {
+  try {
+    if (next) sessionStorage.setItem(storageKey, JSON.stringify(next));
+    else sessionStorage.removeItem(storageKey);
+  } catch { /* The current page can still follow the job. */ }
+}
+
+/** The job or report is gone or no longer ours, so the saved reference is worthless. */
+const isStaleJobError = (err: unknown) => err instanceof ApiError && [401, 403, 404].includes(err.status);
+
+const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
+const reportStorageKey = (scope: Scope) => (scope.reportType === 'TEAM' ? `report-job:team:${scope.teamId}` : `report-job:faculty:${scope.facultyId ?? 'self'}`);
+
+/** The report id of a job that finished successfully, otherwise null. */
+const finishedReportId = (job: ReportJob) => (job.status === 'FAILED' ? null : job.reportId);
+
+type JobRef = { jobId: string; reportId?: string };
+
+/** Starts a job and waits for it. Returns false when the run was superseded, throws when the job failed. */
+async function runJob(start: () => Promise<{ job: ReportJob }>, current: () => boolean, remember: (next: JobRef | undefined) => void): Promise<boolean> {
+  const started = (await start()).job;
+  remember({ jobId: started.id, reportId: started.reportId ?? undefined });
+  const job = await pollUntilDone(started, current);
+  if (!job || !current()) return false;
+  const doneId = finishedReportId(job);
+  if (!doneId) {
+    remember(undefined);
+    throw new Error(jobError(job.errorCode));
+  }
+  remember({ jobId: job.id, reportId: doneId });
+  return true;
+}
+
+export function ReportPanel({ title, description, scope, testId }: Readonly<{ title: string; description: string; scope: Scope; testId: string }>) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [report, setReport] = useState<ReportMeta | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +112,7 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const busy = useRef(false); // synchronous guard: a fast double click must not queue two jobs before state re-renders
   const epoch = useRef(0);
-  const storageKey = scope.reportType === 'TEAM' ? `report-job:team:${scope.teamId}` : `report-job:faculty:${scope.facultyId ?? 'self'}`;
+  const storageKey = reportStorageKey(scope);
   const [resume, setResume] = useState<{ jobId: string; reportId?: string } | null>(null);
 
   const follow = useCallback(async (start: () => Promise<{ job: ReportJob }>, saved?: { jobId: string; reportId?: string }) => {
@@ -53,33 +126,13 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
     let reference = saved;
     const remember = (next: typeof reference) => {
       reference = next;
-      try {
-        if (next) sessionStorage.setItem(storageKey, JSON.stringify(next));
-        else sessionStorage.removeItem(storageKey);
-      } catch { /* The current page can still follow the job. */ }
+      persistReference(storageKey, next);
       if (current()) setResume(next ?? null);
     };
 
     try {
-      if (!reference?.reportId) {
-        let { job } = await start();
-        remember({ jobId: job.id, reportId: job.reportId ?? undefined });
-        let delay = POLL_START_MS;
-        const deadline = Date.now() + POLL_GIVE_UP_MS;
-        while (job.status === 'QUEUED' || job.status === 'RUNNING') {
-          if (Date.now() > deadline) throw new Error('The report is still processing. Check its status again shortly.');
-          await sleep(delay);
-          if (!current()) return;
-          delay = Math.min(delay * 1.5, POLL_MAX_MS);
-          job = (await api.getReportJob(job.id)).job;
-        }
-        if (!current()) return;
-        if (job.status === 'FAILED' || !job.reportId) {
-          remember(undefined);
-          throw new Error(jobError(job.errorCode));
-        }
-        remember({ jobId: job.id, reportId: job.reportId });
-      }
+      if (!reference?.reportId && !(await runJob(start, current, remember))) return;
+
       if (!current() || !reference?.reportId) return;
       const { report: done } = await api.getReport(reference.reportId);
       if (!current()) return;
@@ -87,9 +140,9 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
       setPhase('generated');
     } catch (err: unknown) {
       if (!current()) return;
-      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) remember(undefined);
+      if (isStaleJobError(err)) remember(undefined);
       setPhase(reference ? 'waiting' : 'failed');
-      setError(err instanceof Error ? err.message : 'The report could not be generated');
+      setError(errorMessage(err, 'The report could not be generated'));
     } finally {
       if (current()) busy.current = false;
     }
@@ -117,17 +170,9 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
     setDownloading(format);
     setDownloadError(null);
     try {
-      const blob = await api.fetchReportFile(report.id, format);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${report.reportType === 'TEAM' ? 'team' : 'faculty'}-report-${report.generatedAt.slice(0, 10).replace(/-/g, '')}.${format.toLowerCase()}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBlob(await api.fetchReportFile(report.id, format), reportFilename(report, format));
     } catch (err: unknown) {
-      setDownloadError(err instanceof Error ? err.message : 'The download failed');
+      setDownloadError(errorMessage(err, 'The download failed'));
     } finally {
       setDownloading(null);
     }
@@ -139,7 +184,7 @@ export function ReportPanel({ title, description, scope, testId }: { title: stri
         <div className="space-y-4">
           <div className="flex items-center gap-3">
             <Button onClick={generate} disabled={phase === 'generating'} loading={phase === 'generating'} data-testid="report-generate">
-              {phase === 'generating' ? 'Generating...' : phase === 'waiting' ? 'Check status' : phase === 'failed' ? 'Try again' : phase === 'generated' ? 'Generate a new report' : 'Generate report'}
+              {PHASE_ACTION_LABEL[phase] ?? 'Generate report'}
             </Button>
             <span className="text-sm text-foreground-muted" data-testid="report-status" role="status" aria-live="polite">
               {phase === 'ready' && 'Ready'}

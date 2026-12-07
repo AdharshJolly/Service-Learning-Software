@@ -19,7 +19,7 @@ const STATUS_BADGE: Record<TeamChangeStatus, 'warning' | 'success' | 'danger' | 
   PENDING: 'warning', APPROVED: 'success', REJECTED: 'danger', CANCELLED: 'neutral',
 };
 
-function RequestCard({ r, onDone }: { r: TeamChangeRequestRow; onDone: () => void }) {
+function RequestCard({ r, onDone }: Readonly<{ r: TeamChangeRequestRow; onDone: () => void }>) {
   const [note, setNote] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -106,6 +106,17 @@ export default function TeamRequestsPage() {
 
   if (error && !requests) return <ErrorState message={error} onRetry={load} />;
 
+  let requestList: React.ReactNode;
+  if (!requests) {
+    requestList = <LoadingState message="Loading requests..." />;
+  } else if (requests.length === 0) {
+    requestList = (
+      <EmptyState title={tab === 'PENDING' ? 'No pending requests' : 'No decided requests yet'} description="When faculty ask to move a student, the request appears here for you to approve or reject." />
+    );
+  } else {
+    requestList = <ul className="border-y border-border">{requests.map((r) => <RequestCard key={r.id} r={r} onDone={load} />)}</ul>;
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader title="Team change requests" description="Faculty ask for a student to move teams. Approving moves the student; rejecting needs a note." />
@@ -115,11 +126,7 @@ export default function TeamRequestsPage() {
         </Button>
         <Button role="tab" aria-selected={tab === 'HISTORY'} variant={tab === 'HISTORY' ? 'default' : 'outline'} size="sm" onClick={() => setTab('HISTORY')}>History</Button>
       </div>
-      {!requests ? <LoadingState message="Loading requests..." /> : requests.length === 0 ? (
-        <EmptyState title={tab === 'PENDING' ? 'No pending requests' : 'No decided requests yet'} description="When faculty ask to move a student, the request appears here for you to approve or reject." />
-      ) : (
-        <ul className="border-y border-border">{requests.map((r) => <RequestCard key={r.id} r={r} onDone={load} />)}</ul>
-      )}
+      {requestList}
     </div>
   );
 }

@@ -5,7 +5,7 @@ import { ChevronRight } from 'lucide-react';
 export interface Crumb { label: string; href?: string }
 
 /** Contextual navigation for detail pages. The last crumb is the current page. */
-export function Breadcrumbs({ items }: { items: Crumb[] }) {
+export function Breadcrumbs({ items }: Readonly<{ items: Crumb[] }>) {
   return (
     <nav aria-label="Breadcrumb" className="mb-3">
       <ol className="flex flex-wrap items-center gap-1 text-body-sm text-foreground-muted">

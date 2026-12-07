@@ -40,6 +40,24 @@ export function createAppContext(): AppContext {
 }
 
 /** Builds the Hono app (middleware order, error mapping, route registration) from an explicit context. */
+type DbErrorBody = { error: string; code: string };
+
+// Deterministic codes for the invariants the database itself enforces (they win races the app-level checks cannot).
+const UNIQUE_VIOLATIONS = new Map<string, DbErrorBody>([
+  ['team_members_student_id_unique', { error: 'A student is already assigned to a team', code: 'STUDENT_ALREADY_ASSIGNED' }],
+  ['weekly_updates_team_period_idx', { error: 'Weekly update changed; reload and try again', code: 'WEEKLY_UPDATE_CONFLICT' }],
+  ['evidence_visit_content_unique', { error: 'This file is already attached to the visit', code: 'EVIDENCE_DUPLICATE' }],
+  ['communities_project_id_unique', { error: 'Community changed; reload and try again', code: 'COMMUNITY_CONFLICT' }],
+]);
+
+/** Postgres constraint violations from postgres-js: map to stable, non-leaky client errors. */
+function mapDbError(err: unknown): { status: 400 | 409; body: DbErrorBody } | null {
+  const { code: pgCode, constraint_name: constraint } = err as { code?: string; constraint_name?: string };
+  if (pgCode === '23505') return { status: 409, body: (constraint && UNIQUE_VIOLATIONS.get(constraint)) || { error: 'Resource already exists', code: 'CONFLICT' } };
+  if (pgCode === '23503') return { status: 400, body: { error: 'Referenced resource does not exist', code: 'REFERENCE_NOT_FOUND' } };
+  if (pgCode === '22P02') return { status: 400, body: { error: 'Invalid identifier', code: 'VALIDATION_FAILED' } };
+  return null;
+}
 export function createApp(ctx: AppContext): Hono<Env> {
   const { config } = ctx;
   const app = new Hono<Env>();
@@ -135,19 +153,8 @@ export function createApp(ctx: AppContext): Hono<Env> {
     }
     // A body the JSON parser rejects is the client's mistake, not a server fault.
     if (err instanceof HTTPException && err.status === 400) return c.json({ error: 'Malformed request body', code: 'VALIDATION_FAILED' }, 400);
-    // Postgres constraint violations from postgres-js: map to stable, non-leaky client errors.
-    const pgCode = (err as { code?: string }).code;
-    if (pgCode === '23505') {
-      // Deterministic codes for the invariants the database itself enforces (they win races the app-level checks cannot).
-      const constraint = (err as { constraint_name?: string }).constraint_name;
-      if (constraint === 'team_members_student_id_unique') return c.json({ error: 'A student is already assigned to a team', code: 'STUDENT_ALREADY_ASSIGNED' }, 409);
-      if (constraint === 'weekly_updates_team_period_idx') return c.json({ error: 'Weekly update changed; reload and try again', code: 'WEEKLY_UPDATE_CONFLICT' }, 409);
-      if (constraint === 'evidence_visit_content_unique') return c.json({ error: 'This file is already attached to the visit', code: 'EVIDENCE_DUPLICATE' }, 409);
-      if (constraint === 'communities_project_id_unique') return c.json({ error: 'Community changed; reload and try again', code: 'COMMUNITY_CONFLICT' }, 409);
-      return c.json({ error: 'Resource already exists', code: 'CONFLICT' }, 409);
-    }
-    if (pgCode === '23503') return c.json({ error: 'Referenced resource does not exist', code: 'REFERENCE_NOT_FOUND' }, 400);
-    if (pgCode === '22P02') return c.json({ error: 'Invalid identifier', code: 'VALIDATION_FAILED' }, 400);
+    const mapped = mapDbError(err);
+    if (mapped) return c.json(mapped.body, mapped.status);
     logger.error('unhandled_error', { requestId: c.get('requestId'), method: c.req.method, route: c.req.routePath, error: err });
     return c.json({ error: 'Internal server error', code: 'INTERNAL', requestId: c.get('requestId') }, 500);
   });

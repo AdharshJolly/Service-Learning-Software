@@ -29,6 +29,11 @@ let csrfToken: string | null = null;
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
+function requestBody(body: unknown, isForm: boolean): BodyInit | undefined {
+  if (body === undefined) return undefined;
+  return isForm ? (body as FormData) : JSON.stringify(body);
+}
+
 async function send<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   // FormData bodies (evidence upload) must not get a Content-Type: the browser adds the multipart boundary.
@@ -40,7 +45,7 @@ async function send<T>(method: Method, path: string, body?: unknown): Promise<T>
     method,
     headers,
     credentials: 'include',
-    body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
+    body: requestBody(body, isForm),
   });
 
   let payload: unknown = null;
@@ -133,7 +138,8 @@ export const api = {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(opts)) if (v !== undefined && v !== '') qs.set(k, String(v));
     const q = qs.toString();
-    return request<TeamOverviewPage>('GET', `/api/admin/teams${q ? `?${q}` : ''}`);
+    const suffix = q ? `?${q}` : '';
+    return request<TeamOverviewPage>('GET', `/api/admin/teams${suffix}`);
   },
   addTeamMember: (teamId: string, studentId: string) =>
     request<unknown>('POST', `/api/teams/${encodeURIComponent(teamId)}/members`, { studentId }),
@@ -147,8 +153,10 @@ export const api = {
     request<{ teams: { id: string; name: string; fill: TeamFill }[] }>('GET', `/api/faculty/teams/${encodeURIComponent(teamId)}/change-targets`),
   getMyTeamChangeRequests: () => request<{ requests: TeamChangeRequestRow[] }>('GET', '/api/faculty/team-change-requests'),
   cancelTeamChangeRequest: (id: string) => request<unknown>('DELETE', `/api/faculty/team-change-requests/${encodeURIComponent(id)}`),
-  getTeamChangeRequests: (status?: TeamChangeStatus) =>
-    request<{ requests: TeamChangeRequestRow[]; pendingCount: number }>('GET', `/api/admin/team-change-requests${status ? `?status=${status}` : ''}`),
+  getTeamChangeRequests: (status?: TeamChangeStatus) => {
+    const suffix = status ? `?status=${status}` : '';
+    return request<{ requests: TeamChangeRequestRow[]; pendingCount: number }>('GET', `/api/admin/team-change-requests${suffix}`);
+  },
   approveTeamChangeRequest: (id: string, note?: string) =>
     request<unknown>('POST', `/api/admin/team-change-requests/${encodeURIComponent(id)}/approve`, note ? { note } : {}),
   rejectTeamChangeRequest: (id: string, note: string) =>

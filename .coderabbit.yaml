@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Review profile and plan come from the organization settings (currently ASSERTIVE); not overridden here.
+reviews:
+  auto_review:
+    enabled: true
+    drafts: false
+    # Also review stacked PRs whose base is not the default branch.
+    base_branches:
+      - ".*"
+  path_filters:
+    - "!**/bun.lock"
+    - "!**/bun.lockb"
+    - "!graphify-out/**"
+    - "!**/coverage/**"
+    - "!**/*.snap"
+  path_instructions:
+    - path: "apps/api/src/**"
+      instructions: "Check authentication, CSRF protection, authorization by role, and SQL safety."
+    - path: "apps/web/src/**"
+      instructions: "Check accessibility (labels, roles, keyboard focus) and that user input is never rendered unescaped."
+    - path: "**/tests/**"
+      instructions: "Focus on flaky or order-dependent tests and missing assertions, not style."

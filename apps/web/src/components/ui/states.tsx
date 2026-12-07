@@ -8,7 +8,7 @@ interface LoadingStateProps extends React.HTMLAttributes<HTMLDivElement> {
   minHeight?: string;
 }
 
-export function LoadingState({ message = 'Loading…', minHeight = 'min-h-[240px]', className, ...props }: LoadingStateProps) {
+export function LoadingState({ message = 'Loading…', minHeight = 'min-h-[240px]', className, ...props }: Readonly<LoadingStateProps>) {
   return (
     <div role="status" aria-live="polite" className={cn('flex flex-col items-center justify-center gap-3', minHeight, className)} {...props}>
       <Loader2 className="h-6 w-6 animate-spin text-foreground-muted motion-reduce:animate-none" aria-hidden="true" />
@@ -24,7 +24,7 @@ interface ErrorStateProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'ti
   minHeight?: string;
 }
 
-export function ErrorState({ title = 'Something went wrong', message, onRetry, minHeight = 'min-h-[240px]', className, ...props }: ErrorStateProps) {
+export function ErrorState({ title = 'Something went wrong', message, onRetry, minHeight = 'min-h-[240px]', className, ...props }: Readonly<ErrorStateProps>) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-4 text-center', minHeight, className)} {...props}>
       <div role="alert" className="flex flex-col items-center">
@@ -48,7 +48,7 @@ interface SuccessStateProps extends Omit<React.HTMLAttributes<HTMLDivElement>, '
 }
 
 /** Terminal completion only. Transient success is a toast or an inline role="status". */
-export function SuccessState({ title, message, action, className, ...props }: SuccessStateProps) {
+export function SuccessState({ title, message, action, className, ...props }: Readonly<SuccessStateProps>) {
   return (
     <div role="status" className={cn('flex flex-col items-center px-4 py-12 text-center', className)} {...props}>
       <CheckCircle2 className="mb-3 h-6 w-6 text-success-icon" aria-hidden="true" />

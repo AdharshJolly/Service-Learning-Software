@@ -12,7 +12,7 @@ interface EmptyStateProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'ti
   headingLevel?: 'h2' | 'h3' | 'h4';
 }
 
-export function EmptyState({ icon: Icon, title, description, action, bordered = true, headingLevel: Heading = 'h3', className, ...props }: EmptyStateProps) {
+export function EmptyState({ icon: Icon, title, description, action, bordered = true, headingLevel: Heading = 'h3', className, ...props }: Readonly<EmptyStateProps>) {
   return (
     <div
       className={cn(

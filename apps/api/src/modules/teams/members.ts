@@ -34,7 +34,7 @@ async function loadStudent(tx: Tx, studentId: string) {
   return s;
 }
 
-export async function addTeamMember(actorUserId: string, teamId: string, studentId: string) {
+export function addTeamMember(actorUserId: string, teamId: string, studentId: string) {
   return db.transaction(async (tx) => {
     const team = await lockTeamForAdd(tx, teamId);
     const student = await loadStudent(tx, studentId);
@@ -47,7 +47,7 @@ export async function addTeamMember(actorUserId: string, teamId: string, student
   });
 }
 
-export async function removeTeamMember(actorUserId: string, teamId: string, studentId: string) {
+export function removeTeamMember(actorUserId: string, teamId: string, studentId: string) {
   return db.transaction(async (tx) => {
     const [team] = await tx.select().from(schema.teams).where(eq(schema.teams.id, teamId)).for('update');
     if (!team) throw new HttpError(404, 'Team not found', 'TEAM_NOT_FOUND');
@@ -73,7 +73,7 @@ export async function moveMemberTx(tx: Tx, actorUserId: string, fromTeamId: stri
   if (cycle?.status === 'COMPLETED') throw new HttpError(409, 'This cycle is completed; its teams cannot gain members', 'CYCLE_COMPLETED');
   const student = await loadStudent(tx, studentId);
   const [membership] = await tx.select().from(schema.teamMembers).where(eq(schema.teamMembers.studentId, studentId));
-  if (!membership || membership.teamId !== fromTeamId) throw new HttpError(404, 'Student is not in this team', 'NOT_A_MEMBER');
+  if (membership?.teamId !== fromTeamId) throw new HttpError(404, 'Student is not in this team', 'NOT_A_MEMBER');
   await assertTeamHasRoom(tx, toTeamId);
   await tx.delete(schema.teamMembers).where(eq(schema.teamMembers.studentId, studentId));
   if (from.leaderId === studentId) await tx.update(schema.teams).set({ leaderId: null }).where(eq(schema.teams.id, fromTeamId));
@@ -83,7 +83,7 @@ export async function moveMemberTx(tx: Tx, actorUserId: string, fromTeamId: stri
 }
 
 /** Moves a student from `fromTeamId` to `toTeamId` (admin action). */
-export async function moveTeamMember(actorUserId: string, fromTeamId: string, studentId: string, toTeamId: string) {
-  if (fromTeamId === toTeamId) throw new HttpError(400, 'Choose a different team', 'SAME_TEAM');
+export function moveTeamMember(actorUserId: string, fromTeamId: string, studentId: string, toTeamId: string) {
+  if (fromTeamId === toTeamId) return Promise.reject(new HttpError(400, 'Choose a different team', 'SAME_TEAM'));
   return db.transaction((tx) => moveMemberTx(tx, actorUserId, fromTeamId, studentId, toTeamId));
 }

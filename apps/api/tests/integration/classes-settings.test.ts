@@ -86,7 +86,7 @@ describe('faculty class allotment', () => {
     expect((await body(set)).assignments).toHaveLength(2);
 
     const list = await body(await call(`/api/admin/classes?cycleId=${cycleId}`, { session: admin }));
-    expect(list.classes.find((c: any) => c.className === '3BCA A').faculty.length).toBe(2);
+    expect(list.classes.find((c: any) => c.className === '3BCA A').faculty).toHaveLength(2);
 
     const [m] = await rows<{ team_id: string }>(sql`SELECT team_id FROM team_members WHERE student_id = ${studentId}`);
     const sug = await body(await call(`/api/admin/teams/${m!.team_id}/suggested-faculty`, { session: admin }));

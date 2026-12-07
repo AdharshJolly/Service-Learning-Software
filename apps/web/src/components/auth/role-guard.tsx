@@ -11,7 +11,7 @@ import { LoadingState } from '@/components/ui/states';
  * server-side session) and redirects accordingly. It is NOT a security boundary: every
  * API route enforces authentication, role and ownership on its own.
  */
-export function RoleGuard({ role, children }: { role: Role; children: ReactNode }) {
+export function RoleGuard({ role, children }: Readonly<{ role: Role; children: ReactNode }>) {
   const router = useRouter();
   const [allowed, setAllowed] = useState(false);
 

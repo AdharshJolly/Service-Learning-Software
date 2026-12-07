@@ -87,7 +87,7 @@ export async function createUser(actorUserId: string, input: CreateUserInput, { 
   });
 
   const inviteLink = buildAccountLink(config.frontendUrl, 'INVITE', token);
-  const sent = await mailer.send(inviteMessage(user.email, user.name, inviteLink, Math.round(config.mail.tokenTtlMs / 3600_000)));
+  const sent = await mailer.send(inviteMessage(user.email, user.name, inviteLink, Math.round(config.mail.tokenTtlMs / 3_600_000)));
   if (sent.ok) {
     await db.transaction((tx) => recordAudit(tx, { actorUserId, action: 'USER_INVITE_SENT', targetUserId: user.id })).catch((e) => logger.error('audit write failed', { error: String(e) }));
   } else {

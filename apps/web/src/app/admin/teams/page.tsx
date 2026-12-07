@@ -23,7 +23,7 @@ const PROJECT_LABEL: Record<string, string> = {
   PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected',
 };
 
-function FillBadges({ fill }: { fill: TeamFill }) {
+function FillBadges({ fill }: Readonly<{ fill: TeamFill }>) {
   return (
     <div className="flex flex-wrap items-center gap-1">
       <span className="text-sm font-medium tabular-nums">{fill.size} / {fill.max}</span>
@@ -34,12 +34,115 @@ function FillBadges({ fill }: { fill: TeamFill }) {
   );
 }
 
+const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function MemberList({ members }: Readonly<{ members: TeamOverviewPage['teams'][number]['members'] }>) {
+  if (members.length === 0) return <span className="text-sm text-foreground-muted">No members</span>;
+  return (
+    <ul className="space-y-0.5 text-sm">
+      {members.map((m) => (
+        <li key={m.studentId}>
+          {m.name}{m.isLeader ? ' (leader)' : ''}
+          <span className="text-foreground-muted">, {m.registerNumber}{m.className ? `, ${m.className}` : ''}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function TeamRow({ team: t }: Readonly<{ team: TeamOverviewPage['teams'][number] }>) {
+  const statusLabel = t.projectStatus ? (PROJECT_LABEL[t.projectStatus] ?? t.projectStatus) : 'No project';
+  return (
+    <TableRow data-testid={`team-row-${t.name}`}>
+      <TableCell>
+        <Link href={`/admin/teams/${t.id}`} className="text-sm font-semibold text-foreground underline-offset-2 hover:underline">{t.name}</Link>
+        <p className="mt-1 text-caption text-foreground-muted">{t.cycleName}</p>
+      </TableCell>
+      <TableCell><FillBadges fill={t.fill} /></TableCell>
+      <TableCell><MemberList members={t.members} /></TableCell>
+      <TableCell>{t.faculty.length ? t.faculty.map((f) => f.name).join(', ') : <span className="text-sm text-foreground-muted">Not assigned</span>}</TableCell>
+      <TableCell>
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge variant={t.projectStatus ? 'info' : 'neutral'}>{statusLabel}</Badge>
+          {t.pendingRequest && <Badge variant="warning">Request pending</Badge>}
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+type UpdateQuery = (changes: Record<string, string>, replace?: boolean) => void;
+
+function TeamFilters({ search, cycleId, cycles, filtered, updateQuery }: Readonly<{ search: string; cycleId: string; cycles: Cycle[]; filtered: boolean; updateQuery: UpdateQuery }>) {
+  return (
+    <div role="search" className="flex flex-col gap-3 md:flex-row md:items-center">
+      <div className="relative flex-1">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted" aria-hidden="true" />
+        <Input
+          type="search"
+          aria-label="Search teams"
+          placeholder="Search by team name, student name or register number"
+          value={search}
+          maxLength={100}
+          onChange={(e) => updateQuery({ q: e.target.value })}
+          className="pl-9"
+        />
+      </div>
+      <Select aria-label="Filter by cycle" value={cycleId} onChange={(e) => updateQuery({ cycleId: e.target.value })} className="md:w-56">
+        <option value="">All cycles</option>
+        {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </Select>
+      {filtered ? (
+        <Button variant="ghost" size="sm" onClick={() => updateQuery({ q: '', cycleId: '' })}>
+          <X className="h-4 w-4" aria-hidden="true" />
+          Clear
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function TeamsTable({ teams, filtered, fetching }: Readonly<{ teams: TeamOverviewPage['teams']; filtered: boolean; fetching: boolean }>) {
+  if (teams.length === 0) {
+    return (
+      <div>
+        <EmptyState
+          title={filtered ? 'No matching teams' : 'No teams yet'}
+          description={filtered ? 'Try a different search or clear the filters.' : 'Create teams in bulk from a spreadsheet, or add one team.'}
+          action={filtered ? undefined : <Link href="/admin/teams/create" className={buttonClasses()}>Create teams in bulk</Link>}
+        />
+      </div>
+    );
+  }
+  return (
+    <div>
+      <div className={fetching ? 'opacity-60 transition-opacity' : 'transition-opacity'} aria-busy={fetching}>
+        <Table label="Teams">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Team</TableHead>
+              <TableHead>Size</TableHead>
+              <TableHead>Members</TableHead>
+              <TableHead>Faculty</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {teams.map((t) => <TeamRow key={t.id} team={t} />)}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
 /** All teams with their members, faculty and status. Search and cycle filter run on the server. */
 export default function AdminTeamsPage() {
   const router = useRouter();
   const { query, page, pageSize, updateQuery } = useListQuery(PAGE_SIZES, 20);
   const search = query.get('q') ?? '';
-  const cycleId = (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query.get('cycleId') ?? '') ? query.get('cycleId')! : '');
+  const rawCycleId = query.get('cycleId') ?? '';
+  const cycleId = UUID_RE.test(rawCycleId) ? rawCycleId : '';
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
 
@@ -93,88 +196,11 @@ export default function AdminTeamsPage() {
         </Button>
       </PageHeader>
 
-      <div role="search" className="flex flex-col gap-3 md:flex-row md:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted" aria-hidden="true" />
-          <Input
-            type="search"
-            aria-label="Search teams"
-            placeholder="Search by team name, student name or register number"
-            value={search}
-            maxLength={100}
-            onChange={(e) => updateQuery({ q: e.target.value })}
-            className="pl-9"
-          />
-        </div>
-        <Select aria-label="Filter by cycle" value={cycleId} onChange={(e) => updateQuery({ cycleId: e.target.value })} className="md:w-56">
-          <option value="">All cycles</option>
-          {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </Select>
-        {filtered ? (
-          <Button variant="ghost" size="sm" onClick={() => updateQuery({ q: '', cycleId: '' })}>
-            <X className="h-4 w-4" aria-hidden="true" />
-            Clear
-          </Button>
-        ) : null}
-      </div>
+      <TeamFilters search={search} cycleId={cycleId} cycles={cycles} filtered={filtered} updateQuery={updateQuery} />
 
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-      <div>
-          {teams.length === 0 ? (
-            <EmptyState
-              title={filtered ? 'No matching teams' : 'No teams yet'}
-              description={filtered ? 'Try a different search or clear the filters.' : 'Create teams in bulk from a spreadsheet, or add one team.'}
-              action={filtered ? undefined : <Link href="/admin/teams/create" className={buttonClasses()}>Create teams in bulk</Link>}
-            />
-          ) : (
-            <div className={fetching ? 'opacity-60 transition-opacity' : 'transition-opacity'} aria-busy={fetching}>
-              <Table label="Teams">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Team</TableHead>
-                    <TableHead>Size</TableHead>
-                    <TableHead>Members</TableHead>
-                    <TableHead>Faculty</TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {teams.map((t) => (
-                    <TableRow key={t.id} data-testid={`team-row-${t.name}`}>
-                      <TableCell>
-                        <Link href={`/admin/teams/${t.id}`} className="text-sm font-semibold text-foreground underline-offset-2 hover:underline">{t.name}</Link>
-                        <p className="mt-1 text-caption text-foreground-muted">{t.cycleName}</p>
-                      </TableCell>
-                      <TableCell><FillBadges fill={t.fill} /></TableCell>
-                      <TableCell>
-                        {t.members.length === 0 ? (
-                          <span className="text-sm text-foreground-muted">No members</span>
-                        ) : (
-                          <ul className="space-y-0.5 text-sm">
-                            {t.members.map((m) => (
-                              <li key={m.studentId}>
-                                {m.name}{m.isLeader ? ' (leader)' : ''}
-                                <span className="text-foreground-muted">, {m.registerNumber}{m.className ? `, ${m.className}` : ''}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </TableCell>
-                      <TableCell>{t.faculty.length ? t.faculty.map((f) => f.name).join(', ') : <span className="text-sm text-foreground-muted">Not assigned</span>}</TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap items-center gap-1">
-                          <Badge variant={t.projectStatus ? 'info' : 'neutral'}>{t.projectStatus ? PROJECT_LABEL[t.projectStatus] ?? t.projectStatus : 'No project'}</Badge>
-                          {t.pendingRequest && <Badge variant="warning">Request pending</Badge>}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-      </div>
+      <TeamsTable teams={teams} filtered={filtered} fetching={fetching} />
 
       <nav aria-label="Pagination" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-foreground-muted" aria-live="polite">

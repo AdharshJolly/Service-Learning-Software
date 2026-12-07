@@ -50,8 +50,16 @@ export function fmtSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
-const orNotProvided = (v: string | null | undefined) => (v && v.trim() !== '' ? v : NOT_PROVIDED);
-const words = (code: string) => { const t = code.toLowerCase().replace(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+const locationSourceLabel = (source: string) => (source === 'DEVICE' ? 'device' : 'entered manually');
+
+function missingContentNote(w: { update?: { status?: string } | null; progress: string }): string {
+  if (w.update?.status === 'DRAFT') return 'A draft exists but has not been submitted; draft content is not included.';
+  if (w.progress === 'NOT_STARTED') return 'No update has been submitted yet.';
+  return 'No update was submitted.';
+}
+
+const orNotProvided =(v: string | null | undefined) => (v && v.trim() !== '' ? v : NOT_PROVIDED);
+const words = (code: string) => { const t = code.toLowerCase().replaceAll('_', ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
 
 const PROJECT_STATUS: Record<ProjectStatus, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected' };
 const PROGRESS: Record<WeeklyProgress, string> = { NOT_STARTED: 'Not started', DRAFT: 'Draft (not submitted)', SUBMITTED: 'Submitted, awaiting review', REVIEWED: 'Reviewed', NEEDS_REVISION: 'Revision requested', MISSING: 'Missing' };
@@ -100,111 +108,151 @@ function periodTitle(p: WeeklyPeriodV1): string {
   return `Week ${p.weekNumber} (${fmtDate(p.startDate)} to ${fmtDate(p.endDate)})`;
 }
 
+type TeamPayload = TeamReportSnapshot['payload'];
+
+const cycleLabel = (p: TeamPayload) => (p.team.cycle ? `${p.team.cycle.name} (${p.team.cycle.academicYear})` : NOT_PROVIDED);
+const facultyNames = (p: TeamPayload) => (p.faculty.length ? p.faculty.map((f) => f.name).join(', ') : NOT_PROVIDED);
+
+function teamInfoSection(p: TeamPayload): Section {
+  const project = p.project;
+  const members: Block = p.members.length
+    ? { type: 'table', columns: [{ header: 'Member', width: 0.4 }, { header: 'Roll number', width: 0.2 }, { header: 'Class', width: 0.25 }, { header: 'Role', width: 0.15 }],
+        rows: p.members.map((m) => [m.name, m.rollNumber, orNotProvided(m.className), m.isLeader ? 'Team leader' : 'Member']) }
+    : { type: 'paragraph', text: 'No team members recorded.' };
+  return {
+    id: 'team', title: 'Team and Project Information',
+    blocks: [
+      { type: 'kv', rows: [
+        ['Team', p.team.name],
+        ['Service-learning cycle', cycleLabel(p)],
+        ['Department', orNotProvided(p.team.cycle?.department)],
+        ['Cycle dates', p.team.cycle ? `${fmtDate(p.team.cycle.startDate)} to ${fmtDate(p.team.cycle.endDate)}` : NOT_PROVIDED],
+        ['Faculty', facultyNames(p)],
+        ['Project', project ? project.title : NOT_PROVIDED],
+        ['Project status', project ? projectStatus(project.status) : 'No project proposed'],
+      ] },
+      members,
+    ],
+  };
+}
+
+function projectSection(project: TeamPayload['project']): Section {
+  if (!project) return { id: 'project', title: 'Project Overview', blocks: [{ type: 'paragraph', text: 'The team has not proposed a project.' }] };
+  const history: Block[] = project.history.length ? [
+    { type: 'heading', text: 'Status history' } as Block,
+    { type: 'records', items: project.history.map((h) => ({
+      title: h.fromStatus ? `${projectStatus(h.fromStatus)} to ${projectStatus(h.toStatus)}` : `Created as ${projectStatus(h.toStatus)}`,
+      fields: [['Date', fmtDate(h.at)] as KV], texts: h.comment ? [['Comment', h.comment] as KV] : [],
+    })) } as Block,
+  ] : [];
+  return {
+    id: 'project', title: 'Project Overview',
+    blocks: [
+      { type: 'kv', rows: [['Title', project.title], ['Status', projectStatus(project.status)], ['Proposed', fmtDate(project.createdAt)], ['Last updated', fmtDate(project.updatedAt)], ['Faculty feedback', orNotProvided(project.feedback)]] },
+      { type: 'paragraph', text: project.description },
+      ...history,
+    ],
+  };
+}
+
+function communitySection(community: TeamPayload['community']): Section {
+  return {
+    id: 'community', title: 'Community / NGO',
+    blocks: community
+      ? [{ type: 'kv', rows: [['Name', community.name], ['Location', orNotProvided(community.location)], ['Contact', orNotProvided(community.contactInfo)]] }]
+      : [{ type: 'paragraph', text: 'No community/NGO has been registered for this project.' }],
+  };
+}
+
+function weeklyTexts(w: TeamPayload['weekly']['periods'][number]): KV[] {
+  if (!w.update?.content) return [['Content', missingContentNote(w)] as KV];
+  const c = w.update.content;
+  return [['Summary', c.summary], ['Work completed', c.workCompleted], ['Challenges', orNotProvided(c.challenges)], ['Next steps', c.nextSteps]] as KV[];
+}
+
+function weeklySection(weekly: TeamPayload['weekly']): Section {
+  const sm = weekly.summary;
+  const periods: Block = weekly.periods.length
+    ? { type: 'records', items: weekly.periods.map((w) => ({
+        title: periodTitle(w),
+        fields: [['Status', w.late ? `${PROGRESS[w.progress]} (late)` : PROGRESS[w.progress]] as KV, ...(w.update?.submittedAt ? [['Submitted', fmtDateTime(w.update.submittedAt)] as KV] : [])],
+        texts: weeklyTexts(w),
+      })) }
+    : { type: 'paragraph', text: 'The project had not started at the data cutoff, so no weeks have elapsed.' };
+  return {
+    id: 'weekly', title: 'Weekly Progress',
+    blocks: [
+      { type: 'kv', rows: [
+        ['Weeks elapsed', String(sm.expected)], ['Submitted, awaiting review', String(sm.submitted)],
+        ['Reviewed', String(sm.reviewed)], ['Revision requested', String(sm.needsRevision)],
+        ['Missing', String(sm.missing)], ['Draft (not submitted)', String(sm.draft)], ['Not started', String(sm.notStarted)],
+      ] },
+      periods,
+    ],
+  };
+}
+
+function reviewsSection(reviewed: TeamPayload['weekly']['periods']): Section {
+  return {
+    id: 'reviews', title: 'Review Summary',
+    blocks: reviewed.length
+      ? [{ type: 'records', items: reviewed.map((w) => ({
+          title: periodTitle(w),
+          fields: [['Outcome', w.update!.status === 'REVIEWED' ? 'Reviewed' : 'Revision requested'] as KV, ['Reviewer', w.review!.reviewerName] as KV, ['Reviewed', fmtDateTime(w.review!.reviewedAt)] as KV],
+          texts: [['Remarks', w.review!.remarks] as KV],
+        })) }]
+      : [{ type: 'paragraph', text: NONE_RECORDED }],
+  };
+}
+
+function fieldworkSection(p: TeamPayload): Section {
+  const visits = p.fieldWork.visits;
+  return {
+    id: 'fieldwork', title: 'Field Work',
+    blocks: [
+      { type: 'kv', rows: [['Field visits', String(p.fieldWork.visitCount)], ['Evidence files', String(p.fieldWork.evidenceCount)]] },
+      visits.length
+        ? { type: 'records', items: visits.map((v) => ({
+            title: v.title,
+            fields: [['Visited', fmtDate(v.visitedAt)] as KV, ['Recorded by', orNotProvided(v.recordedBy)] as KV, ['Evidence files', String(v.evidence.length)] as KV],
+            texts: [['Purpose', v.purpose] as KV, ['Outcome', orNotProvided(v.outcome)] as KV],
+          })) }
+        : { type: 'paragraph', text: NONE_RECORDED },
+    ],
+  };
+}
+
+function evidenceSection(visits: TeamPayload['fieldWork']['visits']): Section {
+  const evidence = visits.flatMap((v) => v.evidence.map((e) => ({ e, visit: v.title })));
+  return {
+    id: 'evidence', title: 'Evidence Summary',
+    blocks: evidence.length
+      ? [{ type: 'records', items: evidence.map(({ e, visit }) => ({
+          title: e.fileName,
+          fields: [
+            ['Type', `${e.type === 'PHOTO' ? 'Photo' : 'Document'} (${e.mimeType}, ${fmtSize(e.sizeBytes)})`] as KV,
+            ['Field visit', visit] as KV,
+            ['Uploaded', fmtDate(e.uploadedAt)] as KV,
+            ['Captured', e.capturedAt ? fmtDateTime(e.capturedAt) : NOT_PROVIDED] as KV,
+            ['Location (as asserted by uploader)', e.location ? `${e.location.latitude.toFixed(5)}, ${e.location.longitude.toFixed(5)} (${locationSourceLabel(e.location.source)})` : NOT_PROVIDED] as KV,
+          ],
+          texts: e.caption ? [['Caption', e.caption] as KV] : [],
+        })) }]
+      : [{ type: 'paragraph', text: NONE_RECORDED }],
+  };
+}
+
 function teamDocument(s: TeamReportSnapshot): ReportDocument {
   const p = s.payload;
   const project = p.project;
-  const weekly = p.weekly;
-  const reviewed = weekly.periods.filter((w) => w.review);
-  const visits = p.fieldWork.visits;
-  const evidence = visits.flatMap((v) => v.evidence.map((e) => ({ e, visit: v.title })));
-
   const sections: Section[] = [
-    {
-      id: 'team', title: 'Team and Project Information',
-      blocks: [
-        { type: 'kv', rows: [
-          ['Team', p.team.name],
-          ['Service-learning cycle', p.team.cycle ? `${p.team.cycle.name} (${p.team.cycle.academicYear})` : NOT_PROVIDED],
-          ['Department', orNotProvided(p.team.cycle?.department)],
-          ['Cycle dates', p.team.cycle ? `${fmtDate(p.team.cycle.startDate)} to ${fmtDate(p.team.cycle.endDate)}` : NOT_PROVIDED],
-          ['Faculty', p.faculty.length ? p.faculty.map((f) => f.name).join(', ') : NOT_PROVIDED],
-          ['Project', project ? project.title : NOT_PROVIDED],
-          ['Project status', project ? projectStatus(project.status) : 'No project proposed'],
-        ] },
-        p.members.length
-          ? { type: 'table', columns: [{ header: 'Member', width: 0.4 }, { header: 'Roll number', width: 0.2 }, { header: 'Class', width: 0.25 }, { header: 'Role', width: 0.15 }],
-              rows: p.members.map((m) => [m.name, m.rollNumber, orNotProvided(m.className), m.isLeader ? 'Team leader' : 'Member']) }
-          : { type: 'paragraph', text: 'No team members recorded.' },
-      ],
-    },
-    {
-      id: 'project', title: 'Project Overview',
-      blocks: project ? [
-        { type: 'kv', rows: [['Title', project.title], ['Status', projectStatus(project.status)], ['Proposed', fmtDate(project.createdAt)], ['Last updated', fmtDate(project.updatedAt)], ['Faculty feedback', orNotProvided(project.feedback)]] },
-        { type: 'paragraph', text: project.description },
-        ...(project.history.length ? [
-          { type: 'heading', text: 'Status history' } as Block,
-          { type: 'records', items: project.history.map((h) => ({
-            title: h.fromStatus ? `${projectStatus(h.fromStatus)} to ${projectStatus(h.toStatus)}` : `Created as ${projectStatus(h.toStatus)}`,
-            fields: [['Date', fmtDate(h.at)] as KV], texts: h.comment ? [['Comment', h.comment] as KV] : [],
-          })) } as Block,
-        ] : []),
-      ] : [{ type: 'paragraph', text: 'The team has not proposed a project.' }],
-    },
-    {
-      id: 'community', title: 'Community / NGO',
-      blocks: p.community
-        ? [{ type: 'kv', rows: [['Name', p.community.name], ['Location', orNotProvided(p.community.location)], ['Contact', orNotProvided(p.community.contactInfo)]] }]
-        : [{ type: 'paragraph', text: 'No community/NGO has been registered for this project.' }],
-    },
-    {
-      id: 'weekly', title: 'Weekly Progress',
-      blocks: [
-        { type: 'kv', rows: [
-          ['Weeks elapsed', String(weekly.summary.expected)], ['Submitted, awaiting review', String(weekly.summary.submitted)],
-          ['Reviewed', String(weekly.summary.reviewed)], ['Revision requested', String(weekly.summary.needsRevision)],
-          ['Missing', String(weekly.summary.missing)], ['Draft (not submitted)', String(weekly.summary.draft)], ['Not started', String(weekly.summary.notStarted)],
-        ] },
-        weekly.periods.length
-          ? { type: 'records', items: weekly.periods.map((w) => ({
-              title: periodTitle(w),
-              fields: [['Status', w.late ? `${PROGRESS[w.progress]} (late)` : PROGRESS[w.progress]] as KV, ...(w.update?.submittedAt ? [['Submitted', fmtDateTime(w.update.submittedAt)] as KV] : [])],
-              texts: w.update?.content
-                ? [['Summary', w.update.content.summary], ['Work completed', w.update.content.workCompleted], ['Challenges', orNotProvided(w.update.content.challenges)], ['Next steps', w.update.content.nextSteps]] as KV[]
-                : [[ 'Content', w.update?.status === 'DRAFT' ? 'A draft exists but has not been submitted; draft content is not included.' : w.progress === 'NOT_STARTED' ? 'No update has been submitted yet.' : 'No update was submitted.' ] as KV],
-            })) }
-          : { type: 'paragraph', text: 'The project had not started at the data cutoff, so no weeks have elapsed.' },
-      ],
-    },
-    {
-      id: 'reviews', title: 'Review Summary',
-      blocks: reviewed.length
-        ? [{ type: 'records', items: reviewed.map((w) => ({
-            title: periodTitle(w),
-            fields: [['Outcome', w.update!.status === 'REVIEWED' ? 'Reviewed' : 'Revision requested'] as KV, ['Reviewer', w.review!.reviewerName] as KV, ['Reviewed', fmtDateTime(w.review!.reviewedAt)] as KV],
-            texts: [['Remarks', w.review!.remarks] as KV],
-          })) }]
-        : [{ type: 'paragraph', text: NONE_RECORDED }],
-    },
-    {
-      id: 'fieldwork', title: 'Field Work',
-      blocks: [
-        { type: 'kv', rows: [['Field visits', String(p.fieldWork.visitCount)], ['Evidence files', String(p.fieldWork.evidenceCount)]] },
-        visits.length
-          ? { type: 'records', items: visits.map((v) => ({
-              title: v.title,
-              fields: [['Visited', fmtDate(v.visitedAt)] as KV, ['Recorded by', orNotProvided(v.recordedBy)] as KV, ['Evidence files', String(v.evidence.length)] as KV],
-              texts: [['Purpose', v.purpose] as KV, ['Outcome', orNotProvided(v.outcome)] as KV],
-            })) }
-          : { type: 'paragraph', text: NONE_RECORDED },
-      ],
-    },
-    {
-      id: 'evidence', title: 'Evidence Summary',
-      blocks: evidence.length
-        ? [{ type: 'records', items: evidence.map(({ e, visit }) => ({
-            title: e.fileName,
-            fields: [
-              ['Type', `${e.type === 'PHOTO' ? 'Photo' : 'Document'} (${e.mimeType}, ${fmtSize(e.sizeBytes)})`] as KV,
-              ['Field visit', visit] as KV,
-              ['Uploaded', fmtDate(e.uploadedAt)] as KV,
-              ['Captured', e.capturedAt ? fmtDateTime(e.capturedAt) : NOT_PROVIDED] as KV,
-              ['Location (as asserted by uploader)', e.location ? `${e.location.latitude.toFixed(5)}, ${e.location.longitude.toFixed(5)} (${e.location.source === 'DEVICE' ? 'device' : 'entered manually'})` : NOT_PROVIDED] as KV,
-            ],
-            texts: e.caption ? [['Caption', e.caption] as KV] : [],
-          })) }]
-        : [{ type: 'paragraph', text: NONE_RECORDED }],
-    },
+    teamInfoSection(p),
+    projectSection(project),
+    communitySection(p.community),
+    weeklySection(p.weekly),
+    reviewsSection(p.weekly.periods.filter((w) => w.review)),
+    fieldworkSection(p),
+    evidenceSection(p.fieldWork.visits),
     reportDetails(s),
   ];
 
@@ -212,8 +260,8 @@ function teamDocument(s: TeamReportSnapshot): ReportDocument {
     title: `Service Learning Report: ${p.team.name}`,
     subtitle: project ? project.title : 'No project proposed',
     cover: [
-      ['Team', p.team.name], ['Cycle', p.team.cycle ? `${p.team.cycle.name} (${p.team.cycle.academicYear})` : NOT_PROVIDED],
-      ['Faculty', p.faculty.length ? p.faculty.map((f) => f.name).join(', ') : NOT_PROVIDED], ['Generated', fmtDateTime(s.generatedAt)], ['Data cutoff', fmtDateTime(s.dataCutoff)],
+      ['Team', p.team.name], ['Cycle', cycleLabel(p)],
+      ['Faculty', facultyNames(p)], ['Generated', fmtDateTime(s.generatedAt)], ['Data cutoff', fmtDateTime(s.dataCutoff)],
     ],
     sections,
     footer: `Team report - ${p.team.name} - ${idShort(s.reportId)}`,
@@ -224,7 +272,8 @@ function teamDocument(s: TeamReportSnapshot): ReportDocument {
 function facultyDocument(s: FacultyReportSnapshot): ReportDocument {
   const p = s.payload;
   const sum = p.summary;
-  const scoped = p.faculty ? `${p.faculty.name} ${p.faculty.department ? ` (${p.faculty.department})` : ''}` : 'All teams';
+  const department = p.faculty?.department ? ` (${p.faculty.department})` : '';
+  const scoped = p.faculty ? `${p.faculty.name} ${department}` : 'All teams';
   const needing = p.teams.filter((t) => t.attention.length > 0);
 
   const sections: Section[] = [

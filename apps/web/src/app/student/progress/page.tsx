@@ -219,7 +219,7 @@ export default function StudentProgressPage() {
   );
 }
 
-function ReviewFeedback({ reviews }: { reviews?: FacultyReview[] }) {
+function ReviewFeedback({ reviews }: Readonly<{ reviews?: FacultyReview[] }>) {
   if (!reviews?.length) return null;
   const [latest, ...previous] = reviews;
   return (
@@ -244,7 +244,7 @@ function ReviewFeedback({ reviews }: { reviews?: FacultyReview[] }) {
   );
 }
 
-function WeekReport({ week, current, update, reviews, initiallyOpen, linked, storageKey, busy, submitting, notice, onSubmit }: {
+function WeekReport({ week, current, update, reviews, initiallyOpen, linked, storageKey, busy, submitting, notice, onSubmit }: Readonly<{
   week: ProjectWeek;
   current: boolean;
   update: WeeklyUpdate | null;
@@ -257,7 +257,7 @@ function WeekReport({ week, current, update, reviews, initiallyOpen, linked, sto
   submitting: boolean;
   notice: { text: string; saved?: boolean } | null;
   onSubmit: (form: HTMLFormElement, action: 'DRAFT' | 'SUBMIT') => void;
-}) {
+}>) {
   const isLocked = update?.status === 'SUBMITTED' || update?.status === 'REVIEWED';
   const late = isWeekLate(week, update);
   const anchor = `week-${week.weekNumber}`;

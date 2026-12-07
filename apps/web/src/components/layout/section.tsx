@@ -9,7 +9,7 @@ interface SectionProps extends Omit<React.HTMLAttributes<HTMLElement>, 'title'> 
 }
 
 /** Stacked section: heading row (title, description, actions) above full-width content. */
-export function Section({ title, description, actions, className, children, ...props }: SectionProps) {
+export function Section({ title, description, actions, className, children, ...props }: Readonly<SectionProps>) {
   const id = React.useId();
   return (
     <section aria-labelledby={id} className={cn('space-y-4', className)} {...props}>

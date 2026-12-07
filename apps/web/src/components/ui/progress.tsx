@@ -10,7 +10,7 @@ export interface ProgressProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 /** Linear progress. The "n of m" text is visible unless explicitly hidden. */
-export function Progress({ value, max = 100, label, hideText, className, ...props }: ProgressProps) {
+export function Progress({ value, max = 100, label, hideText, className, ...props }: Readonly<ProgressProps>) {
   const pct = Math.max(0, Math.min(100, max === 0 ? 0 : (value / max) * 100));
   const done = max > 0 && value >= max;
   return (

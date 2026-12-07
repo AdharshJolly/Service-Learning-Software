@@ -1,5 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import type { S3Config } from '../config';
+import { compareCodePoint } from '../domain/compare';
 import { StorageError } from './errors';
 import { assertKey, isSafeStorageKey } from './keys';
 import type { ManagedArtifactStorage, PutOptions, StorageNamespace } from './types';
@@ -26,6 +27,18 @@ interface S3Response { status: number; headers: Headers; body: Uint8Array }
  * Write-once: put() issues HEAD then PUT. Keys are random UUIDs so a collision race is not a practical
  * concern; the payload hash is signed (x-amz-content-sha256), so the server rejects corrupted bodies.
  */
+/** Parses one ListObjectsV2 XML page. Unsafe keys are skipped; an unknown age counts as "just now" so cleanup never deletes a blob it cannot date. */
+function parseListPage(xml: string): { items: { key: string; lastModified: Date }[]; next: string | undefined } {
+  const items: { key: string; lastModified: Date }[] = [];
+  for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+    const key = /<Key>([^<]*)<\/Key>/.exec(m[1]!)?.[1];
+    if (!key || !isSafeStorageKey(key)) continue;
+    const modified = /<LastModified>([^<]*)<\/LastModified>/.exec(m[1]!)?.[1];
+    items.push({ key, lastModified: modified ? new Date(modified) : new Date() });
+  }
+  const truncated = /<IsTruncated>true<\/IsTruncated>/.test(xml);
+  return { items, next: truncated ? /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] : undefined };
+}
 export class S3Storage implements ManagedArtifactStorage {
   readonly provider = 's3' as const;
 
@@ -48,7 +61,7 @@ export class S3Storage implements ManagedArtifactStorage {
       path = key === null ? '/' : `/${key}`;
     }
     const canonicalPath = path.split('/').map(encodeRfc3986).join('/');
-    const canonicalQuery = Object.keys(query).sort().map((k) => `${encodeRfc3986(k)}=${encodeRfc3986(query[k]!)}`).join('&');
+    const canonicalQuery = Object.keys(query).sort(compareCodePoint).map((k) => `${encodeRfc3986(k)}=${encodeRfc3986(query[k]!)}`).join('&');
     const url = new URL(`${endpoint.protocol}//${host}${canonicalPath}${canonicalQuery ? `?${canonicalQuery}` : ''}`);
     return { url, canonicalPath, host };
   }
@@ -60,8 +73,8 @@ export class S3Storage implements ManagedArtifactStorage {
     const d = this.now().toISOString().replace(/[:-]|\.\d{3}/g, ''); // YYYYMMDDTHHMMSSZ
     const date = d.slice(0, 8);
     const headers: Record<string, string> = { host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': d };
-    const signedHeaders = Object.keys(headers).sort().join(';');
-    const canonicalHeaders = Object.keys(headers).sort().map((h) => `${h}:${headers[h]}\n`).join('');
+    const signedHeaders = Object.keys(headers).sort(compareCodePoint).join(';');
+    const canonicalHeaders = Object.keys(headers).sort(compareCodePoint).map((h) => `${h}:${headers[h]}\n`).join('');
     const canonicalRequest = [method, canonicalPath, url.search.slice(1), canonicalHeaders, signedHeaders, payloadHash].join('\n');
     const scope = `${date}/${this.cfg.region}/s3/aws4_request`;
     const stringToSign = ['AWS4-HMAC-SHA256', d, scope, sha256Hex(canonicalRequest)].join('\n');
@@ -121,7 +134,8 @@ export class S3Storage implements ManagedArtifactStorage {
         if (res.status !== 200 || !etag) throw this.unexpected(res.status, 'multipart part');
         etags.push(etag);
       }
-      const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${e.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
+      const parts = etags.map((e, i) => partXml(i + 1, e)).join('');
+      const xml = `<CompleteMultipartUpload>${parts}</CompleteMultipartUpload>`;
       const done = await this.send('POST', key, { body: new TextEncoder().encode(xml), query: { uploadId } });
       // S3 can return 200 with an <Error> body when completion fails after the response started.
       if (done.status !== 200 || /<Error>/.test(new TextDecoder().decode(done.body))) throw this.unexpected(done.status, 'multipart complete');
@@ -166,28 +180,29 @@ export class S3Storage implements ManagedArtifactStorage {
     for await (const { key } of this.listWithAge()) yield key;
   }
 
-  async *listWithAge(): AsyncIterable<{ key: string; lastModified: Date }> {
-    const namespaces: StorageNamespace[] = this.namespace ? [this.namespace] : ['evidence', 'reports'];
-    for (const ns of namespaces) {
-      let token: string | undefined;
-      do {
-        const query: Record<string, string> = { 'list-type': '2', prefix: `${ns}/` };
-        if (token) query['continuation-token'] = token;
-        const res = await this.send('GET', null, { query });
-        if (res.status !== 200) throw this.unexpected(res.status, 'list');
-        const xml = new TextDecoder().decode(res.body);
-        for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
-          const key = /<Key>([^<]*)<\/Key>/.exec(m[1]!)?.[1];
-          if (!key || !isSafeStorageKey(key)) continue;
-          const modified = /<LastModified>([^<]*)<\/LastModified>/.exec(m[1]!)?.[1];
-          // Unknown age is treated as "just now" so cleanup never deletes a blob it cannot date.
-          yield { key, lastModified: modified ? new Date(modified) : new Date() };
-        }
-        token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] : undefined;
-      } while (token);
-    }
+  /** One page of a ListObjectsV2 listing for a namespace. */
+  private async listPage(ns: StorageNamespace, token: string | undefined): Promise<{ items: { key: string; lastModified: Date }[]; next: string | undefined }> {
+    const query: Record<string, string> = { 'list-type': '2', prefix: `${ns}/` };
+    if (token) query['continuation-token'] = token;
+    const res = await this.send('GET', null, { query });
+    if (res.status !== 200) throw this.unexpected(res.status, 'list');
+    return parseListPage(new TextDecoder().decode(res.body));
   }
 
+  async *listWithAge(): AsyncIterable<{ key: string; lastModified: Date }> {
+    const namespaces: StorageNamespace[] = this.namespace ? [this.namespace] : ['evidence', 'reports'];
+    for (const ns of namespaces) yield* this.listNamespace(ns);
+  }
+
+  /** One namespace, page by page: each page's token comes from the previous one, so this loops until there is no next token. */
+  private async *listNamespace(ns: StorageNamespace): AsyncIterable<{ key: string; lastModified: Date }> {
+    let token: string | undefined;
+    do {
+      const page = await this.listPage(ns, token);
+      yield* page.items;
+      token = page.next;
+    } while (token);
+  }
   /** Creates the bucket if it does not exist (local MinIO bootstrap: `bun run storage:init-bucket`). Never called by the server. */
   async ensureBucket(): Promise<'created' | 'exists'> {
     const head = await this.send('HEAD', null);
@@ -197,4 +212,9 @@ export class S3Storage implements ManagedArtifactStorage {
     if (res.status !== 200) throw this.unexpected(res.status, 'bucket create');
     return 'created';
   }
+}
+
+function partXml(n: number, etag: string): string {
+  const safe = etag.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+  return `<Part><PartNumber>${n}</PartNumber><ETag>${safe}</ETag></Part>`;
 }

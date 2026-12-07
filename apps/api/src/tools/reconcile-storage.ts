@@ -20,36 +20,46 @@ if (!Number.isFinite(minAgeHours) || minAgeHours < 1) {
   process.exit(2);
 }
 
-async function main(): Promise<number> {
+type Target = [string, ManagedArtifactStorage, KnownBlob[]];
+
+async function loadTargets(): Promise<Target[]> {
   const evidenceRows = await db
     .select({ key: schema.evidence.storageKey, size: schema.evidence.sizeBytes, sha: schema.evidence.contentSha256, deletedAt: schema.evidence.deletedAt })
     .from(schema.evidence);
   const reportRows = await db
     .select({ key: schema.reportArtifacts.storageKey, size: schema.reportArtifacts.sizeBytes, sha: schema.reportArtifacts.contentSha256 })
     .from(schema.reportArtifacts);
-
-  const targets: [string, ManagedArtifactStorage, KnownBlob[]][] = [
+  return [
     ['evidence', getEvidenceStorage(), evidenceRows.map((r) => ({ key: r.key, sizeBytes: r.size, contentSha256: r.sha, deleted: r.deletedAt !== null }))],
     ['reports', getReportStorage(), reportRows.map((r) => ({ key: r.key, sizeBytes: r.size, contentSha256: r.sha }))],
   ];
+}
 
-  let remaining = 0;
-  for (const [name, storage, known] of targets) {
-    if (deleteOrphans) {
-      const swept = await sweepNamespace(storage, known, { minAgeMs: minAgeHours * 3_600_000, dryRun });
-      console.log(`${name} (${storage.provider}): ${dryRun ? 'would delete' : 'deleted'} ${swept.deleted.length}, spared ${swept.spared.length} younger than ${minAgeHours} h`);
-      for (const key of swept.deleted) console.log(`  DELETE ${key}`);
-    }
-    const { findings } = await reconcileNamespace(storage, known, { verify });
-    // After a real sweep, what it removed no longer shows up; whatever is left needs a human.
-    remaining += findings.length;
-    console.log(`${name} (${storage.provider}): ${known.length} rows, ${findings.length} finding(s)${deleteOrphans && !dryRun ? ' remaining' : ''}`);
-    for (const f of findings) console.log(`  ${f.kind} ${f.key}`);
-  }
+async function sweepAndReport([name, storage, known]: Target): Promise<void> {
+  const swept = await sweepNamespace(storage, known, { minAgeMs: minAgeHours * 3_600_000, dryRun });
+  console.log(`${name} (${storage.provider}): ${dryRun ? 'would delete' : 'deleted'} ${swept.deleted.length}, spared ${swept.spared.length} younger than ${minAgeHours} h`);
+  for (const key of swept.deleted) console.log(`  DELETE ${key}`);
+}
+
+/** Reconciles one namespace and prints its findings; returns how many are left for a human. */
+async function reconcileAndReport([name, storage, known]: Target): Promise<number> {
+  const { findings } = await reconcileNamespace(storage, known, { verify });
+  // After a real sweep, what it removed no longer shows up; whatever is left needs a human.
+  console.log(`${name} (${storage.provider}): ${known.length} rows, ${findings.length} finding(s)${deleteOrphans && !dryRun ? ' remaining' : ''}`);
+  for (const f of findings) console.log(`  ${f.kind} ${f.key}`);
+  return findings.length;
+}
+
+async function main(): Promise<number> {
+  const targets = await loadTargets();
+  const remaining = await targets.reduce<Promise<number>>(async (prev, target) => {
+    const acc = await prev;
+    if (deleteOrphans) await sweepAndReport(target);
+    return acc + (await reconcileAndReport(target));
+  }, Promise.resolve(0));
   if (!deleteOrphans && remaining > 0) console.log('\nNothing was changed. Re-run with --delete-orphans to remove old unreferenced blobs (younger ones are always spared).');
   return remaining > 0 ? 1 : 0;
 }
-
 main()
   .then(async (code) => {
     await closeDb();

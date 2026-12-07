@@ -13,14 +13,18 @@ import { PageHeader } from '@/components/layout/page-header';
 
 const COLS = ['Team', 'Register no', 'Name', 'Email', 'Class', 'Group (optional)', 'Faculty email', 'Faculty name'];
 const MAX_ROWS = 300;
-const blankRow = () => Array<string>(COLS.length).fill('');
+
+/** A grid row carries its own id so React keeps the right inputs when rows are removed after a save. */
+type GridRow = { id: number; cells: string[] };
+let nextRowId = 0;
+const blankRow = (): GridRow => ({ id: nextRowId++, cells: new Array<string>(COLS.length).fill('') });
 const blankGrid = (n: number) => Array.from({ length: n }, blankRow);
 
 /** One request body from the filled rows: rows with the same team name are one team; the faculty comes from any row of the team. */
-function buildTeams(grid: string[][]) {
+function buildTeams(grid: GridRow[]) {
   const teams = new Map<string, { name: string; faculty?: { email: string; name?: string }; students: Record<string, string>[] }>();
   for (const r of grid) {
-    const [team, reg, name, email, cls, group, fEmail, fName] = r.map((c) => c.trim());
+    const [team, reg, name, email, cls, group, fEmail, fName] = r.cells.map((c) => c.trim());
     if (!team || !reg) continue;
     const key = team.toLowerCase();
     const t = teams.get(key) ?? { name: team, students: [] };
@@ -46,9 +50,44 @@ function downloadInviteCsv(result: BulkResult) {
   URL.revokeObjectURL(url);
 }
 
+type BulkTeam = BulkResult['teams'][number];
+
+const ROW_STATUS_LABEL: Record<string, string> = {
+  CREATED_USER: 'New account',
+  REUSED: 'Existing student',
+  SKIPPED: 'Not saved',
+};
+
+/** Pairs each result row with a stable key; the same register number can repeat, so an occurrence count keeps keys unique. */
+function keyedRows(rows: BulkTeam['rows']): { key: string; row: BulkTeam['rows'][number] }[] {
+  const seen = new Map<string, number>();
+  return rows.map((row) => {
+    const base = `${row.registerNumber}|${row.message ?? ''}`;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return { key: `${base}|${n}`, row };
+  });
+}
+
+function teamOutcome(t: BulkTeam): string {
+  if (t.status !== 'OK') return 'skipped, nothing saved';
+  return t.teamCreated ? 'new team' : 'existing team';
+}
+
+function facultyOutcome(f: NonNullable<BulkTeam['faculty']>): string {
+  if (f.status === 'ERROR' || f.status === 'SKIPPED') return f.message ?? '';
+  return f.status === 'CREATED_USER' ? 'new account' : 'existing';
+}
+
+function inviteNote(invite: { sent: boolean; error?: string | null }): string {
+  if (invite.sent) return ' Invite sent.';
+  const reason = invite.error ? `: ${invite.error}` : '';
+  return ` Invite not sent${reason}.`;
+}
+
 export default function BulkCreateTeamsPage() {
   const router = useRouter();
-  const [grid, setGrid] = useState<string[][]>(blankGrid(12));
+  const [grid, setGrid] = useState<GridRow[]>(() => blankGrid(12));
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [cycleId, setCycleId] = useState('');
   const [busy, setBusy] = useState<'preview' | 'create' | null>(null);
@@ -63,7 +102,7 @@ export default function BulkCreateTeamsPage() {
 
   const setCell = (r: number, c: number, v: string) => {
     setResult(null); // an edited grid invalidates the preview
-    setGrid((g) => g.map((row, i) => (i === r ? row.map((x, j) => (j === c ? v : x)) : row)));
+    setGrid((g) => g.map((row, i) => (i === r ? { ...row, cells: row.cells.map((x, j) => (j === c ? v : x)) } : row)));
   };
 
   const handlePaste = (e: ClipboardEvent<HTMLInputElement>, startRow: number, startCol: number) => {
@@ -73,11 +112,11 @@ export default function BulkCreateTeamsPage() {
     setResult(null);
     const lines = text.replace(/\r?\n$/, '').split(/\r?\n/);
     setGrid((g) => {
-      const next = g.map((r) => [...r]);
+      const next = g.map((r) => ({ ...r, cells: [...r.cells] }));
       lines.forEach((line, i) => {
         while (next.length <= startRow + i) next.push(blankRow());
         line.split('\t').forEach((cell, j) => {
-          if (startCol + j < COLS.length) next[startRow + i]![startCol + j] = cell.trim();
+          if (startCol + j < COLS.length) next[startRow + i]!.cells[startCol + j] = cell.trim();
         });
       });
       return next;
@@ -85,10 +124,10 @@ export default function BulkCreateTeamsPage() {
   };
 
   const incompleteRows = grid.flatMap((row, index) =>
-    row.some((cell) => cell.trim()) && (!row[0]?.trim() || !row[1]?.trim()) ? [index + 1] : []
+    row.cells.some((cell) => cell.trim()) && (!row.cells[0]?.trim() || !row.cells[1]?.trim()) ? [index + 1] : []
   );
   const previewReady = result?.dryRun === true && result.summary.teamsOk > 0;
-  const filled = grid.filter((r) => r[0]?.trim() && r[1]?.trim()).length;
+  const filled = grid.filter((r) => r.cells[0]?.trim() && r.cells[1]?.trim()).length;
 
   const submit = async (dryRun: boolean) => {
     if (busy || (!dryRun && !previewReady)) return;
@@ -106,7 +145,7 @@ export default function BulkCreateTeamsPage() {
         // Keep only the rows of teams that were NOT saved, so a retry cannot create anything twice.
         const saved = new Set(res.teams.filter((t) => t.status === 'OK').map((t) => t.name.toLowerCase()));
         setGrid((g) => {
-          const left = g.filter((r) => !saved.has((r[0] ?? '').trim().toLowerCase()) || !(r[1] ?? '').trim());
+          const left = g.filter((r) => !saved.has((r.cells[0] ?? '').trim().toLowerCase()) || !(r.cells[1] ?? '').trim());
           return left.length ? left : blankGrid(5);
         });
       }
@@ -150,10 +189,10 @@ export default function BulkCreateTeamsPage() {
             </thead>
             <tbody>
               {grid.map((row, ri) => (
-                <tr key={ri} className="border-b border-border hover:bg-hover">
+                <tr key={row.id} className="border-b border-border hover:bg-hover">
                   <td className="tabular border-r border-border px-1 py-2 text-center text-foreground-muted">{ri + 1}</td>
-                  {row.map((cell, ci) => (
-                    <td key={ci} className="border-r border-border p-0">
+                  {row.cells.map((cell, ci) => (
+                    <td key={COLS[ci]} className="border-r border-border p-0">
                       <input
                         type="text"
                         aria-label={`Row ${ri + 1} ${COLS[ci]}`}
@@ -178,7 +217,7 @@ export default function BulkCreateTeamsPage() {
       </Section>
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface px-4 py-3 sm:mx-0">
-        {incompleteRows.length > 0 && <p role="status" className="text-sm text-danger-text">Add a team and register number in rows {incompleteRows.join(', ')}.</p>}
+        {incompleteRows.length > 0 && <output className="block text-sm text-danger-text">Add a team and register number in rows {incompleteRows.join(', ')}.</output>}
         <span className="text-sm text-foreground-muted">Preview first. Nothing is saved until you create.</span>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => submit(true)} loading={busy === 'preview'} disabled={busy !== null || incompleteRows.length > 0}>Preview</Button>
@@ -202,25 +241,25 @@ export default function BulkCreateTeamsPage() {
             {result.teams.map((t) => (
               <div key={t.name}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2 pb-2">
-                  <h3 className="text-h3 text-foreground">{t.name} <span className="text-sm font-normal text-foreground-muted">({t.status === 'OK' ? (t.teamCreated ? 'new team' : 'existing team') : 'skipped, nothing saved'})</span></h3>
+                  <h3 className="text-h3 text-foreground">{t.name} <span className="text-sm font-normal text-foreground-muted">({teamOutcome(t)})</span></h3>
                   {t.fill && (
                     <span className="tabular text-sm text-foreground-muted">
                       {t.fill.size} / {t.fill.max}{t.fill.incomplete ? `, below minimum of ${t.fill.min}` : ''}{t.fill.overLimit ? ', over limit' : ''}
                     </span>
                   )}
                 </div>
-                {t.errors.map((e, i) => <p key={i} className="py-1 text-sm text-danger-text">{e.message}</p>)}
-                {t.faculty && <p className="py-1 text-sm">Faculty {t.faculty.email}: {t.faculty.status === 'ERROR' || t.faculty.status === 'SKIPPED' ? t.faculty.message : t.faculty.status === 'CREATED_USER' ? 'new account' : 'existing'}</p>}
+                {t.errors.map((e) => <p key={e.message} className="py-1 text-sm text-danger-text">{e.message}</p>)}
+                {t.faculty && <p className="py-1 text-sm">Faculty {t.faculty.email}: {facultyOutcome(t.faculty)}</p>}
                 <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full text-left text-sm">
                     <tbody className="divide-y divide-border">
-                      {t.rows.map((r, i) => (
-                        <tr key={i}>
+                      {keyedRows(t.rows).map(({ key, row: r }) => (
+                        <tr key={key}>
                           <td className="tabular px-3 py-2">{r.registerNumber}</td>
-                          <td className="px-3 py-2">{r.status === 'CREATED_USER' ? 'New account' : r.status === 'REUSED' ? 'Existing student' : r.status === 'SKIPPED' ? 'Not saved' : 'Error'}</td>
+                          <td className="px-3 py-2">{ROW_STATUS_LABEL[r.status] ?? 'Error'}</td>
                           <td className="px-3 py-2 text-foreground-muted">
                             {r.message}
-                            {r.invite && (r.invite.sent ? ' Invite sent.' : ` Invite not sent${r.invite.error ? `: ${r.invite.error}` : ''}.`)}
+                            {r.invite && inviteNote(r.invite)}
                           </td>
                           <td className="px-3 py-2 text-right">
                             {r.invite && !r.invite.sent && (

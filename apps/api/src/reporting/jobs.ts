@@ -113,7 +113,7 @@ async function runJob(job: typeof schema.reportJobs.$inferSelect): Promise<void>
   }, HEARTBEAT_MS);
   try {
     const [user] = await db.select().from(schema.users).where(eq(schema.users.id, job.userId)).limit(1);
-    if (!user || user.status !== 'ACTIVE') throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
+    if (user?.status !== 'ACTIVE') throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
     const req = { ...(job.request as CreateReportRequest), idempotencyKey: `job:${job.id}` };
     const { report } = await createReport(user as UserRow, req);
     await db.update(schema.reportJobs).set({ status: 'SUCCEEDED', reportId: report.id, finishedAt: new Date(), leaseExpiresAt: null }).where(mine);
