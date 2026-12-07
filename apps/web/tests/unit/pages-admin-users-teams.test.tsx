@@ -39,6 +39,14 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+// The mocked useSearchParams reads searchState, while the pages write the URL through history,
+// so both start from the same query and the assertions read the URL.
+function setQuery(value: string) {
+  searchState.value = value;
+  window.history.replaceState(null, '', value ? `/?${value}` : '/');
+}
+const urlParam = (key: string) => new URLSearchParams(window.location.search).get(key);
+
 import AdminUsersPage from '@/app/admin/users/page';
 import AdminTeamsPage from '@/app/admin/teams/page';
 
@@ -52,7 +60,7 @@ const usersPage = (users: unknown[], over: Record<string, unknown> = {}) => ({
 describe('admin users page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    searchState.value = '';
+    setQuery('');
     mockApi.getTeamOverview.mockResolvedValue({ teams: [], total: 0, page: 1, pageSize: 100, settings: { minTeamSize: 2, maxTeamSize: 6 } });
   });
 
@@ -96,16 +104,17 @@ describe('admin users page', () => {
   });
 
   it('shows the filtered empty state and clears filters from the URL params', async () => {
-    searchState.value = 'q=zzz&role=ADMIN&status=INACTIVE';
+    setQuery('q=zzz&role=ADMIN&status=INACTIVE');
     mockApi.getUsers.mockResolvedValue(usersPage([], { total: 0 }));
     render(<AdminUsersPage />);
     expect(await screen.findByText('No matching accounts')).toBeInTheDocument();
     await waitFor(() => expect(mockApi.getUsers).toHaveBeenCalledWith(expect.objectContaining({ q: 'zzz', role: 'ADMIN', status: 'INACTIVE' })));
     await userEvent.setup().click(screen.getByRole('button', { name: /clear/i }));
+    expect(window.location.search).toBe('');
   });
 
   it('ignores filter values outside the allowed options', async () => {
-    searchState.value = 'role=HACKER&status=WEIRD&pageSize=7';
+    setQuery('role=HACKER&status=WEIRD&pageSize=7');
     mockApi.getUsers.mockResolvedValue(usersPage([user()]));
     render(<AdminUsersPage />);
     await screen.findByTestId('user-row-asha@x.edu');
@@ -117,20 +126,27 @@ describe('admin users page', () => {
     mockApi.getUsers.mockResolvedValue(usersPage([user()], { total: 60, totalPages: 3 }));
     render(<AdminUsersPage />);
     await screen.findByTestId('user-row-asha@x.edu');
-    await u.type(screen.getByLabelText('Search accounts'), 'as');
+    // The input is controlled by the (mocked, static) URL params, so type one character.
+    await u.type(screen.getByLabelText('Search accounts'), 'a');
+    expect(urlParam('q')).toBe('a');
     await u.selectOptions(screen.getByLabelText('Filter by role'), 'FACULTY');
+    expect(urlParam('role')).toBe('FACULTY');
     await u.selectOptions(screen.getByLabelText('Filter by status'), 'ACTIVE');
+    expect(urlParam('status')).toBe('ACTIVE');
     await u.selectOptions(screen.getByLabelText('Rows per page'), '50');
+    expect(urlParam('pageSize')).toBe('50');
     await u.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(urlParam('page')).toBe('2');
     expect(screen.getByRole('button', { name: 'Previous page' })).toBeDisabled();
   });
 
   it('moves back to the last page when the requested page no longer exists', async () => {
-    searchState.value = 'page=9';
+    setQuery('page=9');
     mockApi.getUsers.mockResolvedValue(usersPage([user()], { page: 2, total: 30, totalPages: 2 }));
     render(<AdminUsersPage />);
     expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
+    expect(urlParam('page')).toBe('2');
   });
 
   it('deactivates an account after confirmation', async () => {
@@ -287,7 +303,7 @@ const teamsPage = (teams: unknown[], over: Record<string, unknown> = {}) => ({
 describe('admin teams page', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    searchState.value = '';
+    setQuery('');
     mockApi.getCycles.mockResolvedValue({ cycles: [{ id: 'c1', name: 'Cycle 2026', status: 'ACTIVE' }] });
   });
 
@@ -335,16 +351,17 @@ describe('admin teams page', () => {
   it('applies a valid cycle filter, ignores an invalid one and offers Clear', async () => {
     const u = userEvent.setup();
     const id = '123e4567-e89b-12d3-a456-426614174000';
-    searchState.value = `cycleId=${id}&q=al`;
+    setQuery(`cycleId=${id}&q=al`);
     mockApi.getTeamOverview.mockResolvedValue(teamsPage([], { total: 0 }));
     render(<AdminTeamsPage />);
     expect(await screen.findByText('No matching teams')).toBeInTheDocument();
     await waitFor(() => expect(mockApi.getTeamOverview).toHaveBeenCalledWith(expect.objectContaining({ cycleId: id, q: 'al' })));
     await u.click(screen.getByRole('button', { name: /clear/i }));
+    expect(window.location.search).toBe('');
   });
 
   it('ignores a malformed cycle id', async () => {
-    searchState.value = 'cycleId=not-a-uuid';
+    setQuery('cycleId=not-a-uuid');
     mockApi.getTeamOverview.mockResolvedValue(teamsPage([team()]));
     render(<AdminTeamsPage />);
     await screen.findByTestId('team-row-Alpha');
@@ -357,9 +374,12 @@ describe('admin teams page', () => {
     mockApi.getTeamOverview.mockResolvedValue(teamsPage([team()], { total: 45 }));
     render(<AdminTeamsPage />);
     await screen.findByTestId('team-row-Alpha');
-    await u.type(screen.getByLabelText('Search teams'), 'al');
+    await u.type(screen.getByLabelText('Search teams'), 'a');
+    expect(urlParam('q')).toBe('a');
     await u.selectOptions(screen.getByLabelText('Rows per page'), '50');
+    expect(urlParam('pageSize')).toBe('50');
     await u.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(urlParam('page')).toBe('2');
     expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
   });
 
@@ -370,13 +390,15 @@ describe('admin teams page', () => {
     await screen.findByTestId('team-row-Alpha');
     await screen.findByRole('option', { name: 'Cycle 2026' });
     await u.selectOptions(screen.getByLabelText('Filter by cycle'), 'c1');
+    expect(urlParam('cycleId')).toBe('c1');
   });
 
   it('moves to the last page when the requested one is past the end', async () => {
-    searchState.value = 'page=9';
+    setQuery('page=9');
     mockApi.getTeamOverview.mockResolvedValue(teamsPage([team()], { total: 25, page: 9 }));
     render(<AdminTeamsPage />);
     expect(await screen.findByTestId('team-row-Alpha')).toBeInTheDocument();
+    await waitFor(() => expect(urlParam('page')).toBe('2'));
   });
 
   it('shows an error with retry', async () => {
