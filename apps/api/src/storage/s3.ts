@@ -27,6 +27,18 @@ interface S3Response { status: number; headers: Headers; body: Uint8Array }
  * Write-once: put() issues HEAD then PUT. Keys are random UUIDs so a collision race is not a practical
  * concern; the payload hash is signed (x-amz-content-sha256), so the server rejects corrupted bodies.
  */
+/** Parses one ListObjectsV2 XML page. Unsafe keys are skipped; an unknown age counts as "just now" so cleanup never deletes a blob it cannot date. */
+function parseListPage(xml: string): { items: { key: string; lastModified: Date }[]; next: string | undefined } {
+  const items: { key: string; lastModified: Date }[] = [];
+  for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
+    const key = /<Key>([^<]*)<\/Key>/.exec(m[1]!)?.[1];
+    if (!key || !isSafeStorageKey(key)) continue;
+    const modified = /<LastModified>([^<]*)<\/LastModified>/.exec(m[1]!)?.[1];
+    items.push({ key, lastModified: modified ? new Date(modified) : new Date() });
+  }
+  const truncated = /<IsTruncated>true<\/IsTruncated>/.test(xml);
+  return { items, next: truncated ? /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] : undefined };
+}
 export class S3Storage implements ManagedArtifactStorage {
   readonly provider = 's3' as const;
 
@@ -167,28 +179,26 @@ export class S3Storage implements ManagedArtifactStorage {
     for await (const { key } of this.listWithAge()) yield key;
   }
 
+  /** One page of a ListObjectsV2 listing for a namespace. */
+  private async listPage(ns: StorageNamespace, token: string | undefined): Promise<{ items: { key: string; lastModified: Date }[]; next: string | undefined }> {
+    const query: Record<string, string> = { 'list-type': '2', prefix: `${ns}/` };
+    if (token) query['continuation-token'] = token;
+    const res = await this.send('GET', null, { query });
+    if (res.status !== 200) throw this.unexpected(res.status, 'list');
+    return parseListPage(new TextDecoder().decode(res.body));
+  }
+
   async *listWithAge(): AsyncIterable<{ key: string; lastModified: Date }> {
     const namespaces: StorageNamespace[] = this.namespace ? [this.namespace] : ['evidence', 'reports'];
     for (const ns of namespaces) {
       let token: string | undefined;
       do {
-        const query: Record<string, string> = { 'list-type': '2', prefix: `${ns}/` };
-        if (token) query['continuation-token'] = token;
-        const res = await this.send('GET', null, { query });
-        if (res.status !== 200) throw this.unexpected(res.status, 'list');
-        const xml = new TextDecoder().decode(res.body);
-        for (const m of xml.matchAll(/<Contents>([\s\S]*?)<\/Contents>/g)) {
-          const key = /<Key>([^<]*)<\/Key>/.exec(m[1]!)?.[1];
-          if (!key || !isSafeStorageKey(key)) continue;
-          const modified = /<LastModified>([^<]*)<\/LastModified>/.exec(m[1]!)?.[1];
-          // Unknown age is treated as "just now" so cleanup never deletes a blob it cannot date.
-          yield { key, lastModified: modified ? new Date(modified) : new Date() };
-        }
-        token = /<IsTruncated>true<\/IsTruncated>/.test(xml) ? /<NextContinuationToken>([^<]*)<\/NextContinuationToken>/.exec(xml)?.[1] : undefined;
+        const page = await this.listPage(ns, token);
+        yield* page.items;
+        token = page.next;
       } while (token);
     }
   }
-
   /** Creates the bucket if it does not exist (local MinIO bootstrap: `bun run storage:init-bucket`). Never called by the server. */
   async ensureBucket(): Promise<'created' | 'exists'> {
     const head = await this.send('HEAD', null);

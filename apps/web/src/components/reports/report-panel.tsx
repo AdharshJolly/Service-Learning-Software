@@ -31,6 +31,37 @@ const fmtSize = (n: number) => (n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` 
 
 type Scope = { reportType: 'TEAM'; teamId: string } | { reportType: 'FACULTY'; facultyId?: string };
 
+/** Polls a queued/running job with a gentle back-off. Returns null if the panel moved on (superseded or unmounted). */
+async function pollUntilDone(initial: ReportJob, current: () => boolean): Promise<ReportJob | null> {
+  let job = initial;
+  let delay = POLL_START_MS;
+  const deadline = Date.now() + POLL_GIVE_UP_MS;
+  while (job.status === 'QUEUED' || job.status === 'RUNNING') {
+    if (Date.now() > deadline) throw new Error('The report is still processing. Check its status again shortly.');
+    await sleep(delay);
+    if (!current()) return null;
+    delay = Math.min(delay * 1.5, POLL_MAX_MS);
+    job = (await api.getReportJob(job.id)).job;
+  }
+  return job;
+}
+
+function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function reportFilename(report: ReportMeta, format: ReportFormat) {
+  const kind = report.reportType === 'TEAM' ? 'team' : 'faculty';
+  return `${kind}-report-${report.generatedAt.slice(0, 10).replaceAll('-', '')}.${format.toLowerCase()}`;
+}
+
 /**
  * One generation control for a team or a faculty scope. The server decides what the caller may report on; this only
  * sends the scope the page is already showing. Generation is asynchronous: the click queues a job (202), then this polls
@@ -68,18 +99,10 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
 
     try {
       if (!reference?.reportId) {
-        let { job } = await start();
-        remember({ jobId: job.id, reportId: job.reportId ?? undefined });
-        let delay = POLL_START_MS;
-        const deadline = Date.now() + POLL_GIVE_UP_MS;
-        while (job.status === 'QUEUED' || job.status === 'RUNNING') {
-          if (Date.now() > deadline) throw new Error('The report is still processing. Check its status again shortly.');
-          await sleep(delay);
-          if (!current()) return;
-          delay = Math.min(delay * 1.5, POLL_MAX_MS);
-          job = (await api.getReportJob(job.id)).job;
-        }
-        if (!current()) return;
+        const started = (await start()).job;
+        remember({ jobId: started.id, reportId: started.reportId ?? undefined });
+        const job = await pollUntilDone(started, current);
+        if (!job || !current()) return;
         if (job.status === 'FAILED' || !job.reportId) {
           remember(undefined);
           throw new Error(jobError(job.errorCode));
@@ -123,15 +146,7 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
     setDownloading(format);
     setDownloadError(null);
     try {
-      const blob = await api.fetchReportFile(report.id, format);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${report.reportType === 'TEAM' ? 'team' : 'faculty'}-report-${report.generatedAt.slice(0, 10).replace(/-/g, '')}.${format.toLowerCase()}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBlob(await api.fetchReportFile(report.id, format), reportFilename(report, format));
     } catch (err: unknown) {
       setDownloadError(err instanceof Error ? err.message : 'The download failed');
     } finally {

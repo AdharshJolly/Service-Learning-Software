@@ -14,6 +14,29 @@ import { CommunityCard } from '@/components/field-work/community-card';
 import { VisitForm } from '@/components/field-work/visit-form';
 import { EvidenceUploadForm } from '@/components/field-work/evidence-upload-form';
 
+/** Why visits cannot be recorded yet, or null when nothing is blocking (status is already past the flag check). */
+function blockedReason(hasCommunity: boolean, status: string): string | null {
+  if (!hasCommunity) return 'Register your community / NGO partner before recording visits.';
+  if (status === 'IN_PROGRESS') return null;
+  if (status === 'COMPLETED') return 'The project is completed, so its visit record is closed.';
+  return `Visits can be recorded once faculty has started the project (it is currently ${status.replace('_', ' ').toLowerCase()}).`;
+}
+
+function VisitListItem({ visit: v }: Readonly<{ visit: FieldVisit }>) {
+  return (
+    <li>
+      <Link href={`/student/visits/${v.id}`} className="group block py-4 hover:bg-hover" data-testid="visit-card">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+          <span className="text-sm font-semibold text-foreground group-hover:underline">{v.title}</span>
+          <span className="text-caption text-foreground-muted">{formatDateTimeLocal(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</span>
+        </div>
+        <p className="mt-1 line-clamp-2 max-w-prose text-sm text-foreground">{v.purpose}</p>
+        <p className="mt-1 text-caption text-foreground-muted">{v.evidence.length} evidence file{v.evidence.length === 1 ? '' : 's'}</p>
+      </Link>
+    </li>
+  );
+}
+
 export default function StudentVisitsPage() {
   const [team, setTeam] = useState<TeamDetail | null>(null);
   const [visits, setVisits] = useState<FieldVisit[]>([]);
@@ -68,15 +91,7 @@ export default function StudentVisitsPage() {
   }
 
   const flags = team.fieldWork ?? { canRecordVisits: false, canEditCommunity: false };
-  let blocked: string | null = null;
-  if (!flags.canRecordVisits) {
-    if (!team.community) blocked = 'Register your community / NGO partner before recording visits.';
-    else if (project.status !== 'IN_PROGRESS') {
-      blocked = project.status === 'COMPLETED'
-        ? 'The project is completed, so its visit record is closed.'
-        : `Visits can be recorded once faculty has started the project (it is currently ${project.status.replace('_', ' ').toLowerCase()}).`;
-    }
-  }
+  const blocked = flags.canRecordVisits ? null : blockedReason(Boolean(team.community), project.status);
 
   let recordPanel: React.ReactNode;
   if (!flags.canRecordVisits) {
@@ -138,18 +153,7 @@ export default function StudentVisitsPage() {
               <EmptyState title="No visits yet" description="Visits you record will appear here." />
             ) : (
               <ul className="divide-y divide-border border-y border-border">
-                {visits.map((v) => (
-                  <li key={v.id}>
-                    <Link href={`/student/visits/${v.id}`} className="group block py-4 hover:bg-hover" data-testid="visit-card">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                        <span className="text-sm font-semibold text-foreground group-hover:underline">{v.title}</span>
-                        <span className="text-caption text-foreground-muted">{formatDateTimeLocal(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</span>
-                      </div>
-                      <p className="mt-1 line-clamp-2 max-w-prose text-sm text-foreground">{v.purpose}</p>
-                      <p className="mt-1 text-caption text-foreground-muted">{v.evidence.length} evidence file{v.evidence.length === 1 ? '' : 's'}</p>
-                    </Link>
-                  </li>
-                ))}
+                {visits.map((v) => <VisitListItem key={v.id} visit={v} />)}
               </ul>
             )}
           </Section>
