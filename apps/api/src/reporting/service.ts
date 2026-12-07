@@ -192,7 +192,7 @@ export async function getReportFile(user: UserRow, reportId: string, format: Rep
   let subject: string;
   if (scope.kind === 'TEAM') subject = slug(scope.teamName);
   else subject = scope.facultyName ? slug(scope.facultyName) : 'all-teams';
-  const day = head.generatedAt.toISOString().slice(0, 10).replaceAll(/-/g, '');
+  const day = head.generatedAt.toISOString().slice(0, 10).replaceAll('-', '');
   const fileName = `${head.reportType === 'TEAM' ? 'team' : 'faculty'}-report-${subject || 'report'}-${day}.${EXTENSION[format]}`;
   return { bytes, mimeType: artifact.mimeType, fileName, artifactSize: artifact.sizeBytes };
 }
