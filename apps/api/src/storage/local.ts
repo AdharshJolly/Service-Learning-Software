@@ -166,30 +166,37 @@ export class LocalDiskStorage implements ManagedArtifactStorage {
     return this.namespace ? [this.namespace] : ['evidence', 'reports'];
   }
 
+  /** Names in a namespace directory; a missing directory is simply empty. */
+  private async namespaceEntries(ns: StorageNamespace): Promise<{ dir: string; names: string[] }> {
+    const dir = resolve(this.root, ns);
+    try {
+      return { dir, names: await readdir(dir) };
+    } catch (err) {
+      if (errno(err) === 'ENOENT') return { dir, names: [] };
+      throw new StorageError('UNAVAILABLE', 'Local storage cleanup failed', { cause: err });
+    }
+  }
+
+  /** Removes one stale temp file; true when removed. Races with another cleanup or writer leave the file alone. */
+  private async removeIfStale(full: string, olderThanMs: number): Promise<boolean> {
+    try {
+      // Clamp: filesystem timestamps can sit a few ms ahead of Date.now().
+      if (Math.max(0, Date.now() - (await stat(full)).mtimeMs) < olderThanMs) return false;
+      await rm(full, { force: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Explicit cleanup of temp files abandoned by a crash mid-write. Never touches real keys. Returns the count removed. */
   async purgeStaleTemp(olderThanMs = 60 * 60 * 1000): Promise<number> {
     let removed = 0;
     for (const ns of this.namespaces()) {
-      const dir = resolve(this.root, ns);
-      let names: string[];
-      try {
-        names = await readdir(dir);
-      } catch (err) {
-        if (errno(err) === 'ENOENT') continue;
-        throw new StorageError('UNAVAILABLE', 'Local storage cleanup failed', { cause: err });
-      }
+      const { dir, names } = await this.namespaceEntries(ns);
       for (const name of names) {
         if (!name.includes(TEMP_MARKER)) continue;
-        const full = resolve(dir, name);
-        try {
-          // Clamp: filesystem timestamps can sit a few ms ahead of Date.now().
-          if (Math.max(0, Date.now() - (await stat(full)).mtimeMs) >= olderThanMs) {
-            await rm(full, { force: true });
-            removed += 1;
-          }
-        } catch {
-          /* raced with another cleanup or writer: leave it */
-        }
+        if (await this.removeIfStale(resolve(dir, name), olderThanMs)) removed += 1;
       }
     }
     return removed;

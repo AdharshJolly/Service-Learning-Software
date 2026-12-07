@@ -34,12 +34,50 @@ function FillBadges({ fill }: Readonly<{ fill: TeamFill }>) {
   );
 }
 
+const UUID_RE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+function MemberList({ members }: Readonly<{ members: TeamOverviewPage['teams'][number]['members'] }>) {
+  if (members.length === 0) return <span className="text-sm text-foreground-muted">No members</span>;
+  return (
+    <ul className="space-y-0.5 text-sm">
+      {members.map((m) => (
+        <li key={m.studentId}>
+          {m.name}{m.isLeader ? ' (leader)' : ''}
+          <span className="text-foreground-muted">, {m.registerNumber}{m.className ? `, ${m.className}` : ''}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function TeamRow({ team: t }: Readonly<{ team: TeamOverviewPage['teams'][number] }>) {
+  const statusLabel = t.projectStatus ? (PROJECT_LABEL[t.projectStatus] ?? t.projectStatus) : 'No project';
+  return (
+    <TableRow data-testid={`team-row-${t.name}`}>
+      <TableCell>
+        <Link href={`/admin/teams/${t.id}`} className="text-sm font-semibold text-foreground underline-offset-2 hover:underline">{t.name}</Link>
+        <p className="mt-1 text-caption text-foreground-muted">{t.cycleName}</p>
+      </TableCell>
+      <TableCell><FillBadges fill={t.fill} /></TableCell>
+      <TableCell><MemberList members={t.members} /></TableCell>
+      <TableCell>{t.faculty.length ? t.faculty.map((f) => f.name).join(', ') : <span className="text-sm text-foreground-muted">Not assigned</span>}</TableCell>
+      <TableCell>
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge variant={t.projectStatus ? 'info' : 'neutral'}>{statusLabel}</Badge>
+          {t.pendingRequest && <Badge variant="warning">Request pending</Badge>}
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
 /** All teams with their members, faculty and status. Search and cycle filter run on the server. */
 export default function AdminTeamsPage() {
   const router = useRouter();
   const { query, page, pageSize, updateQuery } = useListQuery(PAGE_SIZES, 20);
   const search = query.get('q') ?? '';
-  const cycleId = (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(query.get('cycleId') ?? '') ? query.get('cycleId')! : '');
+  const rawCycleId = query.get('cycleId') ?? '';
+  const cycleId = UUID_RE.test(rawCycleId) ? rawCycleId : '';
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
 
@@ -140,36 +178,7 @@ export default function AdminTeamsPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {teams.map((t) => (
-                    <TableRow key={t.id} data-testid={`team-row-${t.name}`}>
-                      <TableCell>
-                        <Link href={`/admin/teams/${t.id}`} className="text-sm font-semibold text-foreground underline-offset-2 hover:underline">{t.name}</Link>
-                        <p className="mt-1 text-caption text-foreground-muted">{t.cycleName}</p>
-                      </TableCell>
-                      <TableCell><FillBadges fill={t.fill} /></TableCell>
-                      <TableCell>
-                        {t.members.length === 0 ? (
-                          <span className="text-sm text-foreground-muted">No members</span>
-                        ) : (
-                          <ul className="space-y-0.5 text-sm">
-                            {t.members.map((m) => (
-                              <li key={m.studentId}>
-                                {m.name}{m.isLeader ? ' (leader)' : ''}
-                                <span className="text-foreground-muted">, {m.registerNumber}{m.className ? `, ${m.className}` : ''}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </TableCell>
-                      <TableCell>{t.faculty.length ? t.faculty.map((f) => f.name).join(', ') : <span className="text-sm text-foreground-muted">Not assigned</span>}</TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap items-center gap-1">
-                          <Badge variant={t.projectStatus ? 'info' : 'neutral'}>{t.projectStatus ? PROJECT_LABEL[t.projectStatus] ?? t.projectStatus : 'No project'}</Badge>
-                          {t.pendingRequest && <Badge variant="warning">Request pending</Badge>}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {teams.map((t) => <TeamRow key={t.id} team={t} />)}
                 </TableBody>
               </Table>
             </div>

@@ -111,6 +111,56 @@ export async function createTeam(body: CreateTeamInput) {
   return { team };
 }
 
+type TeamTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Projects and weekly updates (and the reviews hanging off them) belong to the team's cycle; moving the team would silently re-parent academic history. */
+async function assertCycleUnlocked(tx: TeamTx, teamId: string) {
+  const [project] = await tx.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.teamId, teamId)).limit(1);
+  const [weekly] = await tx.select({ id: schema.weeklyUpdates.id }).from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.teamId, teamId)).limit(1);
+  if (project || weekly) {
+    throw new HttpError(409, 'This team already has a project or weekly updates and cannot be moved to another cycle', 'TEAM_CYCLE_LOCKED');
+  }
+}
+
+/** facultyId omitted = unchanged; null = clear; uuid = replace. */
+async function replaceFaculty(tx: TeamTx, teamId: string, facultyId: string | null) {
+  await tx.delete(schema.facultyAssignments).where(eq(schema.facultyAssignments.teamId, teamId));
+  if (facultyId) await tx.insert(schema.facultyAssignments).values({ teamId, facultyId });
+}
+
+/** Overwrite student assignments. */
+async function replaceStudents(tx: TeamTx, teamId: string, studentRollNumbers: string[]) {
+  await tx.delete(schema.teamMembers).where(eq(schema.teamMembers.teamId, teamId));
+  if (studentRollNumbers.length === 0) return;
+  const students = await tx.select().from(schema.studentProfiles)
+    .where(inArray(schema.studentProfiles.rollNumber, studentRollNumbers));
+  assertAllStudentsFound(students, studentRollNumbers);
+  if (students.length === 0) return;
+
+  const studentIds = students.map(s => s.id);
+  // Check duplicates (excluding this team)
+  const existingMembers = await tx.select().from(schema.teamMembers)
+    .where(and(inArray(schema.teamMembers.studentId, studentIds), ne(schema.teamMembers.teamId, teamId)));
+  if (existingMembers.length > 0) {
+    const duplicateIds = existingMembers.map(em => em.studentId);
+    const duplicateRolls = students.filter(s => duplicateIds.includes(s.id)).map(d => d.rollNumber).join(', ');
+    throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`, 'STUDENT_ALREADY_ASSIGNED');
+  }
+
+  await assertTeamHasRoom(tx, teamId, students.length);
+  await tx.insert(schema.teamMembers).values(students.map(s => ({ teamId, studentId: s.id })));
+}
+
+async function setLeader(tx: TeamTx, teamId: string, leaderId: string | null) {
+  if (leaderId) {
+    const [m] = await tx.select({ s: schema.teamMembers.studentId }).from(schema.teamMembers)
+      .where(and(eq(schema.teamMembers.teamId, teamId), eq(schema.teamMembers.studentId, leaderId))).limit(1);
+    if (!m) throw new HttpError(400, 'The leader must be a member of the team', 'LEADER_NOT_MEMBER');
+  }
+  const [led] = await tx.update(schema.teams).set({ leaderId }).where(eq(schema.teams.id, teamId)).returning();
+  return led;
+}
+
 export async function updateTeam(teamId: string, body: UpdateTeamInput) {
   const { name, cycleId, facultyId, studentRollNumbers, leaderId } = body;
 
@@ -119,75 +169,21 @@ export async function updateTeam(teamId: string, body: UpdateTeamInput) {
     // dependent-record check below cannot go stale before the cycle changes.
     const [current] = await tx.select().from(schema.teams).where(eq(schema.teams.id, teamId)).for('update');
     if (!current) throw new HttpError(404, 'Team not found');
-    if (cycleId !== current.cycleId) {
-      // Projects and weekly updates (and the reviews hanging off them) belong to the team's cycle; moving the
-      // team would silently re-parent academic history. Members/faculty assignments are not cycle-bound.
-      const [project] = await tx.select({ id: schema.projects.id }).from(schema.projects).where(eq(schema.projects.teamId, teamId)).limit(1);
-      const [weekly] = await tx.select({ id: schema.weeklyUpdates.id }).from(schema.weeklyUpdates).where(eq(schema.weeklyUpdates.teamId, teamId)).limit(1);
-      if (project || weekly) {
-        throw new HttpError(409, 'This team already has a project or weekly updates and cannot be moved to another cycle', 'TEAM_CYCLE_LOCKED');
-      }
-    }
+    if (cycleId !== current.cycleId) await assertCycleUnlocked(tx, teamId);
+
     const [updatedTeam] = await tx.update(schema.teams)
       .set({ name, cycleId })
       .where(eq(schema.teams.id, teamId))
       .returning();
-
     if (!updatedTeam) throw new HttpError(404, 'Team not found');
 
-    // facultyId omitted = unchanged; null = clear; uuid = replace
-    if (facultyId !== undefined) {
-      await tx.delete(schema.facultyAssignments).where(eq(schema.facultyAssignments.teamId, teamId));
-      if (facultyId) {
-        await tx.insert(schema.facultyAssignments).values({ teamId, facultyId });
-      }
-    }
-
-    // Overwrite student assignments
-    if (studentRollNumbers) {
-      await tx.delete(schema.teamMembers).where(eq(schema.teamMembers.teamId, teamId));
-
-      if (studentRollNumbers.length > 0) {
-        const students = await tx.select().from(schema.studentProfiles)
-          .where(inArray(schema.studentProfiles.rollNumber, studentRollNumbers));
-        assertAllStudentsFound(students, studentRollNumbers);
-
-        if (students.length > 0) {
-          const studentIds = students.map(s => s.id);
-
-          // Check duplicates (excluding this team)
-          const existingMembers = await tx.select().from(schema.teamMembers)
-            .where(and(inArray(schema.teamMembers.studentId, studentIds), ne(schema.teamMembers.teamId, teamId)));
-
-          if (existingMembers.length > 0) {
-            const duplicateIds = existingMembers.map(em => em.studentId);
-            const duplicates = students.filter(s => duplicateIds.includes(s.id));
-            const duplicateRolls = duplicates.map(d => d.rollNumber).join(', ');
-            throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`, 'STUDENT_ALREADY_ASSIGNED');
-          }
-
-          await assertTeamHasRoom(tx, teamId, students.length);
-          const membersData = students.map(s => ({ teamId, studentId: s.id }));
-          await tx.insert(schema.teamMembers).values(membersData);
-        }
-      }
-    }
-
-    if (leaderId !== undefined) {
-      if (leaderId) {
-        const [m] = await tx.select({ s: schema.teamMembers.studentId }).from(schema.teamMembers)
-          .where(and(eq(schema.teamMembers.teamId, teamId), eq(schema.teamMembers.studentId, leaderId))).limit(1);
-        if (!m) throw new HttpError(400, 'The leader must be a member of the team', 'LEADER_NOT_MEMBER');
-      }
-      const [led] = await tx.update(schema.teams).set({ leaderId }).where(eq(schema.teams.id, teamId)).returning();
-      return led ?? updatedTeam;
-    }
-
-    return updatedTeam;
+    if (facultyId !== undefined) await replaceFaculty(tx, teamId, facultyId);
+    if (studentRollNumbers) await replaceStudents(tx, teamId, studentRollNumbers);
+    if (leaderId === undefined) return updatedTeam;
+    return (await setLeader(tx, teamId, leaderId)) ?? updatedTeam;
   });
   return { team };
 }
-
 /** Resolves to null when the team does not exist (after the access check), which the route maps to 404. */
 export async function getTeamDetail(user: UserRow, teamId: string) {
   await requireTeamAccess(user, teamId);

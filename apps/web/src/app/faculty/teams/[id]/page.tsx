@@ -24,10 +24,16 @@ const fmtDateTime = (d: string) => formatDateTimeLocal(d);
 
 const term = 'text-caption font-medium text-foreground-muted';
 
+type MonitoringProject = NonNullable<TeamMonitoring['project']>;
+
 function anchorFallback(anchor: string): string {
   if (anchor.startsWith('visit-')) return 'field-visits';
   if (anchor.startsWith('week-') || anchor.startsWith('update-')) return 'weekly-progress';
   return '';
+}
+
+function plural(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
 /** Weekly progress as faculty read it. SUBMITTED/REVIEWED/NEEDS_REVISION reuse the shared status badge. */
@@ -35,6 +41,369 @@ function ProgressBadge({ progress }: Readonly<{ progress: WeeklyProgress }>) {
   if (progress === 'MISSING') return <Badge variant="danger">Missing</Badge>;
   if (progress === 'NOT_STARTED') return <Badge variant="outline">Not started</Badge>;
   return <StatusBadge status={progress as StatusType} />;
+}
+
+/** Attention: every item comes from a documented, deterministic rule (docs/faculty-monitoring.md). */
+function AttentionPanel({ attention }: Readonly<{ attention: TeamMonitoring['attention'] }>) {
+  return (
+    <section data-testid="attention-panel" aria-labelledby="team-attention-heading">
+      <Section title="Needs attention" description={attention.length === 0 ? 'All clear' : `${attention.length} open`}>
+        <h2 id="team-attention-heading" className="sr-only">Needs attention</h2>
+        {attention.length === 0 ? (
+          <p className="text-sm text-foreground-muted">Nothing needs your attention for this team right now.</p>
+        ) : (
+          <ul className="divide-y divide-border border-y border-border">
+            {attention.map((a, i) => (
+              <li key={`${a.code}-${a.weekNumber ?? i}`} data-testid="attention-item" data-code={a.code} className="py-3 text-sm">
+                <span className="font-medium text-foreground">{a.message}</span>
+                {a.since ? <span className="text-foreground-muted">, since {fmtDate(a.since)}</span> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+    </section>
+  );
+}
+
+function CommunityPartner({ community }: Readonly<{ community: TeamMonitoring['community'] }>) {
+  if (!community) return <p className="mt-1 text-sm text-foreground-muted">Not registered yet.</p>;
+  return (
+    <div className="mt-1 text-sm" data-testid="monitoring-community">
+      <p className="font-medium text-foreground">{community.name}</p>
+      {community.location && <p className="text-foreground-muted">{community.location}</p>}
+      {community.contactInfo && <p className="whitespace-pre-wrap text-foreground-muted">{community.contactInfo}</p>}
+    </div>
+  );
+}
+
+function ProjectActions({ transitions, onStatus, onStartReject }: Readonly<{
+  transitions: string[];
+  onStatus: (status: string) => void;
+  onStartReject: () => void;
+}>) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {transitions.includes('APPROVED') && (
+        <Button size="sm" variant="primary" onClick={() => onStatus('APPROVED')}>Approve</Button>
+      )}
+      {transitions.includes('REJECTED') && (
+        <Button size="sm" variant="destructive" onClick={onStartReject}>Reject</Button>
+      )}
+      {transitions.includes('IN_PROGRESS') && (
+        <Button size="sm" variant="primary" onClick={() => onStatus('IN_PROGRESS')}>Start project</Button>
+      )}
+      {transitions.includes('COMPLETED') && (
+        <Button size="sm" variant="primary" onClick={() => onStatus('COMPLETED')}>Mark complete</Button>
+      )}
+    </div>
+  );
+}
+
+function RejectForm({ reason, onReasonChange, onCancel, onConfirm }: Readonly<{
+  reason: string;
+  onReasonChange: (value: string) => void;
+  onCancel: () => void;
+  onConfirm: () => void;
+}>) {
+  return (
+    <div className="space-y-3 border-l-2 border-border-strong pl-4">
+      <Field label="Reason for rejection">
+        <Textarea
+          value={reason}
+          onChange={(e) => onReasonChange(e.target.value)}
+          placeholder="Explain what the team needs to fix..."
+          rows={3}
+        />
+      </Field>
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
+        <Button size="sm" variant="destructive" onClick={onConfirm}>Confirm rejection</Button>
+      </div>
+    </div>
+  );
+}
+
+function StatusHistory({ history }: Readonly<{ history: MonitoringProject['history'] }>) {
+  return (
+    <div data-testid="project-history">
+      <p className={term}>Status history</p>
+      <ul className="mt-2 space-y-1 text-caption text-foreground-muted">
+        {history.map((h, i) => (
+          <li key={i}>{fmtDate(h.createdAt)}, {h.fromStatus ? `${h.fromStatus} to ${h.toStatus}` : `Created as ${h.toStatus}`}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+type ProjectSectionProps = Readonly<{
+  project: TeamMonitoring['project'];
+  community: TeamMonitoring['community'];
+  transitions: string[];
+  rejecting: boolean;
+  reason: string;
+  error: string | null;
+  onReasonChange: (value: string) => void;
+  onStatus: (status: string) => void;
+  onStartReject: () => void;
+  onCancelReject: () => void;
+}>;
+
+function ProjectSection(props: ProjectSectionProps) {
+  const { project, community, transitions, rejecting, reason, error } = props;
+  return (
+    <Section title="Project" description="Proposal and approval" id="project-review" tabIndex={-1} className="scroll-mt-4">
+      {project ? (
+        <div className="space-y-5">
+          <div>
+            <p className={term}>Title</p>
+            <p className="mt-1 text-h3 text-foreground">{project.title}</p>
+          </div>
+          <div>
+            <p className={term}>Description</p>
+            <p className="mt-1 max-w-prose text-sm leading-relaxed text-foreground">{project.description}</p>
+          </div>
+          <div>
+            <p className={term}>Community partner</p>
+            <CommunityPartner community={community} />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <StatusBadge status={project.status as StatusType} className="w-fit" />
+            {!rejecting && <ProjectActions transitions={transitions} onStatus={props.onStatus} onStartReject={props.onStartReject} />}
+          </div>
+          {project.feedback && project.status === 'REJECTED' && (
+            <p className="border-l-2 border-danger-border pl-3 text-sm text-foreground-muted">{project.feedback}</p>
+          )}
+          {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+          {rejecting && (
+            <RejectForm
+              reason={reason}
+              onReasonChange={props.onReasonChange}
+              onCancel={props.onCancelReject}
+              onConfirm={() => props.onStatus('REJECTED')}
+            />
+          )}
+          {project.history.length > 0 && <StatusHistory history={project.history} />}
+        </div>
+      ) : (
+        <EmptyState title="No project yet" description="The team has not proposed a project. Ask the team leader to propose one from the student dashboard." />
+      )}
+    </Section>
+  );
+}
+
+function TeamSection({ members, faculty }: Readonly<{ members: TeamMonitoring['members']; faculty: TeamMonitoring['faculty'] }>) {
+  return (
+    <Section title="Team" description={plural(members.length, 'member')}>
+      <div data-testid="team-members">
+        {members.length === 0 ? (
+          <p className="text-sm text-foreground-muted">No members assigned.</p>
+        ) : (
+          <Table label="Team members">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Roll number</TableHead>
+                <TableHead>Class</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {members.map((m) => (
+                <TableRow key={m.id}>
+                  <TableCell>
+                    <span className="font-medium text-foreground">{m.name}</span>
+                    {m.isLeader && <Badge variant="info" className="ml-2">Leader</Badge>}
+                  </TableCell>
+                  <TableCell>{m.rollNumber}</TableCell>
+                  <TableCell>{m.className ?? ''}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+      <p className="mt-4 text-sm" data-testid="assigned-faculty">
+        <span className={term}>Assigned faculty</span>
+        <span className="mt-1 block text-foreground">{faculty.length > 0 ? faculty.map((f) => f.name).join(', ') : 'None'}</span>
+      </p>
+    </Section>
+  );
+}
+
+const WEEK_NOTES: Partial<Record<WeeklyProgress, string>> = {
+  MISSING: 'No update was submitted for this week.',
+  NOT_STARTED: 'The week is open and the team has not started its update.',
+  DRAFT: 'The team has a draft that is not marked "Ready for Review" yet.',
+};
+
+function UpdateDetails({ update }: Readonly<{ update: NonNullable<MonitoringWeeklyRow['update']> }>) {
+  return (
+    <div className="grid gap-5 xl:grid-cols-2">
+      <div className="xl:col-span-2">
+        <p className={term}>Summary</p>
+        <p className="mt-1 max-w-prose text-sm leading-relaxed text-foreground">{update.summary}</p>
+      </div>
+      <div>
+        <p className={term}>Work completed</p>
+        <p className="mt-1 max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-foreground">{update.workCompleted}</p>
+      </div>
+      <div>
+        <p className={term}>Challenges</p>
+        <p className="mt-1 max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-foreground">{update.challenges || 'None reported.'}</p>
+      </div>
+      <div className="xl:col-span-2">
+        <p className={term}>Next steps</p>
+        <p className="mt-1 max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-foreground">{update.nextSteps}</p>
+      </div>
+    </div>
+  );
+}
+
+function ReviewForm({ submitting, error, onSubmit, onCancel }: Readonly<{
+  submitting: boolean;
+  error: string | null;
+  onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
+  onCancel: () => void;
+}>) {
+  return (
+    <form onSubmit={onSubmit} className="space-y-4 border-l-2 border-border-strong pl-4">
+      <h4 className="text-h3 text-foreground">Provide feedback</h4>
+      <Field label="Remarks">
+        <Textarea
+          name="remarks"
+          required
+          disabled={submitting}
+          rows={4}
+          placeholder="Provide constructive feedback for the team..."
+        />
+      </Field>
+      <Field label="Decision">
+        <Select name="status" required disabled={submitting} defaultValue="REVIEWED">
+          <option value="REVIEWED">Mark as reviewed (approved)</option>
+          <option value="NEEDS_REVISION">Request revision (changes needed)</option>
+        </Select>
+      </Field>
+      {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <Button type="submit" loading={submitting} className="w-full sm:w-auto">{submitting ? 'Submitting...' : 'Submit review'}</Button>
+        <Button type="button" variant="outline" onClick={onCancel} className="w-full sm:w-auto">Cancel</Button>
+      </div>
+    </form>
+  );
+}
+
+type WeeklyRowProps = Readonly<{
+  row: MonitoringWeeklyRow;
+  reviewingId: string | null;
+  submitting: boolean;
+  reviewError: string | null;
+  onStartReview: (updateId: string) => void;
+  onCancelReview: () => void;
+  onSubmitReview: (e: React.FormEvent<HTMLFormElement>, updateId: string) => void;
+}>;
+
+function WeeklyRow({ row, reviewingId, submitting, reviewError, onStartReview, onCancelReview, onSubmitReview }: WeeklyRowProps) {
+  const { update, review, week, progress, late } = row;
+  const open = Date.parse(week.end) >= Date.now();
+  const submittedNote = update?.submittedAt ? `, submitted ${fmtDateTime(update.submittedAt)}` : '';
+  const note = WEEK_NOTES[progress];
+  return (
+    <div id={`week-${week.weekNumber}`} tabIndex={-1} data-testid="weekly-row" data-progress={progress} data-late={late ? 'true' : 'false'} className="scroll-mt-4 space-y-5 py-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="space-y-1.5">
+          <h3 className="text-h3 text-foreground">{formatWeekLabel(week.weekNumber)}</h3>
+          <p className="text-caption text-foreground-muted">{open ? formatWeekDeadline(week.end) : formatWeekRange(week.start, week.end)}{submittedNote}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <ProgressBadge progress={progress} />
+            {late && <StatusBadge status="LATE" />}
+          </div>
+        </div>
+        {progress === 'SUBMITTED' && update && !reviewingId && (
+          <Button onClick={() => onStartReview(update.id)} size="sm" variant="primary">
+            Review
+          </Button>
+        )}
+      </div>
+
+      {note && <p className="text-sm text-foreground-muted">{note}</p>}
+      {update && update.status !== 'DRAFT' && <UpdateDetails update={update} />}
+
+      {review && (
+        <div className="border-l-2 border-primary pl-3">
+          <p className="text-caption font-medium text-foreground">Faculty feedback, {review.reviewerName}, {fmtDate(review.reviewedAt)}</p>
+          <p className="max-w-prose text-sm text-foreground">&quot;{review.remarks}&quot;</p>
+        </div>
+      )}
+
+      {update && reviewingId === update.id && (
+        <ReviewForm
+          submitting={submitting}
+          error={reviewError}
+          onSubmit={(e) => onSubmitReview(e, update.id)}
+          onCancel={onCancelReview}
+        />
+      )}
+    </div>
+  );
+}
+
+function weeklyDescription(summary: TeamMonitoring['weekly']['summary']): string {
+  return `${summary.expected} expected, ${summary.reviewed} reviewed, ${summary.submitted} awaiting review, ${summary.needsRevision} need revision, ${summary.missing} missing`;
+}
+
+function fieldWorkDescription(fieldWork: TeamMonitoring['fieldWork']): string {
+  const last = fieldWork.lastVisitAt ? `, last visit ${fmtDate(fieldWork.lastVisitAt)}` : '';
+  return `${plural(fieldWork.visitCount, 'visit')}, ${plural(fieldWork.evidenceCount, 'evidence file')}${last}. Read-only.`;
+}
+
+function FieldVisitsSection({ fieldWork }: Readonly<{ fieldWork: TeamMonitoring['fieldWork'] }>) {
+  const { recentVisits, visitCount } = fieldWork;
+  return (
+    <Section id="field-visits" tabIndex={-1} className="scroll-mt-4" title="Field visits and evidence" description={fieldWorkDescription(fieldWork)}>
+      {recentVisits.length === 0 ? (
+        <EmptyState title="No field visits" description="The team has not recorded a visit yet. Visits appear here as students log them." />
+      ) : (
+        <div>
+          <ul className="divide-y divide-border border-y border-border">
+            {recentVisits.map((v) => (
+              <li key={v.id} id={`visit-${v.id}`} tabIndex={-1} data-testid="faculty-visit" className="scroll-mt-4 space-y-3 py-4">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                  <h3 className="text-sm font-semibold text-foreground">{v.title}</h3>
+                  <span className="text-caption text-foreground-muted">{fmtDateTime(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</span>
+                </div>
+                <p className="max-w-prose whitespace-pre-wrap text-sm text-foreground">{v.purpose}</p>
+                {v.outcome && <p className="max-w-prose whitespace-pre-wrap border-l-2 border-border-strong pl-3 text-sm text-foreground-muted">{v.outcome}</p>}
+                <EvidenceList evidence={v.evidence} />
+              </li>
+            ))}
+          </ul>
+          {visitCount > recentVisits.length && (
+            <p className="mt-3 text-caption text-foreground-muted">Showing the {recentVisits.length} most recent of {visitCount} visits.</p>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function RecentActivitySection({ activity }: Readonly<{ activity: TeamMonitoring['recentActivity'] }>) {
+  return (
+    <Section title="Recent activity" description="Latest changes by the team">
+      {activity.length === 0 ? (
+        <p className="text-sm text-foreground-muted">No activity yet.</p>
+      ) : (
+        <ul className="divide-y divide-border border-y border-border" data-testid="recent-activity">
+          {activity.map((a, i) => (
+            <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 py-3 text-sm">
+              <span className="text-foreground">{a.label}</span>
+              <span className="text-caption text-foreground-muted">{fmtDateTime(a.at)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
 }
 
 export default function FacultyTeamMonitoringPage({ params }: Readonly<{ params: { id: string } }>) {
@@ -132,151 +501,34 @@ export default function FacultyTeamMonitoringPage({ params }: Readonly<{ params:
   }
 
   const { project, community, weekly, fieldWork } = data;
+  const cycle = data.team.cycle;
   const transitions: string[] = data.availableTransitions;
-  const weekRows = weekly.weeks;
 
   return (
     <div className="space-y-2">
       <PageHeader
         title={data.team.name}
-        description={`Monitoring${data.team.cycle ? `, ${data.team.cycle.name} (${data.team.cycle.academicYear})` : ''}`}
+        description={`Monitoring${cycle ? `, ${cycle.name} (${cycle.academicYear})` : ''}`}
       />
 
-      {/* Attention: every item comes from a documented, deterministic rule (docs/faculty-monitoring.md). */}
-      <section data-testid="attention-panel" aria-labelledby="team-attention-heading">
-        <Section
-          title="Needs attention"
-          description={data.attention.length === 0 ? 'All clear' : `${data.attention.length} open`}
-        >
-          <h2 id="team-attention-heading" className="sr-only">Needs attention</h2>
-          {data.attention.length === 0 ? (
-            <p className="text-sm text-foreground-muted">Nothing needs your attention for this team right now.</p>
-          ) : (
-            <ul className="divide-y divide-border border-y border-border">
-              {data.attention.map((a, i) => (
-                <li key={`${a.code}-${a.weekNumber ?? i}`} data-testid="attention-item" data-code={a.code} className="py-3 text-sm">
-                  <span className="font-medium text-foreground">{a.message}</span>
-                  {a.since ? <span className="text-foreground-muted">, since {fmtDate(a.since)}</span> : null}
-                </li>
-              ))}
-            </ul>
-          )}
-        </Section>
-      </section>
+      <AttentionPanel attention={data.attention} />
 
       <div className="grid grid-cols-1 gap-x-12 gap-y-8 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="space-y-8">
-          <Section title="Project" description="Proposal and approval" id="project-review" tabIndex={-1} className="scroll-mt-4">
-            {project ? (
-              <div className="space-y-5">
-                <div>
-                  <p className={term}>Title</p>
-                  <p className="mt-1 text-h3 text-foreground">{project.title}</p>
-                </div>
-                <div>
-                  <p className={term}>Description</p>
-                  <p className="mt-1 max-w-prose text-sm leading-relaxed text-foreground">{project.description}</p>
-                </div>
-                <div>
-                  <p className={term}>Community partner</p>
-                  {community ? (
-                    <div className="mt-1 text-sm" data-testid="monitoring-community">
-                      <p className="font-medium text-foreground">{community.name}</p>
-                      {community.location && <p className="text-foreground-muted">{community.location}</p>}
-                      {community.contactInfo && <p className="whitespace-pre-wrap text-foreground-muted">{community.contactInfo}</p>}
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-sm text-foreground-muted">Not registered yet.</p>
-                  )}
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <StatusBadge status={project.status as StatusType} className="w-fit" />
-                  {!rejectingProject && (
-                    <div className="flex flex-wrap gap-2">
-                      {transitions.includes('APPROVED') && (
-                        <Button size="sm" variant="primary" onClick={() => handleProjectStatus('APPROVED')}>Approve</Button>
-                      )}
-                      {transitions.includes('REJECTED') && (
-                        <Button size="sm" variant="destructive" onClick={() => setRejectingProject(true)}>Reject</Button>
-                      )}
-                      {transitions.includes('IN_PROGRESS') && (
-                        <Button size="sm" variant="primary" onClick={() => handleProjectStatus('IN_PROGRESS')}>Start project</Button>
-                      )}
-                      {transitions.includes('COMPLETED') && (
-                        <Button size="sm" variant="primary" onClick={() => handleProjectStatus('COMPLETED')}>Mark complete</Button>
-                      )}
-                    </div>
-                  )}
-                </div>
-                {project.feedback && project.status === 'REJECTED' && (
-                  <p className="border-l-2 border-danger-border pl-3 text-sm text-foreground-muted">{project.feedback}</p>
-                )}
-                {projectError && <InlineAlert tone="danger">{projectError}</InlineAlert>}
-                {rejectingProject && (
-                  <div className="space-y-3 border-l-2 border-border-strong pl-4">
-                    <Field label="Reason for rejection">
-                      <Textarea
-                        value={rejectReason}
-                        onChange={(e) => setRejectReason(e.target.value)}
-                        placeholder="Explain what the team needs to fix..."
-                        rows={3}
-                      />
-                    </Field>
-                    <div className="flex justify-end gap-2">
-                      <Button size="sm" variant="ghost" onClick={() => { setRejectingProject(false); setRejectReason(''); }}>Cancel</Button>
-                      <Button size="sm" variant="destructive" onClick={() => handleProjectStatus('REJECTED')}>Confirm rejection</Button>
-                    </div>
-                  </div>
-                )}
-                {project.history.length > 0 && (
-                  <div data-testid="project-history">
-                    <p className={term}>Status history</p>
-                    <ul className="mt-2 space-y-1 text-caption text-foreground-muted">
-                      {project.history.map((h, i) => (
-                        <li key={i}>{fmtDate(h.createdAt)}, {h.fromStatus ? `${h.fromStatus} to ${h.toStatus}` : `Created as ${h.toStatus}`}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            ) : (
-              <EmptyState title="No project yet" description="The team has not proposed a project. Ask the team leader to propose one from the student dashboard." />
-            )}
-          </Section>
+          <ProjectSection
+            project={project}
+            community={community}
+            transitions={transitions}
+            rejecting={rejectingProject}
+            reason={rejectReason}
+            error={projectError}
+            onReasonChange={setRejectReason}
+            onStatus={handleProjectStatus}
+            onStartReject={() => setRejectingProject(true)}
+            onCancelReject={() => { setRejectingProject(false); setRejectReason(''); }}
+          />
 
-          <Section title="Team" description={`${data.members.length} member${data.members.length === 1 ? '' : 's'}`}>
-            <div data-testid="team-members">
-              {data.members.length === 0 ? (
-                <p className="text-sm text-foreground-muted">No members assigned.</p>
-              ) : (
-                <Table label="Team members">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Roll number</TableHead>
-                      <TableHead>Class</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {data.members.map((m) => (
-                      <TableRow key={m.id}>
-                        <TableCell>
-                          <span className="font-medium text-foreground">{m.name}</span>
-                          {m.isLeader && <Badge variant="info" className="ml-2">Leader</Badge>}
-                        </TableCell>
-                        <TableCell>{m.rollNumber}</TableCell>
-                        <TableCell>{m.className ?? ''}</TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              )}
-            </div>
-            <p className="mt-4 text-sm" data-testid="assigned-faculty">
-              <span className={term}>Assigned faculty</span>
-              <span className="mt-1 block text-foreground">{data.faculty.length > 0 ? data.faculty.map((f) => f.name).join(', ') : 'None'}</span>
-            </p>
-          </Section>
+          <TeamSection members={data.members} faculty={data.faculty} />
 
           <ChangeRequestsPanel teamId={teamId} members={data.members} />
 
@@ -284,142 +536,30 @@ export default function FacultyTeamMonitoringPage({ params }: Readonly<{ params:
         </div>
 
         <div className="space-y-8">
-          <Section
-            id="weekly-progress" tabIndex={-1} className="scroll-mt-4"
-            title="Weekly progress"
-            description={`${weekly.summary.expected} expected, ${weekly.summary.reviewed} reviewed, ${weekly.summary.submitted} awaiting review, ${weekly.summary.needsRevision} need revision, ${weekly.summary.missing} missing`}
-          >
-            {weekRows.length === 0 ? (
+          <Section id="weekly-progress" tabIndex={-1} className="scroll-mt-4" title="Weekly progress" description={weeklyDescription(weekly.summary)}>
+            {weekly.weeks.length === 0 ? (
               <EmptyState title="No weeks yet" description="Weekly updates appear here once the project is In progress." />
             ) : (
               <div className="divide-y divide-border border-y border-border">
-                {weekRows.map((row: MonitoringWeeklyRow) => {
-                  const { update, review, week, progress, late } = row;
-                  const open = Date.parse(week.end) >= Date.now();
-                  return (
-                    <div key={week.weekNumber} id={`week-${week.weekNumber}`} tabIndex={-1} data-testid="weekly-row" data-progress={progress} data-late={late ? 'true' : 'false'} className="scroll-mt-4 space-y-5 py-5">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="space-y-1.5">
-                          <h3 className="text-h3 text-foreground">{formatWeekLabel(week.weekNumber)}</h3>
-                          <p className="text-caption text-foreground-muted">{open ? formatWeekDeadline(week.end) : formatWeekRange(week.start, week.end)}{update?.submittedAt ? `, submitted ${fmtDateTime(update.submittedAt)}` : ''}</p>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <ProgressBadge progress={progress} />
-                            {late && <StatusBadge status="LATE" />}
-                          </div>
-                        </div>
-                        {progress === 'SUBMITTED' && update && !reviewingId && (
-                          <Button onClick={() => { setReviewingId(update.id); setReviewError(null); }} size="sm" variant="primary">
-                            Review
-                          </Button>
-                        )}
-                      </div>
-
-                      {progress === 'MISSING' && <p className="text-sm text-foreground-muted">No update was submitted for this week.</p>}
-                      {progress === 'NOT_STARTED' && <p className="text-sm text-foreground-muted">The week is open and the team has not started its update.</p>}
-                      {progress === 'DRAFT' && <p className="text-sm text-foreground-muted">The team has a draft that is not marked &quot;Ready for Review&quot; yet.</p>}
-                      {update && update.status !== 'DRAFT' && (
-                        <div className="grid gap-5 xl:grid-cols-2">
-                          <div className="xl:col-span-2">
-                            <p className={term}>Summary</p>
-                            <p className="mt-1 max-w-prose text-sm leading-relaxed text-foreground">{update.summary}</p>
-                          </div>
-                          <div>
-                            <p className={term}>Work completed</p>
-                            <p className="mt-1 max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-foreground">{update.workCompleted}</p>
-                          </div>
-                          <div>
-                            <p className={term}>Challenges</p>
-                            <p className="mt-1 max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-foreground">{update.challenges || 'None reported.'}</p>
-                          </div>
-                          <div className="xl:col-span-2">
-                            <p className={term}>Next steps</p>
-                            <p className="mt-1 max-w-prose whitespace-pre-wrap text-sm leading-relaxed text-foreground">{update.nextSteps}</p>
-                          </div>
-                        </div>
-                      )}
-
-                      {review && (
-                        <div className="border-l-2 border-primary pl-3">
-                          <p className="text-caption font-medium text-foreground">Faculty feedback, {review.reviewerName}, {fmtDate(review.reviewedAt)}</p>
-                          <p className="max-w-prose text-sm text-foreground">&quot;{review.remarks}&quot;</p>
-                        </div>
-                      )}
-
-                      {update && reviewingId === update.id && (
-                        <form onSubmit={(e) => handleReviewSubmit(e, update.id)} className="space-y-4 border-l-2 border-border-strong pl-4">
-                          <h4 className="text-h3 text-foreground">Provide feedback</h4>
-                          <Field label="Remarks">
-                            <Textarea
-                              name="remarks"
-                              required
-                              disabled={submitting}
-                              rows={4}
-                              placeholder="Provide constructive feedback for the team..."
-                            />
-                          </Field>
-                          <Field label="Decision">
-                            <Select name="status" required disabled={submitting} defaultValue="REVIEWED">
-                              <option value="REVIEWED">Mark as reviewed (approved)</option>
-                              <option value="NEEDS_REVISION">Request revision (changes needed)</option>
-                            </Select>
-                          </Field>
-                          {reviewError && <InlineAlert tone="danger">{reviewError}</InlineAlert>}
-                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-                            <Button type="submit" loading={submitting} className="w-full sm:w-auto">{submitting ? 'Submitting...' : 'Submit review'}</Button>
-                            <Button type="button" variant="outline" onClick={() => setReviewingId(null)} className="w-full sm:w-auto">Cancel</Button>
-                          </div>
-                        </form>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </Section>
-
-          <Section
-            id="field-visits" tabIndex={-1} className="scroll-mt-4"
-            title="Field visits and evidence"
-            description={`${fieldWork.visitCount} visit${fieldWork.visitCount === 1 ? '' : 's'}, ${fieldWork.evidenceCount} evidence file${fieldWork.evidenceCount === 1 ? '' : 's'}${fieldWork.lastVisitAt ? `, last visit ${fmtDate(fieldWork.lastVisitAt)}` : ''}. Read-only.`}
-          >
-            {fieldWork.recentVisits.length === 0 ? (
-              <EmptyState title="No field visits" description="The team has not recorded a visit yet. Visits appear here as students log them." />
-            ) : (
-              <div>
-                <ul className="divide-y divide-border border-y border-border">
-                  {fieldWork.recentVisits.map((v) => (
-                    <li key={v.id} id={`visit-${v.id}`} tabIndex={-1} data-testid="faculty-visit" className="scroll-mt-4 space-y-3 py-4">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                        <h3 className="text-sm font-semibold text-foreground">{v.title}</h3>
-                        <span className="text-caption text-foreground-muted">{fmtDateTime(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</span>
-                      </div>
-                      <p className="max-w-prose whitespace-pre-wrap text-sm text-foreground">{v.purpose}</p>
-                      {v.outcome && <p className="max-w-prose whitespace-pre-wrap border-l-2 border-border-strong pl-3 text-sm text-foreground-muted">{v.outcome}</p>}
-                      <EvidenceList evidence={v.evidence} />
-                    </li>
-                  ))}
-                </ul>
-                {fieldWork.visitCount > fieldWork.recentVisits.length && (
-                  <p className="mt-3 text-caption text-foreground-muted">Showing the {fieldWork.recentVisits.length} most recent of {fieldWork.visitCount} visits.</p>
-                )}
-              </div>
-            )}
-          </Section>
-
-          <Section title="Recent activity" description="Latest changes by the team">
-            {data.recentActivity.length === 0 ? (
-              <p className="text-sm text-foreground-muted">No activity yet.</p>
-            ) : (
-              <ul className="divide-y divide-border border-y border-border" data-testid="recent-activity">
-                {data.recentActivity.map((a, i) => (
-                  <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 py-3 text-sm">
-                    <span className="text-foreground">{a.label}</span>
-                    <span className="text-caption text-foreground-muted">{fmtDateTime(a.at)}</span>
-                  </li>
+                {weekly.weeks.map((row) => (
+                  <WeeklyRow
+                    key={row.week.weekNumber}
+                    row={row}
+                    reviewingId={reviewingId}
+                    submitting={submitting}
+                    reviewError={reviewError}
+                    onStartReview={(updateId) => { setReviewingId(updateId); setReviewError(null); }}
+                    onCancelReview={() => setReviewingId(null)}
+                    onSubmitReview={handleReviewSubmit}
+                  />
                 ))}
-              </ul>
+              </div>
             )}
           </Section>
+
+          <FieldVisitsSection fieldWork={fieldWork} />
+
+          <RecentActivitySection activity={data.recentActivity} />
         </div>
       </div>
     </div>

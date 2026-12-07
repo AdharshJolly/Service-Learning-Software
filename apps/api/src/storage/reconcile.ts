@@ -36,6 +36,21 @@ export interface ReconcileOptions {
  * by kind then key). Never deletes: an unreferenced blob can be an upload that is mid-flight (blob-first,
  * then DB), so deletion is an operator decision after reviewing the list.
  */
+/** --verify: read the blob and compare size + SHA-256. Returns the finding, or null when the bytes match. */
+async function verifyBlob(storage: ManagedArtifactStorage, k: KnownBlob): Promise<Finding | null> {
+  const bytes = await storage.get(k.key);
+  if (!bytes) return { kind: 'MISSING_BLOB', key: k.key };
+  if (bytes.byteLength !== k.sizeBytes) return { kind: 'SIZE_MISMATCH', key: k.key };
+  if (createHash('sha256').update(bytes).digest('hex') !== k.contentSha256) return { kind: 'CHECKSUM_MISMATCH', key: k.key };
+  return null;
+}
+
+async function checkKnown(storage: ManagedArtifactStorage, k: KnownBlob, there: boolean, verify: boolean): Promise<Finding | null> {
+  if (k.deleted) return there ? { kind: 'DELETED_BLOB_PRESENT', key: k.key } : null;
+  if (!there) return { kind: 'MISSING_BLOB', key: k.key };
+  return verify ? verifyBlob(storage, k) : null;
+}
+
 export async function reconcileNamespace(storage: ManagedArtifactStorage, known: KnownBlob[], options: ReconcileOptions = {}): Promise<{ checked: number; findings: Finding[] }> {
   const findings: Finding[] = [];
   const byKey = new Map(known.map((k) => [k.key, k]));
@@ -43,28 +58,14 @@ export async function reconcileNamespace(storage: ManagedArtifactStorage, known:
   for await (const key of storage.list()) present.add(key);
 
   for (const k of known) {
-    const there = present.has(k.key);
-    if (k.deleted) {
-      if (there) findings.push({ kind: 'DELETED_BLOB_PRESENT', key: k.key });
-      continue;
-    }
-    if (!there) {
-      findings.push({ kind: 'MISSING_BLOB', key: k.key });
-      continue;
-    }
-    if (options.verify) {
-      const bytes = await storage.get(k.key);
-      if (!bytes) findings.push({ kind: 'MISSING_BLOB', key: k.key });
-      else if (bytes.byteLength !== k.sizeBytes) findings.push({ kind: 'SIZE_MISMATCH', key: k.key });
-      else if (createHash('sha256').update(bytes).digest('hex') !== k.contentSha256) findings.push({ kind: 'CHECKSUM_MISMATCH', key: k.key });
-    }
+    const finding = await checkKnown(storage, k, present.has(k.key), options.verify === true);
+    if (finding) findings.push(finding);
   }
   for (const key of present) if (!byKey.has(key)) findings.push({ kind: 'ORPHAN_BLOB', key });
 
   findings.sort((a, b) => compareCodePoint(a.kind, b.kind) || compareCodePoint(a.key, b.key));
   return { checked: present.size + known.length, findings };
 }
-
 export interface SweepOptions {
   /** Orphans younger than this are spared: they may be uploads whose DB row is not committed yet. */
   minAgeMs: number;
