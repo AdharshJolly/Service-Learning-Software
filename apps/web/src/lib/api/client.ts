@@ -29,6 +29,11 @@ let csrfToken: string | null = null;
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
+function requestBody(body: unknown, isForm: boolean): BodyInit | undefined {
+  if (body === undefined) return undefined;
+  return isForm ? (body as FormData) : JSON.stringify(body);
+}
+
 async function send<T>(method: Method, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   // FormData bodies (evidence upload) must not get a Content-Type: the browser adds the multipart boundary.
@@ -40,7 +45,7 @@ async function send<T>(method: Method, path: string, body?: unknown): Promise<T>
     method,
     headers,
     credentials: 'include',
-    body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
+    body: requestBody(body, isForm),
   });
 
   let payload: unknown = null;

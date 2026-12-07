@@ -78,6 +78,44 @@ export default function StudentVisitsPage() {
     }
   }
 
+  let recordPanel: React.ReactNode;
+  if (!flags.canRecordVisits) {
+    recordPanel = <p className="max-w-prose text-sm text-foreground-muted" role="status">{blocked}</p>;
+  } else if (savedVisitId) {
+    recordPanel = (
+      <div className="space-y-4">
+        <h3 ref={savedHeading} tabIndex={-1} className="break-words text-h3">Visit saved. Attach a photo or document</h3>
+        <EvidenceUploadForm
+          visitId={savedVisitId}
+          onAddLater={() => setSavedVisitId(null)}
+          onUploaded={(evidence) => {
+            setVisits((current) => current.map((visit) =>
+              visit.id === savedVisitId ? { ...visit, evidence: [...visit.evidence, evidence] } : visit
+            ));
+            setEvidenceNotice(`Attached ${evidence.fileName}`);
+          }}
+        />
+      </div>
+    );
+  } else if (recording || visits.length === 0) {
+    recordPanel = (
+      <VisitForm
+        submitLabel="Record visit"
+        onSubmit={async (body) => {
+          const { visit } = await api.createFieldVisit(project.id, body);
+          setVisits((current) => [{ ...visit, evidence: [], createdByName: null }, ...current]
+            .sort((a, b) => Date.parse(b.visitedAt) - Date.parse(a.visitedAt)));
+          setRecording(false);
+          setEvidenceNotice('');
+          setSavedVisitId(visit.id);
+        }}
+        onCancel={visits.length > 0 ? () => setRecording(false) : undefined}
+      />
+    );
+  } else {
+    recordPanel = <Button type="button" variant="outline" onClick={() => setRecording(true)}>Record another visit</Button>;
+  }
+
   return (
     <div className="space-y-2">
       <PageHeader title="Field visits" description={`Project: ${project.title}`}>
@@ -91,40 +129,7 @@ export default function StudentVisitsPage() {
 
         <div>
           <Section title="Record a visit" description="Date, purpose and evidence">
-            {flags.canRecordVisits ? (
-              savedVisitId ? (
-                <div className="space-y-4">
-                  <h3 ref={savedHeading} tabIndex={-1} className="break-words text-h3">Visit saved. Attach a photo or document</h3>
-                  <EvidenceUploadForm
-                    visitId={savedVisitId}
-                    onAddLater={() => setSavedVisitId(null)}
-                    onUploaded={(evidence) => {
-                      setVisits((current) => current.map((visit) =>
-                        visit.id === savedVisitId ? { ...visit, evidence: [...visit.evidence, evidence] } : visit
-                      ));
-                      setEvidenceNotice(`Attached ${evidence.fileName}`);
-                    }}
-                  />
-                </div>
-              ) : recording || visits.length === 0 ? (
-                <VisitForm
-                  submitLabel="Record visit"
-                  onSubmit={async (body) => {
-                    const { visit } = await api.createFieldVisit(project.id, body);
-                    setVisits((current) => [{ ...visit, evidence: [], createdByName: null }, ...current]
-                      .sort((a, b) => Date.parse(b.visitedAt) - Date.parse(a.visitedAt)));
-                    setRecording(false);
-                    setEvidenceNotice('');
-                    setSavedVisitId(visit.id);
-                  }}
-                  onCancel={visits.length > 0 ? () => setRecording(false) : undefined}
-                />
-              ) : (
-                <Button type="button" variant="outline" onClick={() => setRecording(true)}>Record another visit</Button>
-              )
-            ) : (
-              <p className="max-w-prose text-sm text-foreground-muted" role="status">{blocked}</p>
-            )}
+            {recordPanel}
             {flags.canRecordVisits && <p aria-live="polite" className={evidenceNotice ? 'mt-3 break-words text-sm text-foreground' : 'sr-only'}>{evidenceNotice}</p>}
           </Section>
 

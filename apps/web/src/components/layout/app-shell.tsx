@@ -132,7 +132,9 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   }
 
   const role = user?.role as Role | undefined;
-  const pageTitle = pathname.startsWith('/faculty/teams/') ? 'Team' : (role ? NAV[role] ?? [] : []).find((i) => isActive(i, pathname))?.label ?? 'Service Learning Portal';
+  const navItems = role ? NAV[role] ?? [] : [];
+  const navLabel = navItems.find((i) => isActive(i, pathname))?.label ?? 'Service Learning Portal';
+  const pageTitle = pathname.startsWith('/faculty/teams/') ? 'Team' : navLabel;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
