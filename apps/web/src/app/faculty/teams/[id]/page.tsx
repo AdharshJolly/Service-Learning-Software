@@ -24,6 +24,12 @@ const fmtDateTime = (d: string) => formatDateTimeLocal(d);
 
 const term = 'text-caption font-medium text-foreground-muted';
 
+function anchorFallback(anchor: string): string {
+  if (anchor.startsWith('visit-')) return 'field-visits';
+  if (anchor.startsWith('week-') || anchor.startsWith('update-')) return 'weekly-progress';
+  return '';
+}
+
 /** Weekly progress as faculty read it. SUBMITTED/REVIEWED/NEEDS_REVISION reuse the shared status badge. */
 function ProgressBadge({ progress }: Readonly<{ progress: WeeklyProgress }>) {
   if (progress === 'MISSING') return <Badge variant="danger">Missing</Badge>;
@@ -67,7 +73,7 @@ export default function FacultyTeamMonitoringPage({ params }: Readonly<{ params:
         ? data?.weekly.weeks.find((item) => item.update?.id === requested.slice(7))
         : undefined;
       const anchor = row ? `week-${row.week.weekNumber}` : requested;
-      const fallback = anchor.startsWith('visit-') ? 'field-visits' : (anchor.startsWith('week-') || anchor.startsWith('update-')) ? 'weekly-progress' : '';
+      const fallback = anchorFallback(anchor);
       const target = document.getElementById(anchor) ?? document.getElementById(fallback);
       target?.focus({ preventScroll: true });
       target?.scrollIntoView({ block: 'start' });

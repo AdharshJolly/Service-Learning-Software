@@ -20,7 +20,13 @@ const JOB_ERRORS: Record<string, string> = {
   FORBIDDEN: 'You no longer have access to generate this report.',
 };
 const jobError = (code: string | null) => (code && JOB_ERRORS[code]) || 'The report could not be generated. Try again.';
-const fmtUtc = (iso: string) => `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+const PHASE_ACTION_LABEL: Partial<Record<Phase, string>> = {
+  generating: 'Generating...',
+  waiting: 'Check status',
+  failed: 'Try again',
+  generated: 'Generate a new report',
+};
+const fmtUtc =(iso: string) => `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 const fmtSize = (n: number) => (n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 type Scope = { reportType: 'TEAM'; teamId: string } | { reportType: 'FACULTY'; facultyId?: string };
@@ -139,7 +145,7 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
         <div className="space-y-4">
           <div className="flex items-center gap-3">
             <Button onClick={generate} disabled={phase === 'generating'} loading={phase === 'generating'} data-testid="report-generate">
-              {phase === 'generating' ? 'Generating...' : phase === 'waiting' ? 'Check status' : phase === 'failed' ? 'Try again' : phase === 'generated' ? 'Generate a new report' : 'Generate report'}
+              {PHASE_ACTION_LABEL[phase] ?? 'Generate report'}
             </Button>
             <span className="text-sm text-foreground-muted" data-testid="report-status" role="status" aria-live="polite">
               {phase === 'ready' && 'Ready'}

@@ -14,6 +14,7 @@ import { schema, eq, and, sql } from '@service-learning/db';
 import { db } from '../db';
 import { HttpError } from '../errors';
 import { isRelatedToTeam } from '../access';
+import { compareCodePoint } from '../domain/compare';
 import type { UserRow } from '../sessions';
 import { getReportStorage, newReportStorageKey, type ArtifactStorage } from '../storage';
 import {
@@ -188,7 +189,9 @@ export async function getReportFile(user: UserRow, reportId: string, format: Rep
     throw artifactNotFound();
   }
   const scope = asJson<ReportScope>(head.scope);
-  const subject = scope.kind === 'TEAM' ? slug(scope.teamName) : scope.facultyName ? slug(scope.facultyName) : 'all-teams';
+  let subject: string;
+  if (scope.kind === 'TEAM') subject = slug(scope.teamName);
+  else subject = scope.facultyName ? slug(scope.facultyName) : 'all-teams';
   const day = head.generatedAt.toISOString().slice(0, 10).replaceAll(/-/g, '');
   const fileName = `${head.reportType === 'TEAM' ? 'team' : 'faculty'}-report-${subject || 'report'}-${day}.${EXTENSION[format]}`;
   return { bytes, mimeType: artifact.mimeType, fileName, artifactSize: artifact.sizeBytes };
@@ -217,7 +220,7 @@ async function replay(head: ReportHead, fingerprint: string): Promise<{ report: 
 export async function createReport(user: UserRow, req: CreateReportRequest, deps: ReportDeps = {}): Promise<{ report: ReportDto; replay: boolean }> {
   const storage = deps.storage ?? getReportStorage();
   const resolved = await resolveScope(user, req);
-  const formats = [...new Set(req.formats ?? DEFAULT_FORMATS)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) as ReportFormat[];
+  const formats = [...new Set(req.formats ?? DEFAULT_FORMATS)].sort(compareCodePoint) as ReportFormat[];
   const fingerprint = sha256(canonicalJson({
     type: resolved.reportType, team: resolved.reportType === 'TEAM' ? resolved.teamId : null,
     faculty: resolved.reportType === 'FACULTY' ? resolved.facultyProfileId : null, formats,

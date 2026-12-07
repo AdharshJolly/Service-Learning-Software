@@ -9,6 +9,8 @@ import { notificationHref } from '@/lib/notifications/navigation';
 import { useNotifications } from '@/lib/notifications/use-notifications';
 import { ToastViewport } from './toast-viewport';
 
+const CONNECTION_LABEL: Record<string, string> = { live: 'Live', closed: 'Offline' };
+
 function timeAgo(iso: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
   if (s < 60) return 'just now';
@@ -101,7 +103,7 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
               <div>
                 <h2 className="text-sm font-semibold">Notifications</h2>
                 <p className="text-caption text-foreground-muted" data-testid="notification-connection">
-                  {state.connection === 'live' ? 'Live' : state.connection === 'closed' ? 'Offline' : 'Reconnecting…'}
+                  {CONNECTION_LABEL[state.connection] ?? 'Reconnecting…'}
                 </p>
               </div>
               <button

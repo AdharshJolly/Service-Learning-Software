@@ -98,7 +98,10 @@ export type ReportSnapshot = TeamReportSnapshot | FacultyReportSnapshot;
 // ---------------------------------------------------------------------------------------------------------------------
 // Deterministic ordering helpers: plain code-unit comparison (no locale/ICU dependence).
 // ---------------------------------------------------------------------------------------------------------------------
-const cmp = (a: string | number, b: string | number) => (a < b ? -1 : a > b ? 1 : 0);
+const cmp = (a: string | number, b: string | number) => {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+};
 const iso = (d: Date) => d.toISOString();
 const isoOrNull = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 

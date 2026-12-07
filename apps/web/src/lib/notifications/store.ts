@@ -53,8 +53,10 @@ const initialState = (): NotificationsState => ({
   connection: 'closed', toasts: initialToastState(),
 });
 
+const descending = (a: string, b: string) => (a < b ? 1 : -1);
+
 const newestFirst = (a: NotificationItem, b: NotificationItem) =>
-  a.createdAt === b.createdAt ? (a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1;
+  a.createdAt === b.createdAt ? descending(a.id, b.id) : descending(a.createdAt, b.createdAt);
 
 export function mergeItems(existing: readonly NotificationItem[], incoming: readonly NotificationItem[]): NotificationItem[] {
   const byId = new Map<string, NotificationItem>();

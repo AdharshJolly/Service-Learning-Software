@@ -106,12 +106,16 @@ function ToastCard({ toast, exiting, role }: Readonly<{ toast: ToastItem; exitin
     if (item) router.push(notificationHref(item.type, role));
   };
 
+  let toastState = 'entering';
+  if (exiting) toastState = 'exiting';
+  else if (entered) toastState = 'visible';
+
   return (
     <div
       data-testid="toast"
       role="status"
       data-toast-id={toast.id}
-      data-state={exiting ? 'exiting' : entered ? 'visible' : 'entering'}
+      data-state={toastState}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}

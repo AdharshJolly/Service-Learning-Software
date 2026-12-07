@@ -21,6 +21,13 @@ import { formatDateOnly } from '@/lib/datetime';
 
 const fmt = (iso?: string | null) => (iso ? formatDateOnly(iso) : null);
 
+const itemsNeedAttention = (n: number) => `${n} ${n === 1 ? 'item needs' : 'items need'} attention`;
+
+function communityLabel(project: unknown, hasCommunity: boolean): string {
+  if (!project) return 'Community: n/a';
+  return hasCommunity ? 'Community registered' : 'No community yet';
+}
+
 export default function FacultyDashboard() {
   const router = useRouter();
   const [data, setData] = useState<FacultyOverview | null>(null);
@@ -68,7 +75,7 @@ export default function FacultyDashboard() {
       ) : (
         <>
           <div data-testid="overview-attention" className="rounded-xl border border-primary/25 bg-primary/[0.06] p-4 sm:p-6">
-            <Section title="Needs attention" description={attention.length ? `${attention.length} ${attention.length === 1 ? 'item needs' : 'items need'} attention` : undefined}>
+            <Section title="Needs attention" description={attention.length ? `${itemsNeedAttention(attention.length)}` : undefined}>
               {attention.length === 0 ? (
                 <p className="text-sm text-foreground-muted">Nothing needs your attention right now.</p>
               ) : (
@@ -122,13 +129,13 @@ export default function FacultyDashboard() {
                       {t.project ? <StatusBadge status={t.project.status} showIcon={false} /> : <span className="text-sm text-foreground-muted">No project yet</span>}
                       {t.attention.length > 0 && (
                         <Badge variant="warning" data-testid="team-attention-count">
-                          {t.attention.length} {t.attention.length === 1 ? 'item needs' : 'items need'} attention
+                          {itemsNeedAttention(t.attention.length)}
                         </Badge>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-foreground-muted">
                       {t.project && <span>{t.project.title}</span>}
-                      <span data-testid="team-community">{t.project ? (t.hasCommunity ? 'Community registered' : 'No community yet') : 'Community: n/a'}</span>
+                      <span data-testid="team-community">{communityLabel(t.project, t.hasCommunity)}</span>
                       <span data-testid="team-weekly">
                         Weekly: {t.weekly.reviewed}/{t.weekly.expected} reviewed
                         {t.pendingReviews > 0 ? `, ${t.pendingReviews} awaiting review` : ''}
