@@ -201,7 +201,7 @@ export default function BulkCreateTeamsPage() {
       </Section>
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface px-4 py-3 sm:mx-0">
-        {incompleteRows.length > 0 && <p role="status" className="text-sm text-danger-text">Add a team and register number in rows {incompleteRows.join(', ')}.</p>}
+        {incompleteRows.length > 0 && <output className="block text-sm text-danger-text">Add a team and register number in rows {incompleteRows.join(', ')}.</output>}
         <span className="text-sm text-foreground-muted">Preview first. Nothing is saved until you create.</span>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => submit(true)} loading={busy === 'preview'} disabled={busy !== null || incompleteRows.length > 0}>Preview</Button>
