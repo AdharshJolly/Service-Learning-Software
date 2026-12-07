@@ -14,7 +14,7 @@ export function formatBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-function EvidenceRow({ item, canDelete, onDelete }: { item: EvidenceItem; canDelete: boolean; onDelete?: (id: string) => Promise<void> }) {
+function EvidenceRow({ item, canDelete, onDelete }: Readonly<{ item: EvidenceItem; canDelete: boolean; onDelete?: (id: string) => Promise<void> }>) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -99,12 +99,12 @@ function EvidenceRow({ item, canDelete, onDelete }: { item: EvidenceItem; canDel
   );
 }
 
-export function EvidenceList({ evidence, canDelete, onDelete }: {
+export function EvidenceList({ evidence, canDelete, onDelete }: Readonly<{
   evidence: EvidenceItem[];
   /** Decides per item whether to offer deletion (the API still enforces who may delete). */
   canDelete?: (item: EvidenceItem) => boolean;
   onDelete?: (id: string) => Promise<void>;
-}) {
+}>) {
   if (evidence.length === 0) return <p className="text-sm text-foreground-muted">No evidence attached yet.</p>;
   return (
     <ul className="divide-y divide-border rounded-lg border border-border bg-surface">

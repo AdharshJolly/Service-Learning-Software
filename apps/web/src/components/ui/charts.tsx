@@ -2,7 +2,7 @@ import * as React from 'react';
 
 /** Plain SVG charts. They read theme tokens through currentColor / CSS variables, so both themes work. */
 
-export function ProgressDonut({ value, label, size = 148 }: { value: number; label: string; size?: number }) {
+export function ProgressDonut({ value, label, size = 148 }: Readonly<{ value: number; label: string; size?: number }>) {
   const pct = Math.max(0, Math.min(100, Math.round(value)));
   const r = (size - 16) / 2;
   const c = 2 * Math.PI * r;
@@ -32,7 +32,7 @@ export interface ChartDatum {
   value: number;
 }
 
-export function BarChart({ data, label, height = 160 }: { data: ChartDatum[]; label: string; height?: number }) {
+export function BarChart({ data, label, height = 160 }: Readonly<{ data: ChartDatum[]; label: string; height?: number }>) {
   const max = Math.max(1, ...data.map((d) => d.value));
   const w = 100 / Math.max(6, data.length); // few bars stay slim instead of filling the card
   return (
@@ -63,7 +63,7 @@ export function BarChart({ data, label, height = 160 }: { data: ChartDatum[]; la
   );
 }
 
-export function LineChart({ data, label, height = 160 }: { data: ChartDatum[]; label: string; height?: number }) {
+export function LineChart({ data, label, height = 160 }: Readonly<{ data: ChartDatum[]; label: string; height?: number }>) {
   const max = Math.max(1, ...data.map((d) => d.value));
   const step = data.length > 1 ? 100 / (data.length - 1) : 0;
   const pts = data.map((d, i) => `${i * step},${height / 2 - 4 - (d.value / max) * (height / 2 - 8)}`).join(' ');

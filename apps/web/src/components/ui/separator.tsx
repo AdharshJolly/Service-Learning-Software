@@ -7,7 +7,7 @@ export interface SeparatorProps extends React.HTMLAttributes<HTMLDivElement> {
   meaningful?: boolean;
 }
 
-export function Separator({ orientation = 'horizontal', meaningful = false, className, ...props }: SeparatorProps) {
+export function Separator({ orientation = 'horizontal', meaningful = false, className, ...props }: Readonly<SeparatorProps>) {
   return (
     <div
       role={meaningful ? 'separator' : undefined}

@@ -35,7 +35,7 @@ const alias: Record<'default' | 'secondary' | 'destructive', keyof typeof tones>
 };
 
 /** Non-interactive label. Use StatusBadge for domain statuses. */
-function Badge({ className, variant = 'neutral', ...props }: BadgeProps) {
+function Badge({ className, variant = 'neutral', ...props }: Readonly<BadgeProps>) {
   const tone = variant === 'default' || variant === 'secondary' || variant === 'destructive' ? alias[variant] : variant;
   return (
     <span

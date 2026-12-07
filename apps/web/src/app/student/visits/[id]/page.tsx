@@ -14,7 +14,7 @@ import { VisitForm } from '@/components/field-work/visit-form';
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { EvidenceUploadForm } from '@/components/field-work/evidence-upload-form';
 
-export default function StudentVisitDetailPage({ params }: { params: { id: string } }) {
+export default function StudentVisitDetailPage({ params }: Readonly<{ params: { id: string } }>) {
   const router = useRouter();
   const [data, setData] = useState<FieldVisitDetail | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);

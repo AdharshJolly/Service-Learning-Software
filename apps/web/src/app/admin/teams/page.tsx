@@ -23,7 +23,7 @@ const PROJECT_LABEL: Record<string, string> = {
   PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected',
 };
 
-function FillBadges({ fill }: { fill: TeamFill }) {
+function FillBadges({ fill }: Readonly<{ fill: TeamFill }>) {
   return (
     <div className="flex flex-wrap items-center gap-1">
       <span className="text-sm font-medium tabular-nums">{fill.size} / {fill.max}</span>

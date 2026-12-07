@@ -11,12 +11,12 @@ import { Building2 } from 'lucide-react';
 import { api, type Community } from '@/lib/api';
 
 /** The project's community/NGO partner: read-only for everyone except where the API allows editing. */
-export function CommunityCard({ projectId, community, canEdit, onSaved }: {
+export function CommunityCard({ projectId, community, canEdit, onSaved }: Readonly<{
   projectId: string;
   community: Community | null;
   canEdit: boolean;
   onSaved: () => Promise<void> | void;
-}) {
+}>) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
