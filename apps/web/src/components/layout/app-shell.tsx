@@ -17,7 +17,7 @@ import { PageTitleSlotContext } from './page-title-slot';
 const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Student', FACULTY: 'Faculty', ADMIN: 'Admin' };
 
 /** Pages that render without the rail and context bar. */
-const BARE_PATHS = ['/', '/login', '/accept-invite', '/reset-password'];
+const BARE_PATHS = new Set(['/', '/login', '/accept-invite', '/reset-password']);
 
 const RAIL_FOCUS = 'focus-visible:outline-focus';
 
@@ -89,7 +89,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
-  const bare = BARE_PATHS.includes(pathname);
+  const bare = BARE_PATHS.has(pathname);
 
   useEffect(() => {
     if (bare) return;

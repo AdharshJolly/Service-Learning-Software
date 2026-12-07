@@ -57,10 +57,10 @@ export async function reconcileNamespace(storage: ManagedArtifactStorage, known:
   const present = new Set<string>();
   for await (const key of storage.list()) present.add(key);
 
-  for (const k of known) {
+  await known.reduce<Promise<void>>((prev, k) => prev.then(async () => {
     const finding = await checkKnown(storage, k, present.has(k.key), options.verify === true);
     if (finding) findings.push(finding);
-  }
+  }), Promise.resolve());
   for (const key of present) if (!byKey.has(key)) findings.push({ kind: 'ORPHAN_BLOB', key });
 
   findings.sort((a, b) => compareCodePoint(a.kind, b.kind) || compareCodePoint(a.key, b.key));

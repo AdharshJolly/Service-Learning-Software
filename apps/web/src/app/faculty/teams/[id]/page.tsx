@@ -129,8 +129,8 @@ function StatusHistory({ history }: Readonly<{ history: MonitoringProject['histo
     <div data-testid="project-history">
       <p className={term}>Status history</p>
       <ul className="mt-2 space-y-1 text-caption text-foreground-muted">
-        {history.map((h, i) => (
-          <li key={i}>{fmtDate(h.createdAt)}, {h.fromStatus ? `${h.fromStatus} to ${h.toStatus}` : `Created as ${h.toStatus}`}</li>
+        {history.map((h) => (
+          <li key={`${h.createdAt}|${h.fromStatus ?? ''}|${h.toStatus}`}>{fmtDate(h.createdAt)}, {h.fromStatus ? `${h.fromStatus} to ${h.toStatus}` : `Created as ${h.toStatus}`}</li>
         ))}
       </ul>
     </div>
@@ -336,7 +336,7 @@ function WeeklyRow({ row, reviewingId, submitting, reviewError, onStartReview, o
         </div>
       )}
 
-      {update && reviewingId === update.id && (
+      {update?.id === reviewingId && (
         <ReviewForm
           submitting={submitting}
           error={reviewError}
@@ -394,8 +394,8 @@ function RecentActivitySection({ activity }: Readonly<{ activity: TeamMonitoring
         <p className="text-sm text-foreground-muted">No activity yet.</p>
       ) : (
         <ul className="divide-y divide-border border-y border-border" data-testid="recent-activity">
-          {activity.map((a, i) => (
-            <li key={i} className="flex flex-wrap items-baseline justify-between gap-x-4 py-3 text-sm">
+          {activity.map((a) => (
+            <li key={`${a.at}|${a.label}`} className="flex flex-wrap items-baseline justify-between gap-x-4 py-3 text-sm">
               <span className="text-foreground">{a.label}</span>
               <span className="text-caption text-foreground-muted">{fmtDateTime(a.at)}</span>
             </li>
@@ -503,12 +503,13 @@ export default function FacultyTeamMonitoringPage({ params }: Readonly<{ params:
   const { project, community, weekly, fieldWork } = data;
   const cycle = data.team.cycle;
   const transitions: string[] = data.availableTransitions;
+  const cycleSuffix = cycle ? `, ${cycle.name} (${cycle.academicYear})` : '';
 
   return (
     <div className="space-y-2">
       <PageHeader
         title={data.team.name}
-        description={`Monitoring${cycle ? `, ${cycle.name} (${cycle.academicYear})` : ''}`}
+        description={`Monitoring${cycleSuffix}`}
       />
 
       <AttentionPanel attention={data.attention} />

@@ -8,7 +8,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -55,6 +54,9 @@ export default function AdminClassesPage() {
     const cur = (classes ?? []).flatMap((c) => c.faculty.filter((f) => f.facultyId === facultyId).map((f) => ({ className: c.className, groupId: f.groupId })));
     return act(() => api.setFacultyClassAssignments({ cycleId, facultyId, assignments: edit(cur) }), ok);
   };
+
+  const removeAllotment = (f: { facultyId: string; groupId: string | null; name: string }, className: string) =>
+    reassign(f.facultyId, (cur) => cur.filter((a) => !(a.className === className && a.groupId === f.groupId)), `Removed ${f.name}.`);
 
   if (error && classes === null) return <ErrorState message={error} onRetry={load} />;
   if (classes === null) return <LoadingState message="Loading classes..." />;
@@ -105,7 +107,7 @@ export default function AdminClassesPage() {
                     <span>{f.name}, {f.groupId ? `Group ${cls.groups.find((g) => g.id === f.groupId)?.name ?? ''}` : 'Whole class'}</span>
                     <Button size="sm" variant="outline" disabled={busy}
                       aria-label={`Remove ${f.name} from ${cls.className}`}
-                      onClick={() => reassign(f.facultyId, (cur) => cur.filter((a) => !(a.className === cls.className && a.groupId === f.groupId)), `Removed ${f.name}.`)}>Remove</Button>
+                      onClick={() => removeAllotment(f, cls.className)}>Remove</Button>
                   </li>
                 ))}
               </ul>

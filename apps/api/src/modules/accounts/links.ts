@@ -43,7 +43,7 @@ export async function issueAccountLink(
   });
 
   const link = buildAccountLink(config.frontendUrl, purpose, issued.token);
-  const hours = Math.round(config.mail.tokenTtlMs / 3600_000);
+  const hours = Math.round(config.mail.tokenTtlMs / 3_600_000);
   const message = purpose === 'INVITE' ? inviteMessage(issued.email, issued.name, link, hours) : resetMessage(issued.email, issued.name, link, hours);
   const sent = await mailer.send(message);
   if (!sent.ok) logger.warn('account link email not sent', { userId: targetId, purpose, provider: mailer.provider, error: sent.error });

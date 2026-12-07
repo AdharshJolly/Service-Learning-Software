@@ -4,11 +4,11 @@ import { HttpError } from '../../errors';
 import { recordAudit } from './audit';
 import { readTeamSizeSettings, writeTeamSizeSettings, type TeamSizeSettings } from './settings';
 
-export async function getSettings(): Promise<TeamSizeSettings> {
+export function getSettings(): Promise<TeamSizeSettings> {
   return db.transaction((tx) => readTeamSizeSettings(tx));
 }
 
-export async function updateSettings(actorUserId: string, next: TeamSizeSettings): Promise<TeamSizeSettings> {
+export function updateSettings(actorUserId: string, next: TeamSizeSettings): Promise<TeamSizeSettings> {
   return db.transaction(async (tx) => {
     const before = await readTeamSizeSettings(tx);
     await writeTeamSizeSettings(tx, next, actorUserId);
@@ -65,7 +65,7 @@ export async function createGroup(actorUserId: string, input: { cycleId: string;
   });
 }
 
-export async function renameGroup(actorUserId: string, id: string, name: string) {
+export function renameGroup(actorUserId: string, id: string, name: string) {
   return db.transaction(async (tx) => {
     const [g] = await tx.select().from(schema.classGroups).where(eq(schema.classGroups.id, id));
     if (!g) throw new HttpError(404, 'Group not found', 'NOT_FOUND');
@@ -79,7 +79,7 @@ export async function renameGroup(actorUserId: string, id: string, name: string)
 }
 
 /** Deleting a group clears its students' group (FK set null) and removes faculty allotments scoped to it (FK cascade). */
-export async function deleteGroup(actorUserId: string, id: string) {
+export function deleteGroup(actorUserId: string, id: string) {
   return db.transaction(async (tx) => {
     const [g] = await tx.select().from(schema.classGroups).where(eq(schema.classGroups.id, id));
     if (!g) throw new HttpError(404, 'Group not found', 'NOT_FOUND');
@@ -89,7 +89,7 @@ export async function deleteGroup(actorUserId: string, id: string) {
   });
 }
 
-export async function setStudentGroup(actorUserId: string, studentId: string, groupId: string | null) {
+export function setStudentGroup(actorUserId: string, studentId: string, groupId: string | null) {
   return db.transaction(async (tx) => {
     const [s] = await tx.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.id, studentId));
     if (!s) throw new HttpError(404, 'Student not found', 'NOT_FOUND');
@@ -122,7 +122,12 @@ export async function setFacultyClassAssignments(actorUserId: string, input: { c
       }
     }
     const seen = new Set<string>();
-    const unique = input.assignments.filter((a) => { const k = `${a.className}|${a.groupId ?? ''}`; if (seen.has(k)) return false; seen.add(k); return true; });
+    const unique = input.assignments.filter((a) => {
+      const k = `${a.className}|${a.groupId ?? ''}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
     await tx.delete(schema.facultyClassAssignments).where(and(eq(schema.facultyClassAssignments.cycleId, input.cycleId), eq(schema.facultyClassAssignments.facultyId, input.facultyId)));
     if (unique.length) await tx.insert(schema.facultyClassAssignments).values(unique.map((a) => ({ cycleId: input.cycleId, facultyId: input.facultyId, className: a.className, groupId: a.groupId })));
     await recordAudit(tx, { actorUserId, action: 'FACULTY_CLASS_ASSIGNMENT_CHANGED', targetUserId: f.userId, metadata: { cycleId: input.cycleId, count: unique.length } });
