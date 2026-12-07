@@ -51,11 +51,12 @@ async function reconcileAndReport([name, storage, known]: Target): Promise<numbe
 }
 
 async function main(): Promise<number> {
-  let remaining = 0;
-  for (const target of await loadTargets()) {
+  const targets = await loadTargets();
+  const remaining = await targets.reduce<Promise<number>>(async (prev, target) => {
+    const acc = await prev;
     if (deleteOrphans) await sweepAndReport(target);
-    remaining += await reconcileAndReport(target);
-  }
+    return acc + (await reconcileAndReport(target));
+  }, Promise.resolve(0));
   if (!deleteOrphans && remaining > 0) console.log('\nNothing was changed. Re-run with --delete-orphans to remove old unreferenced blobs (younger ones are always spared).');
   return remaining > 0 ? 1 : 0;
 }

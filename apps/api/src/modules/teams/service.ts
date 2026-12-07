@@ -1,6 +1,5 @@
 import { schema, eq, and, inArray, ne } from '@service-learning/db';
-import type { CreateTeamInput, UpdateTeamInput } from '@service-learning/validation';
-import type { createCycleSchema } from '@service-learning/validation';
+import type { CreateTeamInput, UpdateTeamInput, createCycleSchema } from '@service-learning/validation';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
 import { requireTeamAccess, visibleCycleIds } from '../../access';
@@ -91,8 +90,8 @@ export async function createTeam(body: CreateTeamInput) {
         // Check if any of these students are already assigned to ANY team
         const existingMembers = await tx.select().from(schema.teamMembers).where(inArray(schema.teamMembers.studentId, studentIds));
         if (existingMembers.length > 0) {
-          const duplicateIds = existingMembers.map(em => em.studentId);
-          const duplicates = students.filter(s => duplicateIds.includes(s.id));
+          const duplicateIds = new Set(existingMembers.map(em => em.studentId));
+          const duplicates = students.filter(s => duplicateIds.has(s.id));
           const duplicateRolls = duplicates.map(d => d.rollNumber).join(', ');
           // Rolling back the transaction by throwing
           throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`, 'STUDENT_ALREADY_ASSIGNED');
@@ -142,8 +141,8 @@ async function replaceStudents(tx: TeamTx, teamId: string, studentRollNumbers: s
   const existingMembers = await tx.select().from(schema.teamMembers)
     .where(and(inArray(schema.teamMembers.studentId, studentIds), ne(schema.teamMembers.teamId, teamId)));
   if (existingMembers.length > 0) {
-    const duplicateIds = existingMembers.map(em => em.studentId);
-    const duplicateRolls = students.filter(s => duplicateIds.includes(s.id)).map(d => d.rollNumber).join(', ');
+    const duplicateIds = new Set(existingMembers.map(em => em.studentId));
+    const duplicateRolls = students.filter(s => duplicateIds.has(s.id)).map(d => d.rollNumber).join(', ');
     throw new HttpError(409, `Duplicate assignment: Students [${duplicateRolls}] are already assigned to a team.`, 'STUDENT_ALREADY_ASSIGNED');
   }
 

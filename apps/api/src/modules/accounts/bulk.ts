@@ -87,10 +87,10 @@ function markTeamSkipped(out: BulkTeamResult) {
   if (out.faculty && out.faculty.status !== 'ERROR') { out.faculty = { email: out.faculty.email, status: 'SKIPPED', message: 'Not saved: the team was skipped' }; }
 }
 
-async function addStudentRow(
-  tx: Tx, teamRow: typeof schema.teams.$inferSelect, teamName: string, index: number, s: StudentInput,
-  env: BulkEnv, out: BulkTeamResult, teamPending: PendingInvite[],
-) {
+interface TeamCtx { tx: Tx; teamRow: typeof schema.teams.$inferSelect; teamName: string; env: BulkEnv; out: BulkTeamResult; teamPending: PendingInvite[] }
+
+async function addStudentRow(c: TeamCtx, index: number, s: StudentInput) {
+  const { tx, teamRow, teamName, env, out, teamPending } = c;
   const r: BulkRowResult = { registerNumber: s.registerNumber, status: 'ERROR', ...(s.email ? { email: s.email } : {}) };
   out.rows.push(r);
   const preset = env.batchErrors.get(`${teamName}|${index}`);
@@ -114,7 +114,8 @@ async function runTeamTransaction(team: BulkSetupInput['teams'][number], env: Bu
     const row = await lockTeamForAdd(tx, teamId);
 
     if (team.faculty) await attachFaculty(tx, teamId, team.faculty, out, teamPending, env.actorUserId, env.ttlMs);
-    for (const [i, s] of team.students.entries()) await addStudentRow(tx, row, team.name, i, s, env, out, teamPending);
+    const ctx: TeamCtx = { tx, teamRow: row, teamName: team.name, env, out, teamPending };
+    await [...team.students.entries()].reduce<Promise<void>>((prev, [i, s]) => prev.then(() => addStudentRow(ctx, i, s)), Promise.resolve());
 
     const size = (await tx.select({ studentId: schema.teamMembers.studentId }).from(schema.teamMembers).where(eq(schema.teamMembers.teamId, teamId))).length;
     out.fill = describeFill(size, settings);
@@ -165,13 +166,13 @@ export async function bulkSetup(actorUserId: string, input: BulkSetupInput, dryR
   const env: BulkEnv = { actorUserId, ttlMs: config.mail.tokenTtlMs, dryRun, cycleId: cycle.id, batchErrors: findBatchDuplicates(input.teams) };
   const pending: PendingInvite[] = [];
   const results: BulkTeamResult[] = [];
-  const ttlHours = Math.round(config.mail.tokenTtlMs / 3600_000);
+  const ttlHours = Math.round(config.mail.tokenTtlMs / 3_600_000);
 
-  for (const team of input.teams) {
+  await input.teams.reduce<Promise<void>>((prev, team) => prev.then(async () => {
     const { out, invites } = await processTeam(team, env);
     pending.push(...invites);
     results.push(out);
-  }
+  }), Promise.resolve());
 
   if (!dryRun) await sendInvites(pending, config.frontendUrl, ttlHours, mailer, actorUserId);
   return { dryRun, summary: summarizeBulk(results), teams: results };
@@ -198,7 +199,7 @@ async function reuseFaculty(tx: Tx, u: typeof schema.users.$inferSelect, email: 
 }
 
 async function createFaculty(
-  tx: Tx, teamId: string, f: { email: string; name?: string | undefined }, out: BulkTeamResult,
+  tx: Tx, teamId: string, f: { email: string; name?: string }, out: BulkTeamResult,
   teamPending: PendingInvite[], actorUserId: string, ttlMs: number,
 ): Promise<FacultyResolution> {
   if (!f.name) return { code: 'FACULTY_NAME_REQUIRED', message: `${f.email} has no account yet; add the faculty name so one can be created` };
@@ -213,7 +214,7 @@ async function createFaculty(
   return { facultyId: fp.id };
 }
 
-async function attachFaculty(tx: Tx, teamId: string, f: { email: string; name?: string | undefined }, out: BulkTeamResult, teamPending: PendingInvite[], actorUserId: string, ttlMs: number) {
+async function attachFaculty(tx: Tx, teamId: string, f: { email: string; name?: string }, out: BulkTeamResult, teamPending: PendingInvite[], actorUserId: string, ttlMs: number) {
   const fail = (code: string, message: string) => { out.faculty = { email: f.email, status: 'ERROR', message }; out.errors.push({ code, message }); };
   const [u] = await tx.select().from(schema.users).where(eq(schema.users.email, f.email));
   const resolved = u ? await reuseFaculty(tx, u, f.email, out) : await createFaculty(tx, teamId, f, out, teamPending, actorUserId, ttlMs);
@@ -240,10 +241,18 @@ async function placeExistingStudent(
   return { created: false, userId: found.profile.userId, email: found.email, name: found.profile.name, token: '' };
 }
 
+function isValidEmail(e: string): boolean {
+  if (/\s/.test(e)) return false;
+  const parts = e.split('@');
+  const domain = parts[1] ?? '';
+  const dot = domain.lastIndexOf('.');
+  return parts.length === 2 && parts[0] !== '' && dot > 0 && dot < domain.length - 1;
+}
+
 function requireNewStudentFields(s: StudentInput): { name: string; email: string; className: string } {
   const missing = [!s.name && 'name', !s.email && 'email', !s.className && 'class'].filter(Boolean);
   if (missing.length > 0 || !s.name || !s.email || !s.className) throw new HttpError(400, `New student needs ${missing.join(', ')}`, 'MISSING_FIELDS');
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.email)) throw new HttpError(400, `"${s.email}" is not a valid email`, 'INVALID_EMAIL');
+  if (!isValidEmail(s.email)) throw new HttpError(400, `"${s.email}" is not a valid email`, 'INVALID_EMAIL');
   return { name: s.name, email: s.email, className: s.className };
 }
 
@@ -276,19 +285,24 @@ async function placeStudent(
 /** Sequential, lightly throttled. After the first failure (usually a quota) the rest are marked not sent but keep their links. */
 async function sendInvites(pending: PendingInvite[], frontendUrl: string, ttlHours: number, mailer: AppContext['mailer'], actorUserId: string) {
   const delayMs = mailer.provider === 'log' ? 0 : 300;
-  let stopped: string | null = null;
-  for (const p of pending) {
-    const link = buildAccountLink(frontendUrl, 'INVITE', p.token);
-    if (stopped) { p.target.invite = { sent: false, link, error: `Not attempted: ${stopped}` }; continue; }
-    const sent = await mailer.send(inviteMessage(p.email, p.name, link, ttlHours));
-    if (sent.ok) {
-      p.target.invite = { sent: true, link };
-      await db.transaction((tx) => recordAudit(tx, { actorUserId, action: 'USER_INVITE_SENT', targetUserId: p.userId })).catch((e) => logger.error('audit write failed', { error: String(e) }));
-      if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
-    } else {
-      stopped = sent.error ?? 'mail provider error';
-      logger.warn('bulk invite not sent', { userId: p.userId, provider: mailer.provider, error: sent.error });
-      p.target.invite = { sent: false, link, error: sent.error };
-    }
+  const state: { stopped: string | null } = { stopped: null };
+  await pending.reduce<Promise<void>>((prev, p) => prev.then(() => sendOneInvite(p, state, { frontendUrl, ttlHours, mailer, actorUserId, delayMs })), Promise.resolve());
+}
+
+async function sendOneInvite(
+  p: PendingInvite, state: { stopped: string | null },
+  o: { frontendUrl: string; ttlHours: number; mailer: AppContext['mailer']; actorUserId: string; delayMs: number },
+) {
+  const link = buildAccountLink(o.frontendUrl, 'INVITE', p.token);
+  if (state.stopped) { p.target.invite = { sent: false, link, error: `Not attempted: ${state.stopped}` }; return; }
+  const sent = await o.mailer.send(inviteMessage(p.email, p.name, link, o.ttlHours));
+  if (!sent.ok) {
+    state.stopped = sent.error ?? 'mail provider error';
+    logger.warn('bulk invite not sent', { userId: p.userId, provider: o.mailer.provider, error: sent.error });
+    p.target.invite = { sent: false, link, error: sent.error };
+    return;
   }
+  p.target.invite = { sent: true, link };
+  await db.transaction((tx) => recordAudit(tx, { actorUserId: o.actorUserId, action: 'USER_INVITE_SENT', targetUserId: p.userId })).catch((e) => logger.error('audit write failed', { error: String(e) }));
+  if (o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs));
 }

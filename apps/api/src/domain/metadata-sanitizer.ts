@@ -118,7 +118,8 @@ function findOrientation(t: Uint8Array, r: TiffReader): number | null {
 }
 
 /** Minimal TIFF (header + one IFD entry for Orientation + next-IFD offset 0) wrapped in an APP1 segment. */
-function buildOrientationSegment(orientation: number, le: boolean): Uint8Array {
+function buildOrientationSegment(orientation: number, order: 'LE' | 'BE'): Uint8Array {
+  const le = order === 'LE';
   const tiff = new Uint8Array(8 + 2 + 12 + 4);
   const w16 = (o: number, v: number) => { if (le) { tiff[o] = v & 0xff; tiff[o + 1] = v >> 8; } else { tiff[o] = v >> 8; tiff[o + 1] = v & 0xff; } };
   tiff.set(le ? [0x49, 0x49] : [0x4d, 0x4d], 0);
@@ -144,7 +145,7 @@ function orientationOnlyExif(payload: Uint8Array): Uint8Array | null {
   const reader = tiffReader(t);
   if (!reader) return null;
   const orientation = findOrientation(t, reader);
-  return orientation === null ? null : buildOrientationSegment(orientation, reader.le);
+  return orientation === null ? null : buildOrientationSegment(orientation, reader.le ? 'LE' : 'BE');
 }
 // ---------- PNG ----------
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];

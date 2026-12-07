@@ -21,10 +21,9 @@ export async function readTeamSizeSettings(tx: Tx): Promise<TeamSizeSettings> {
 
 export async function writeTeamSizeSettings(tx: Tx, s: TeamSizeSettings, updatedBy: string): Promise<void> {
   const now = new Date();
-  for (const [key, value] of [['min_team_size', s.minTeamSize], ['max_team_size', s.maxTeamSize]] as const) {
-    await tx.insert(schema.appSettings).values({ key, value, updatedBy, updatedAt: now })
-      .onConflictDoUpdate({ target: schema.appSettings.key, set: { value, updatedBy, updatedAt: now } });
-  }
+  const entries = [['min_team_size', s.minTeamSize], ['max_team_size', s.maxTeamSize]] as const;
+  await Promise.all(entries.map(([key, value]) => tx.insert(schema.appSettings).values({ key, value, updatedBy, updatedAt: now })
+    .onConflictDoUpdate({ target: schema.appSettings.key, set: { value, updatedBy, updatedAt: now } })));
 }
 
 export interface TeamFill { size: number; min: number; max: number; incomplete: boolean; full: boolean; overLimit: boolean }

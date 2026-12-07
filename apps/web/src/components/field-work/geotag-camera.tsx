@@ -190,7 +190,7 @@ export function GeotagCamera({ visitId, onBack, onUploaded }: Readonly<{
             <form className="space-y-4" onSubmit={upload}>
               {/* A local blob URL has no server image source to optimise. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {preview && <img src={preview} alt="Preview of the captured geotag photo" className="max-h-[55svh] w-full rounded-lg bg-background object-contain" />}
+              {preview && <img src={preview} alt="Captured geotag preview" className="max-h-[55svh] w-full rounded-lg bg-background object-contain" />}
               <Field label="Caption" optional>
                 <Input value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={1000} disabled={uploading} />
               </Field>

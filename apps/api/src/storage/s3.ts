@@ -134,7 +134,8 @@ export class S3Storage implements ManagedArtifactStorage {
         if (res.status !== 200 || !etag) throw this.unexpected(res.status, 'multipart part');
         etags.push(etag);
       }
-      const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${e.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
+      const parts = etags.map((e, i) => partXml(i + 1, e)).join('');
+      const xml = `<CompleteMultipartUpload>${parts}</CompleteMultipartUpload>`;
       const done = await this.send('POST', key, { body: new TextEncoder().encode(xml), query: { uploadId } });
       // S3 can return 200 with an <Error> body when completion fails after the response started.
       if (done.status !== 200 || /<Error>/.test(new TextDecoder().decode(done.body))) throw this.unexpected(done.status, 'multipart complete');
@@ -190,14 +191,14 @@ export class S3Storage implements ManagedArtifactStorage {
 
   async *listWithAge(): AsyncIterable<{ key: string; lastModified: Date }> {
     const namespaces: StorageNamespace[] = this.namespace ? [this.namespace] : ['evidence', 'reports'];
-    for (const ns of namespaces) {
-      let token: string | undefined;
-      do {
-        const page = await this.listPage(ns, token);
-        yield* page.items;
-        token = page.next;
-      } while (token);
-    }
+    for (const ns of namespaces) yield* this.listNamespace(ns);
+  }
+
+  /** One namespace, page by page: each page's token comes from the previous one, so this walks the pages recursively. */
+  private async *listNamespace(ns: StorageNamespace, token?: string): AsyncIterable<{ key: string; lastModified: Date }> {
+    const page = await this.listPage(ns, token);
+    yield* page.items;
+    if (page.next) yield* this.listNamespace(ns, page.next);
   }
   /** Creates the bucket if it does not exist (local MinIO bootstrap: `bun run storage:init-bucket`). Never called by the server. */
   async ensureBucket(): Promise<'created' | 'exists'> {
@@ -208,4 +209,9 @@ export class S3Storage implements ManagedArtifactStorage {
     if (res.status !== 200) throw this.unexpected(res.status, 'bucket create');
     return 'created';
   }
+}
+
+function partXml(n: number, etag: string): string {
+  const safe = etag.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
+  return `<Part><PartNumber>${n}</PartNumber><ETag>${safe}</ETag></Part>`;
 }

@@ -79,10 +79,11 @@ export default function StudentVisitDetailPage({ params }: Readonly<{ params: { 
   }
 
   const { visit, project, community, canRecord } = data;
+  const communitySuffix = community ? `, ${community.name}` : '';
   return (
     <div className="space-y-8">
       <Breadcrumbs items={[{ label: 'Dashboard', href: '/student/dashboard' }, { label: 'Field visits', href: '/student/visits' }, { label: visit.title }]} />
-      <PageHeader title={visit.title} description={`${formatDateTimeLocal(visit.visitedAt)}${community ? `, ${community.name}` : ''}`}>
+      <PageHeader title={visit.title} description={`${formatDateTimeLocal(visit.visitedAt)}${communitySuffix}`}>
         <StatusBadge status={project.status} />
       </PageHeader>
 

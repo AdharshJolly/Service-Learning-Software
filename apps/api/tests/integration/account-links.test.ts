@@ -37,7 +37,7 @@ describe('resend invite', () => {
     expect(ok.status).toBe(200);
 
     const audit = await rows<{ action: string }>(sql`SELECT action FROM audit_events WHERE target_user_id = ${u.id}`);
-    expect(audit.filter((a) => a.action === 'USER_INVITE_SENT').length).toBe(2);
+    expect(audit.filter((a) => a.action === 'USER_INVITE_SENT')).toHaveLength(2);
   });
 
   it('accepts an invite from a browser that already holds another session, without a CSRF token', async () => {
