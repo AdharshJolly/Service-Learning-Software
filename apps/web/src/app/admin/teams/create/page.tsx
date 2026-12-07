@@ -58,6 +58,17 @@ const ROW_STATUS_LABEL: Record<string, string> = {
   SKIPPED: 'Not saved',
 };
 
+/** Pairs each result row with a stable key; the same register number can repeat, so an occurrence count keeps keys unique. */
+function keyedRows(rows: BulkTeam['rows']): { key: string; row: BulkTeam['rows'][number] }[] {
+  const seen = new Map<string, number>();
+  return rows.map((row) => {
+    const base = `${row.registerNumber}|${row.message ?? ''}`;
+    const n = (seen.get(base) ?? 0) + 1;
+    seen.set(base, n);
+    return { key: `${base}|${n}`, row };
+  });
+}
+
 function teamOutcome(t: BulkTeam): string {
   if (t.status !== 'OK') return 'skipped, nothing saved';
   return t.teamCreated ? 'new team' : 'existing team';
@@ -242,8 +253,8 @@ export default function BulkCreateTeamsPage() {
                 <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full text-left text-sm">
                     <tbody className="divide-y divide-border">
-                      {t.rows.map((r) => (
-                        <tr key={`${r.registerNumber}|${r.message ?? ''}`}>
+                      {keyedRows(t.rows).map(({ key, row: r }) => (
+                        <tr key={key}>
                           <td className="tabular px-3 py-2">{r.registerNumber}</td>
                           <td className="px-3 py-2">{ROW_STATUS_LABEL[r.status] ?? 'Error'}</td>
                           <td className="px-3 py-2 text-foreground-muted">

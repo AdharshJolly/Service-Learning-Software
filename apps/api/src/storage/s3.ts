@@ -194,11 +194,14 @@ export class S3Storage implements ManagedArtifactStorage {
     for (const ns of namespaces) yield* this.listNamespace(ns);
   }
 
-  /** One namespace, page by page: each page's token comes from the previous one, so this walks the pages recursively. */
-  private async *listNamespace(ns: StorageNamespace, token?: string): AsyncIterable<{ key: string; lastModified: Date }> {
-    const page = await this.listPage(ns, token);
-    yield* page.items;
-    if (page.next) yield* this.listNamespace(ns, page.next);
+  /** One namespace, page by page: each page's token comes from the previous one, so this loops until there is no next token. */
+  private async *listNamespace(ns: StorageNamespace): AsyncIterable<{ key: string; lastModified: Date }> {
+    let token: string | undefined;
+    do {
+      const page = await this.listPage(ns, token);
+      yield* page.items;
+      token = page.next;
+    } while (token);
   }
   /** Creates the bucket if it does not exist (local MinIO bootstrap: `bun run storage:init-bucket`). Never called by the server. */
   async ensureBucket(): Promise<'created' | 'exists'> {
