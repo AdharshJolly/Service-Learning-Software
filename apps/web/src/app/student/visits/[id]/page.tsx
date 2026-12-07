@@ -14,6 +14,27 @@ import { VisitForm } from '@/components/field-work/visit-form';
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { EvidenceUploadForm } from '@/components/field-work/evidence-upload-form';
 
+function VisitSummary({ visit }: Readonly<{ visit: FieldVisitDetail['visit'] }>) {
+  const author = visit.createdByName ? ` by ${visit.createdByName}` : '';
+  const edited = visit.updatedAt === visit.createdAt ? '' : `, last edited ${formatDateTimeLocal(visit.updatedAt)}`;
+  return (
+    <div className="space-y-5">
+      <div>
+        <h3 className="text-overline text-foreground-muted">Purpose</h3>
+        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{visit.purpose}</p>
+      </div>
+      <div>
+        <h3 className="text-overline text-foreground-muted">Notes / outcome</h3>
+        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{visit.outcome || 'None recorded.'}</p>
+      </div>
+      <p className="text-caption text-foreground-muted">
+        Recorded {formatDateTimeLocal(visit.createdAt)}{author}
+        {edited}
+      </p>
+    </div>
+  );
+}
+
 export default function StudentVisitDetailPage({ params }: Readonly<{ params: { id: string } }>) {
   const router = useRouter();
   const [data, setData] = useState<FieldVisitDetail | null>(null);
@@ -81,20 +102,7 @@ export default function StudentVisitDetailPage({ params }: Readonly<{ params: { 
             <VisitForm initial={visit} submitLabel="Save changes" onCancel={() => setEditing(false)}
               onSubmit={async (body) => { await api.updateFieldVisit(visit.id, body); setEditing(false); await load(); }} />
           ) : (
-            <div className="space-y-5">
-              <div>
-                <h3 className="text-overline text-foreground-muted">Purpose</h3>
-                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{visit.purpose}</p>
-              </div>
-              <div>
-                <h3 className="text-overline text-foreground-muted">Notes / outcome</h3>
-                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{visit.outcome || 'None recorded.'}</p>
-              </div>
-              <p className="text-caption text-foreground-muted">
-                Recorded {formatDateTimeLocal(visit.createdAt)}{visit.createdByName ? ` by ${visit.createdByName}` : ''}
-                {visit.updatedAt !== visit.createdAt ? `, last edited ${formatDateTimeLocal(visit.updatedAt)}` : ''}
-              </p>
-            </div>
+            <VisitSummary visit={visit} />
           )}
         </CardContent>
       </Card>

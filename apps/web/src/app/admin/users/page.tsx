@@ -20,13 +20,59 @@ import { useListQuery } from '@/hooks/use-list-query';
 import { useDebouncedValue } from '@/hooks/use-debounced-value';
 
 const PAGE_SIZES = [10, 25, 50, 100];
+const ROLES = ['STUDENT', 'FACULTY', 'ADMIN'];
+const STATUSES = ['ACTIVE', 'INACTIVE'];
+
+/** A filter value from the URL, or '' when it is not one of the allowed options. */
+const allowedOrEmpty = (value: string | null, allowed: readonly string[]) => (value !== null && allowed.includes(value) ? value : '');
+
+function UserRow({ user: u, busy, onLink, onDeactivate, onReactivate }: Readonly<{
+  user: AdminUser;
+  busy: boolean;
+  onLink: (user: AdminUser, kind: 'invite' | 'reset') => void;
+  onDeactivate: (user: AdminUser) => void;
+  onReactivate: (user: AdminUser) => void;
+}>) {
+  const active = u.status === 'ACTIVE';
+  const who = u.name ?? u.email;
+  return (
+    <TableRow data-testid={`user-row-${u.email}`}>
+      <TableCell>
+        <p className="text-sm font-semibold text-foreground">{who}</p>
+        {u.name && <p className="mt-1 text-caption text-foreground-muted">{u.email}</p>}
+      </TableCell>
+      <TableCell>{u.role}</TableCell>
+      <TableCell>
+        <StatusBadge status={active ? 'ACTIVE' : 'INACTIVE'} showIcon={false} />
+        <span className="sr-only">{u.status}</span>
+        {u.invited && <Badge variant="warning" className="ml-2">Invited</Badge>}
+      </TableCell>
+      <TableCell className="space-x-2 text-right">
+        {active && (
+          <Button variant="outline" size="sm" disabled={busy} aria-label={`${u.invited ? 'Resend invite to' : 'Reset password for'} ${who}`} onClick={() => onLink(u, u.invited ? 'invite' : 'reset')}>
+            {u.invited ? 'Resend invite' : 'Reset password'}
+          </Button>
+        )}
+        {active ? (
+          <Button variant="outline" size="sm" disabled={busy} aria-label={`Deactivate ${who}`} onClick={() => onDeactivate(u)}>
+            Deactivate
+          </Button>
+        ) : (
+          <Button variant="outline" size="sm" disabled={busy} aria-label={`Reactivate ${who}`} onClick={() => onReactivate(u)}>
+            Reactivate
+          </Button>
+        )}
+      </TableCell>
+    </TableRow>
+  );
+}
 
 /** Account management built for large user bases: server-side search, filters and pagination. */
 export default function AdminUsersPage() {
   const { query, page, pageSize, updateQuery } = useListQuery(PAGE_SIZES, 25);
   const search = query.get('q') ?? '';
-  const role = ['STUDENT', 'FACULTY', 'ADMIN'].includes(query.get('role') ?? '') ? query.get('role')! : '';
-  const status = ['ACTIVE', 'INACTIVE'].includes(query.get('status') ?? '') ? query.get('status')! : '';
+  const role = allowedOrEmpty(query.get('role'), ROLES);
+  const status = allowedOrEmpty(query.get('status'), STATUSES);
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
 
   const [result, setResult] = useState<AdminUserPage | null>(null);
@@ -160,34 +206,7 @@ export default function AdminUsersPage() {
                 </TableHeader>
                 <TableBody>
                   {users.map((u) => (
-                    <TableRow key={u.id} data-testid={`user-row-${u.email}`}>
-                      <TableCell>
-                        <p className="text-sm font-semibold text-foreground">{u.name ?? u.email}</p>
-                        {u.name && <p className="mt-1 text-caption text-foreground-muted">{u.email}</p>}
-                      </TableCell>
-                      <TableCell>{u.role}</TableCell>
-                      <TableCell>
-                        <StatusBadge status={u.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE'} showIcon={false} />
-                        <span className="sr-only">{u.status}</span>
-                        {u.invited && <Badge variant="warning" className="ml-2">Invited</Badge>}
-                      </TableCell>
-                      <TableCell className="space-x-2 text-right">
-                        {u.status === 'ACTIVE' && (
-                          <Button variant="outline" size="sm" disabled={busyId === u.id} aria-label={`${u.invited ? 'Resend invite to' : 'Reset password for'} ${u.name ?? u.email}`} onClick={() => sendLink(u, u.invited ? 'invite' : 'reset')}>
-                            {u.invited ? 'Resend invite' : 'Reset password'}
-                          </Button>
-                        )}
-                        {u.status === 'ACTIVE' ? (
-                          <Button variant="outline" size="sm" disabled={busyId === u.id} aria-label={`Deactivate ${u.name ?? u.email}`} onClick={() => setDeactivating(u)}>
-                            Deactivate
-                          </Button>
-                        ) : (
-                          <Button variant="outline" size="sm" disabled={busyId === u.id} aria-label={`Reactivate ${u.name ?? u.email}`} onClick={() => change(u, 'ACTIVE')}>
-                            Reactivate
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
+                    <UserRow key={u.id} user={u} busy={busyId === u.id} onLink={sendLink} onDeactivate={setDeactivating} onReactivate={(user) => change(user, 'ACTIVE')} />
                   ))}
                 </TableBody>
               </Table>

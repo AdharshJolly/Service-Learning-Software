@@ -68,6 +68,9 @@ export function selectRecipients(actorUserId: string, candidates: readonly Candi
 export const dedupeKeyFor = (type: DomainEventType, occurrenceKey: string) => `${type}:${occurrenceKey}`;
 
 const weekLabel = (n?: number) => (n === undefined ? undefined : `Week ${n}`);
+const quoted = (prefix: string, value?: string) => (value ? `${prefix}“${value}”` : '');
+const teamMove = (p: EventPayload) => `move ${p.studentName ?? 'a student'} to ${p.toTeamName ?? 'another team'}`;
+const noteSuffix = (note?: string) => (note ? `: ${note}` : '.');
 
 export interface NotificationText {
   title: string;
@@ -98,8 +101,8 @@ export function describeNotification(
     case 'EVIDENCE_UPLOADED': return { title: 'Evidence uploaded', body: `${actor} uploaded evidence${p.visitTitle ? ` to “${p.visitTitle}”` : ''}${forTeam}.` };
     case 'EVIDENCE_DELETED': return { title: 'Evidence deleted', body: `${actor} deleted evidence${p.visitTitle ? ` from “${p.visitTitle}”` : ''}${forTeam}.` };
     case 'COMMUNITY_ADDED': return { title: 'Community added', body: `${actor} added the community${p.communityName ? ` “${p.communityName}”` : ''}${forTeam}.` };
-    case 'TEAM_CHANGE_APPROVED': return { title: 'Team change approved', body: `${actor} approved your request to move ${p.studentName ?? 'a student'} to ${p.toTeamName ?? 'another team'}.` };
-    case 'TEAM_CHANGE_REJECTED': return { title: 'Team change rejected', body: `${actor} rejected your request to move ${p.studentName ?? 'a student'} to ${p.toTeamName ?? 'another team'}${p.note ? `: ${p.note}` : '.'}` };
+    case 'TEAM_CHANGE_APPROVED': return { title: 'Team change approved', body: `${actor} approved your request to ${teamMove(p)}.` };
+    case 'TEAM_CHANGE_REJECTED': return { title: 'Team change rejected', body: `${actor} rejected your request to ${teamMove(p)}${noteSuffix(p.note)}` };
     case 'COMMUNITY_UPDATED': return { title: 'Community updated', body: `${actor} updated the community${p.communityName ? ` “${p.communityName}”` : ''}${forTeam}.` };
   }
 }
