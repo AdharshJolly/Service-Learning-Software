@@ -39,6 +39,11 @@ function VisitListItem({ visit: v }: Readonly<{ visit: FieldVisit }>) {
 
 const loadErrorMessage = (err: unknown) => (err instanceof ApiError ? err.message : 'Failed to load field visits.');
 
+type Evidence = FieldVisit['evidence'][number];
+
+const withEvidence = (list: FieldVisit[], visitId: string, evidence: Evidence) =>
+  list.map((visit) => (visit.id === visitId ? { ...visit, evidence: [...visit.evidence, evidence] } : visit));
+
 async function fetchTeamAndVisits(): Promise<{ team: TeamDetail | null; visits: FieldVisit[] }> {
   const { teams } = await api.getTeams();
   if (!teams[0]) return { team: null, visits: [] };
@@ -111,9 +116,8 @@ export default function StudentVisitsPage() {
           visitId={savedVisitId}
           onAddLater={() => setSavedVisitId(null)}
           onUploaded={(evidence) => {
-            setVisits((current) => current.map((visit) =>
-              visit.id === savedVisitId ? { ...visit, evidence: [...visit.evidence, evidence] } : visit
-            ));
+            setVisits((current) => withEvidence(current, savedVisitId, evidence));
+
             setEvidenceNotice(`Attached ${evidence.fileName}`);
           }}
         />

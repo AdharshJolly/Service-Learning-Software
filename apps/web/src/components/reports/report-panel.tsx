@@ -84,6 +84,9 @@ const isStaleJobError = (err: unknown) => err instanceof ApiError && [401, 403, 
 const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 const reportStorageKey = (scope: Scope) => (scope.reportType === 'TEAM' ? `report-job:team:${scope.teamId}` : `report-job:faculty:${scope.facultyId ?? 'self'}`);
 
+/** The report id of a job that finished successfully, otherwise null. */
+const finishedReportId = (job: ReportJob) => (job.status === 'FAILED' ? null : job.reportId);
+
 export function ReportPanel({ title, description, scope, testId }: Readonly<{ title: string; description: string; scope: Scope; testId: string }>) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [report, setReport] = useState<ReportMeta | null>(null);
@@ -116,11 +119,12 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
         remember({ jobId: started.id, reportId: started.reportId ?? undefined });
         const job = await pollUntilDone(started, current);
         if (!job || !current()) return;
-        if (job.status === 'FAILED' || !job.reportId) {
+        const doneId = finishedReportId(job);
+        if (!doneId) {
           remember(undefined);
           throw new Error(jobError(job.errorCode));
         }
-        remember({ jobId: job.id, reportId: job.reportId });
+        remember({ jobId: job.id, reportId: doneId });
       }
       if (!current() || !reference?.reportId) return;
       const { report: done } = await api.getReport(reference.reportId);
