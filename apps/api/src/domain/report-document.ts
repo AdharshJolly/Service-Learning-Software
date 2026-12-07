@@ -59,7 +59,7 @@ function missingContentNote(w: { update?: { status?: string } | null; progress: 
 }
 
 const orNotProvided =(v: string | null | undefined) => (v && v.trim() !== '' ? v : NOT_PROVIDED);
-const words = (code: string) => { const t = code.toLowerCase().replaceAll(/_/g, ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
+const words = (code: string) => { const t = code.toLowerCase().replaceAll('_', ' '); return t.charAt(0).toUpperCase() + t.slice(1); };
 
 const PROJECT_STATUS: Record<ProjectStatus, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected' };
 const PROGRESS: Record<WeeklyProgress, string> = { NOT_STARTED: 'Not started', DRAFT: 'Draft (not submitted)', SUBMITTED: 'Submitted, awaiting review', REVIEWED: 'Reviewed', NEEDS_REVISION: 'Revision requested', MISSING: 'Missing' };

@@ -189,7 +189,8 @@ export function DateRangePicker({ value, onChange, startName, endName, id, disab
 
   const s = parseDateKey(value.start);
   const e = parseDateKey(value.end);
-  const display = s ? `${formatDateOnly(value.start)} to ${e ? formatDateOnly(value.end) : '...'}` : '';
+  const endText = e ? formatDateOnly(value.end) : '...';
+  const display = s ? `${formatDateOnly(value.start)} to ${endText}` : '';
   const complete = Boolean(draft?.from && draft?.to);
 
   return (
