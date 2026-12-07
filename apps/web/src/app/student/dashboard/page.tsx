@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, notifyMeChanged } from '@/lib/api';
 import Link from 'next/link';
 import { Users, CalendarDays, MapPin, ArrowRight } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,8 +17,9 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
 import { StepIndicator, type Step } from '@/components/data/step-indicator';
 import { cn } from '@/lib/utils';
+import { CommunityCard } from '@/components/field-work/community-card';
 import { formatWeekDeadline, formatWeekLabel } from '@/lib/datetime';
-import type { ProjectWeek, WeeklyUpdate } from '@/lib/api/types';
+import type { Community, ProjectWeek, WeeklyUpdate } from '@/lib/api/types';
 
 const PROJECT_STEPS = ['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED'];
 const DUE_ACTION: Record<string, string> = { NEEDS_REVISION: 'Revise', DRAFT: 'Continue' };
@@ -69,31 +70,38 @@ function WeeklyRow({ week, update }: Readonly<{ week: ProjectWeek; update?: Week
   );
 }
 
-type DashboardData = { team: any, project: any, updates: WeeklyUpdate[], weeks: ProjectWeek[], studentProfile?: any };
+type DashboardData = { team: any, project: any, community: Community | null, canEditCommunity?: boolean, updates: WeeklyUpdate[], weeks: ProjectWeek[], studentProfile?: any };
 
 async function fetchDashboardData(): Promise<DashboardData> {
   const meData = await api.getMe();
   const studentProfile = meData.user.profile;
-  const team = (await api.getTeams()).teams[0];
-  if (!team) return { team: null, project: null, updates: [], weeks: [], studentProfile };
-  const teamDetail = await api.getTeam(team.id);
-  const updatesData = await api.getWeeklyUpdates(team.id);
+  // /me carries the team id, so the team and its weekly updates load in parallel.
+  const teamId = meData.user.teamId;
+  if (!teamId) return { team: null, project: null, community: null, updates: [], weeks: [], studentProfile };
+  const [teamDetail, updatesData] = await Promise.all([api.getTeam(teamId), api.getWeeklyUpdates(teamId)]);
   return {
     team: teamDetail.team,
     project: teamDetail.project,
+    community: teamDetail.community ?? null,
+    canEditCommunity: teamDetail.fieldWork?.canEditCommunity ?? false,
     updates: updatesData.updates,
     weeks: [...updatesData.weeks].sort((a, b) => b.weekNumber - a.weekNumber),
     studentProfile,
   };
 }
 
-async function saveProposal(data: DashboardData | null, payload: { title: string; description: string }) {
+type ProposalPayload = { title: string; description: string };
+type CommunityPayload = { name: string; location: string; contactInfo: string };
+
+async function saveProposal(data: DashboardData | null, payload: ProposalPayload, community: CommunityPayload) {
   if (data?.project?.status === 'REJECTED') {
-    // Edit the (rejected) project, then resubmit it through the workflow transition.
+    // Edit the rejected project and its NGO partner while still editable, then resubmit through the workflow transition.
     await api.updateProject(data.project.id, payload);
+    await api.upsertCommunity(data.project.id, community);
     await api.updateProjectStatus(data.project.id, { status: 'PROPOSED' });
   } else {
-    await api.createProject({ teamId: data?.team.id, ...payload });
+    const { project } = await api.createProject({ teamId: data?.team.id, ...payload });
+    await api.upsertCommunity(project.id, community);
   }
 }
 
@@ -138,13 +146,20 @@ export default function StudentDashboard() {
     setProposeError(null);
     try {
       const fd = new FormData(e.currentTarget);
-      const payload = {
-        title: fd.get('title') as string,
-        description: fd.get('description') as string,
-      };
+      const text = (key: string) => String(fd.get(key) ?? '');
+      const payload = { title: text('title'), description: text('description') };
+      const community = { name: text('communityName'), location: text('communityLocation'), contactInfo: text('communityContact') };
 
-      await saveProposal(data, payload);
-      await load();
+      await saveProposal(data, payload, community);
+      notifyMeChanged();
+      // Only the project and its NGO partner changed: refresh the team detail, not /me and the weekly updates.
+      const teamDetail = await api.getTeam(data?.team.id);
+      setData((cur) => cur && {
+        ...cur,
+        project: teamDetail.project,
+        community: teamDetail.community ?? null,
+        canEditCommunity: teamDetail.fieldWork?.canEditCommunity ?? false,
+      });
     } catch (err: unknown) {
       setProposeError(messageOf(err, 'Could not submit the proposal'));
     } finally {
@@ -224,9 +239,11 @@ export default function StudentDashboard() {
               <h2 id="workspace-heading" className="text-h2">Project</h2>
               <p className="mt-1 break-words text-sm text-foreground-muted">{data.team.name}</p>
             </div>
-            <Link href="/student/visits" className={buttonClasses('outline', 'sm')}>
-              <MapPin className="size-4" aria-hidden="true" />Log a field visit
-            </Link>
+            {data.project?.status === 'IN_PROGRESS' && (
+              <Link href="/student/visits" className={buttonClasses('outline', 'sm')}>
+                <MapPin className="size-4" aria-hidden="true" />Log a field visit
+              </Link>
+            )}
           </div>
 
           {needsProposal ? (
@@ -266,6 +283,33 @@ export default function StudentDashboard() {
                       disabled={proposing}
                     />
                   </Field>
+                  <Field label="Community / NGO partner name">
+                    <Input
+                      name="communityName"
+                      required
+                      maxLength={255}
+                      defaultValue={data.community?.name || ''}
+                      placeholder="e.g. Asha Kiran Senior Care"
+                      disabled={proposing}
+                    />
+                  </Field>
+                  <Field label="NGO location" optional>
+                    <Input
+                      name="communityLocation"
+                      maxLength={500}
+                      defaultValue={data.community?.location || ''}
+                      disabled={proposing}
+                    />
+                  </Field>
+                  <Field label="NGO contact details" optional description="Contact person, phone or email.">
+                    <Textarea
+                      name="communityContact"
+                      rows={2}
+                      maxLength={2000}
+                      defaultValue={data.community?.contactInfo || ''}
+                      disabled={proposing}
+                    />
+                  </Field>
                   <Button type="submit" loading={proposing} className="w-full sm:w-auto">
                     {proposeLabel}
                   </Button>
@@ -287,12 +331,20 @@ export default function StudentDashboard() {
                     Your project proposal has been submitted. You can begin submitting weekly updates once approved.
                   </InlineAlert>
                 )}
+                {data.project.status === 'PROPOSED' && !data.community && (
+                  <InlineAlert tone="warning" title="NGO partner missing">
+                    Add your community / NGO partner below so faculty can review it.
+                  </InlineAlert>
+                )}
                 <div className="space-y-1">
                   <p className="text-overline text-foreground-muted">Description and objectives</p>
                   <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">{data.project.description}</p>
                 </div>
               </CardContent>
             </Card>
+          )}
+          {data.project && !needsProposal && (
+            <CommunityCard projectId={data.project.id} community={data.community} canEdit={!!data.canEditCommunity} onSaved={load} />
           )}
         </section>
 

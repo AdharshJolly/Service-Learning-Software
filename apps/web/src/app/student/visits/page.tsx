@@ -45,9 +45,10 @@ const withEvidence = (list: FieldVisit[], visitId: string, evidence: Evidence) =
   list.map((visit) => (visit.id === visitId ? { ...visit, evidence: [...visit.evidence, evidence] } : visit));
 
 async function fetchTeamAndVisits(): Promise<{ team: TeamDetail | null; visits: FieldVisit[] }> {
-  const { teams } = await api.getTeams();
-  if (!teams[0]) return { team: null, visits: [] };
-  const detail = await api.getTeam(teams[0].id);
+  // /me (cached per session) carries the team id, so no /api/teams lookup is needed.
+  const { user } = await api.getMe();
+  if (!user.teamId) return { team: null, visits: [] };
+  const detail = await api.getTeam(user.teamId);
   const visits = detail.project ? (await api.getFieldVisits(detail.project.id)).visits : [];
   return { team: detail, visits };
 }

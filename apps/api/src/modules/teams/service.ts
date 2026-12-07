@@ -5,7 +5,7 @@ import { HttpError } from '../../errors';
 import { requireTeamAccess, visibleCycleIds } from '../../access';
 import type { UserRow } from '../../sessions';
 import { availableTransitions } from '../../domain/project-workflow';
-import { assertTeamHasRoom } from '../accounts/settings';
+import { assertTeamHasRoom, describeFill, readTeamSizeSettings } from '../accounts/settings';
 import { canWriteCommunity, canRecordFieldWork } from '../../domain/field-work';
 
 /**
@@ -209,12 +209,18 @@ export async function getTeamDetail(user: UserRow, teamId: string) {
     canRecordVisits: !!project && !!community && user.role === 'STUDENT' && canRecordFieldWork(project.status),
     canEditCommunity: !!project && canWriteCommunity(user, project.status, !!community).ok,
   };
-  return { team, members: members.map(m => m.student), faculty: faculty.map(f => f.faculty), project: project ?? null, community, availableTransitions: actions, fieldWork };
+  // Size against the limits, so the admin team page does not need the whole overview for one badge.
+  const settings = await db.transaction((tx) => readTeamSizeSettings(tx));
+  const fill = describeFill(members.length, settings);
+  return { team, members: members.map(m => m.student), faculty: faculty.map(f => f.faculty), project: project ?? null, community, availableTransitions: actions, fieldWork, fill };
 }
 
+/** Every student with the team they belong to (null when unplaced), so pickers need no second roster call. */
 export async function listStudents() {
-  const students = await db.select().from(schema.studentProfiles);
-  return { students };
+  const rows = await db.select({ student: schema.studentProfiles, teamId: schema.teamMembers.teamId })
+    .from(schema.studentProfiles)
+    .leftJoin(schema.teamMembers, eq(schema.teamMembers.studentId, schema.studentProfiles.id));
+  return { students: rows.map((r) => ({ ...r.student, teamId: r.teamId ?? null })) };
 }
 
 export async function listFaculty() {

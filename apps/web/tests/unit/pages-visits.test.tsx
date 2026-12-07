@@ -13,7 +13,7 @@ const { mockApi, MockApiError } = vi.hoisted(() => {
   return {
     MockApiError,
     mockApi: {
-      getTeams: vi.fn(),
+      getMe: vi.fn(),
       getTeam: vi.fn(),
       getFieldVisits: vi.fn(),
       createFieldVisit: vi.fn(),
@@ -68,7 +68,7 @@ function team(over: Record<string, unknown> = {}, project: Record<string, unknow
 }
 
 function load(detail: unknown, visits: unknown[] = []) {
-  mockApi.getTeams.mockResolvedValue({ teams: [{ id: 't1', name: 'Team Alpha' }] });
+  mockApi.getMe.mockResolvedValue({ user: { id: 'stu1', teamId: 't1' } });
   mockApi.getTeam.mockResolvedValue(detail);
   mockApi.getFieldVisits.mockResolvedValue({ visits });
 }
@@ -79,7 +79,7 @@ beforeEach(() => {
 
 describe('StudentVisitsPage', () => {
   it('asks a student with no team to talk to their coordinator', async () => {
-    mockApi.getTeams.mockResolvedValue({ teams: [] });
+    mockApi.getMe.mockResolvedValue({ user: { id: 'stu1', teamId: null } });
     render(<StudentVisitsPage />);
     expect(await screen.findByText('No team yet')).toBeInTheDocument();
   });
@@ -92,7 +92,7 @@ describe('StudentVisitsPage', () => {
   });
 
   it('shows a load error and retries', async () => {
-    mockApi.getTeams.mockRejectedValueOnce(new MockApiError(500, 'Server down'));
+    mockApi.getMe.mockRejectedValueOnce(new MockApiError(500, 'Server down'));
     const user = userEvent.setup();
     render(<StudentVisitsPage />);
     expect(await screen.findByText('Server down')).toBeInTheDocument();
@@ -102,7 +102,7 @@ describe('StudentVisitsPage', () => {
   });
 
   it('falls back to a generic message for unknown errors', async () => {
-    mockApi.getTeams.mockRejectedValueOnce(new Error('boom'));
+    mockApi.getMe.mockRejectedValueOnce(new Error('boom'));
     render(<StudentVisitsPage />);
     expect(await screen.findByText('Failed to load field visits.')).toBeInTheDocument();
   });
@@ -334,7 +334,7 @@ describe('EvidenceUploadForm', () => {
     const { container } = renderForm(<EvidenceUploadForm visitId="v1" onUploaded={vi.fn()} />);
     await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'a.txt', { type: 'text/plain' }));
     await user.click(screen.getByRole('button', { name: 'Attach evidence' }));
-    expect(await screen.findByText('Only JPEG, PNG, WebP or PDF files are accepted.')).toBeInTheDocument();
+    expect(await screen.findByText(/files are accepted/)).toBeInTheDocument();
     expect(mockApi.uploadEvidence).not.toHaveBeenCalled();
   });
 
@@ -344,7 +344,7 @@ describe('EvidenceUploadForm', () => {
     const { container } = renderForm(<EvidenceUploadForm visitId="v1" onUploaded={vi.fn()} />);
     await user.upload(container.querySelector('input[type="file"]') as HTMLInputElement, big);
     await user.click(screen.getByRole('button', { name: 'Attach evidence' }));
-    expect(await screen.findByText(/File is larger than/)).toBeInTheDocument();
+    expect(await screen.findByText(/Photos and PDFs can be up to 5 MB/)).toBeInTheDocument();
   });
 
   it('fills coordinates from the device location', async () => {

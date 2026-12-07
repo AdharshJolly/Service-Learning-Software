@@ -42,9 +42,30 @@ describe('sniffEvidenceFile', () => {
     expect(sniffEvidenceFile(b(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x45, 0x42, 0x50))).toEqual({ mimeType: 'image/webp', type: 'PHOTO' });
     expect(sniffEvidenceFile(b(0x25, 0x50, 0x44, 0x46, 0x2d, 0x31))).toEqual({ mimeType: 'application/pdf', type: 'DOCUMENT' });
   });
-  it('rejects everything else, including RIFF that is not WEBP, truncated headers, empty input, SVG/HTML/scripts/executables', () => {
+  it('recognises video and audio containers', () => {
     const enc = (s: string) => new TextEncoder().encode(s);
-    expect(sniffEvidenceFile(b(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x41, 0x56, 0x45))).toBeNull(); // WAVE
+    const ftyp = (brand: string) => Uint8Array.from([0, 0, 0, 0x20, ...enc('ftyp'), ...enc(brand)]);
+    const ebml = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84, ...enc('webm')]);
+    expect(sniffEvidenceFile(b(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x41, 0x56, 0x45))).toEqual({ mimeType: 'audio/wav', type: 'AUDIO' });
+    expect(sniffEvidenceFile(enc('OggS\0\x02'))).toEqual({ mimeType: 'audio/ogg', type: 'AUDIO' });
+    expect(sniffEvidenceFile(enc('ID3\x04\0'))).toEqual({ mimeType: 'audio/mpeg', type: 'AUDIO' });
+    expect(sniffEvidenceFile(b(0xff, 0xfb, 0x90, 0x00))).toEqual({ mimeType: 'audio/mpeg', type: 'AUDIO' });
+    expect(sniffEvidenceFile(ftyp('M4A '))).toEqual({ mimeType: 'audio/mp4', type: 'AUDIO' });
+    expect(sniffEvidenceFile(ftyp('qt  '))).toEqual({ mimeType: 'video/quicktime', type: 'VIDEO' });
+    expect(sniffEvidenceFile(ftyp('isom'))).toEqual({ mimeType: 'video/mp4', type: 'VIDEO' });
+    expect(sniffEvidenceFile(ftyp('isom'), 'audio/mp4')).toEqual({ mimeType: 'audio/mp4', type: 'AUDIO' });
+    expect(sniffEvidenceFile(ebml)).toEqual({ mimeType: 'video/webm', type: 'VIDEO' });
+    expect(sniffEvidenceFile(ebml, 'audio/webm;codecs=opus')).toEqual({ mimeType: 'audio/webm', type: 'AUDIO' });
+  });
+  it('lets the declared type choose only within the detected container', () => {
+    const ebml = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84, ...new TextEncoder().encode('webm')]);
+    // A declared type from another container falls back to the container default; the service then rejects the mismatch.
+    expect(sniffEvidenceFile(ebml, 'video/mp4')).toEqual({ mimeType: 'video/webm', type: 'VIDEO' });
+    expect(sniffEvidenceFile(Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]))).toBeNull(); // EBML without a webm/matroska DocType
+  });
+  it('rejects everything else, including RIFF that is not WEBP or WAVE, truncated headers, empty input, SVG/HTML/scripts/executables', () => {
+    const enc = (s: string) => new TextEncoder().encode(s);
+    expect(sniffEvidenceFile(b(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x41, 0x56, 0x49, 0x20))).toBeNull(); // RIFF AVI
     expect(sniffEvidenceFile(b(0x89, 0x50, 0x4e, 0x47))).toBeNull();
     expect(sniffEvidenceFile(b())).toBeNull();
     expect(sniffEvidenceFile(enc('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBeNull();

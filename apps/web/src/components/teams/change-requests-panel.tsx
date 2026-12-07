@@ -49,7 +49,8 @@ export function ChangeRequestsPanel({ teamId, members }: Readonly<{ teamId: stri
     try {
       await api.createTeamChangeRequest({ studentId, toTeamId, reason: reason.trim() });
       setStudentId(''); setToTeamId(''); setReason('');
-      await load();
+      // The create response is only { id, status }; refetch the list for the full row. Target fills are unchanged by a request.
+      setRequests((await api.getMyTeamChangeRequests()).requests);
     } catch (err: unknown) {
       setError(err instanceof ApiError ? err.message : 'Could not send the request.');
     } finally {
@@ -61,7 +62,7 @@ export function ChangeRequestsPanel({ teamId, members }: Readonly<{ teamId: stri
     setError('');
     try {
       await api.cancelTeamChangeRequest(id);
-      await load();
+      setRequests((rs) => rs.map((r) => (r.id === id ? { ...r, status: 'CANCELLED' } : r)));
     } catch (err: unknown) {
       setError(err instanceof ApiError ? err.message : 'Could not cancel the request.');
     }
