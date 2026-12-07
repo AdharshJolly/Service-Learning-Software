@@ -21,11 +21,94 @@ import { formatWeekDeadline, formatWeekLabel } from '@/lib/datetime';
 import type { ProjectWeek, WeeklyUpdate } from '@/lib/api/types';
 
 const PROJECT_STEPS = ['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED'];
-const PROJECT_STEP_LABELS: Record<string, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected' };
+const DUE_ACTION: Record<string, string> = { NEEDS_REVISION: 'Revise', DRAFT: 'Continue' };
+const PROJECT_STEP_LABELS:Record<string, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected' };
+
+function computeDue(weeks: ProjectWeek[], updates: WeeklyUpdate[]) {
+  const find = (n: number) => updates.find((u) => u.weekNumber === n);
+  const pending = weeks
+    .filter((w) => {
+      const u = find(w.weekNumber);
+      return !u || u.status === 'DRAFT' || u.status === 'NEEDS_REVISION';
+    })
+    .sort((a, b) => a.weekNumber - b.weekNumber);
+  const dueNext = pending[0];
+  if (!dueNext) return { dueNext: undefined, dueStatus: null, dueOverdue: false };
+  return {
+    dueNext,
+    dueStatus: find(dueNext.weekNumber)?.status ?? 'PENDING',
+    dueOverdue: Date.parse(dueNext.end) < Date.now(),
+  };
+}
+
+function stepState(i: number, currentIdx: number, projectStatus: string | undefined): Step['state'] {
+  if (currentIdx < 0) return 'upcoming';
+  if (i < currentIdx || (projectStatus === 'COMPLETED' && i === currentIdx)) return 'complete';
+  return i === currentIdx ? 'current' : 'upcoming';
+}
+
+function buildSteps(projectStatus: string | undefined): Step[] {
+  const currentIdx = projectStatus ? PROJECT_STEPS.indexOf(projectStatus) : -1;
+  return PROJECT_STEPS.map((key, i) => ({
+    label: PROJECT_STEP_LABELS[key],
+    state: stepState(i, currentIdx, projectStatus),
+  }));
+}
+
+function WeeklyRow({ week, update }: Readonly<{ week: ProjectWeek; update?: WeeklyUpdate }>) {
+  const filed = update?.status === 'SUBMITTED' || update?.status === 'REVIEWED';
+  const late = filed ? !!update?.isLate : Date.parse(week.end) < Date.now();
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+      <span className="text-sm text-foreground">{formatWeekLabel(week.weekNumber)}</span>
+      <span className="flex items-center gap-2">
+        {late && <StatusBadge status="LATE" />}
+        <StatusBadge status={update ? (update.status as StatusType) : 'PENDING'} />
+      </span>
+    </li>
+  );
+}
+
+type DashboardData = { team: any, project: any, updates: WeeklyUpdate[], weeks: ProjectWeek[], studentProfile?: any };
+
+async function fetchDashboardData(): Promise<DashboardData> {
+  const meData = await api.getMe();
+  const studentProfile = meData.user.profile;
+  const team = (await api.getTeams()).teams[0];
+  if (!team) return { team: null, project: null, updates: [], weeks: [], studentProfile };
+  const teamDetail = await api.getTeam(team.id);
+  const updatesData = await api.getWeeklyUpdates(team.id);
+  return {
+    team: teamDetail.team,
+    project: teamDetail.project,
+    updates: updatesData.updates,
+    weeks: [...updatesData.weeks].sort((a, b) => b.weekNumber - a.weekNumber),
+    studentProfile,
+  };
+}
+
+async function saveProposal(data: DashboardData | null, payload: { title: string; description: string }) {
+  if (data?.project?.status === 'REJECTED') {
+    // Edit the (rejected) project, then resubmit it through the workflow transition.
+    await api.updateProject(data.project.id, payload);
+    await api.updateProjectStatus(data.project.id, { status: 'PROPOSED' });
+  } else {
+    await api.createProject({ teamId: data?.team.id, ...payload });
+  }
+}
+
+const needsProposalFor = (project: DashboardData['project']) => !project || project.status === 'REJECTED';
+
+function proposeLabelFor(project: DashboardData['project'], proposing: boolean) {
+  if (proposing) return 'Submitting...';
+  return project ? 'Resubmit proposal' : 'Submit proposal';
+}
+
+const messageOf = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 
 export default function StudentDashboard() {
   const router = useRouter();
-  const [data, setData] = useState<{ team: any, project: any, updates: WeeklyUpdate[], weeks: ProjectWeek[], studentProfile?: any } | null>(null);
+  const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
@@ -35,26 +118,7 @@ export default function StudentDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const meData = await api.getMe();
-      const studentProfile = meData.user.profile;
-
-      const teamsData = await api.getTeams();
-      const team = teamsData.teams[0];
-
-      if (team) {
-        const teamDetail = await api.getTeam(team.id);
-        const updatesData = await api.getWeeklyUpdates(team.id);
-
-        setData({
-          team: teamDetail.team,
-          project: teamDetail.project,
-          updates: updatesData.updates,
-          weeks: [...updatesData.weeks].sort((a, b) => b.weekNumber - a.weekNumber),
-          studentProfile
-        });
-      } else {
-        setData({ team: null, project: null, updates: [], weeks: [], studentProfile });
-      }
+      setData(await fetchDashboardData());
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) router.push('/login');
       else setError('Failed to load dashboard data.');
@@ -79,20 +143,10 @@ export default function StudentDashboard() {
         description: fd.get('description') as string,
       };
 
-      if (data?.project && data.project.status === 'REJECTED') {
-        // Edit the (rejected) project, then resubmit it through the workflow transition.
-        await api.updateProject(data.project.id, payload);
-        await api.updateProjectStatus(data.project.id, { status: 'PROPOSED' });
-      } else {
-        await api.createProject({
-          teamId: data?.team.id,
-          ...payload
-        });
-      }
-
+      await saveProposal(data, payload);
       await load();
     } catch (err: unknown) {
-      setProposeError(err instanceof Error ? err.message : 'Could not submit the proposal');
+      setProposeError(messageOf(err, 'Could not submit the proposal'));
     } finally {
       setProposing(false);
     }
@@ -121,27 +175,13 @@ export default function StudentDashboard() {
   const weeks = data.weeks;
   const currentWeek = weeks[0];
   const updateFor = (weekNumber: number) => data.updates.find((u) => u.weekNumber === weekNumber);
-  const pendingWeeks = weeks.filter((w) => {
-    const u = updateFor(w.weekNumber);
-    return !u || u.status === 'DRAFT' || u.status === 'NEEDS_REVISION';
-  }).sort((a, b) => a.weekNumber - b.weekNumber);
-  const dueNext = pendingWeeks[0];
+  const { dueNext, dueStatus, dueOverdue } = computeDue(weeks, data.updates);
   const dueWeek = dueNext ? formatWeekLabel(dueNext.weekNumber) : '';
-  const dueStatus = dueNext ? updateFor(dueNext.weekNumber)?.status ?? 'PENDING' : null;
-  const dueOverdue = dueNext ? Date.parse(dueNext.end) < Date.now() : false;
 
-  const projectStatus: string | undefined = data.project?.status;
-  const currentIdx = projectStatus ? PROJECT_STEPS.indexOf(projectStatus) : -1;
-  const steps: Step[] = PROJECT_STEPS.map((key, i) => ({
-    label: PROJECT_STEP_LABELS[key],
-    state:
-      currentIdx < 0 ? 'upcoming'
-      : i < currentIdx || (projectStatus === 'COMPLETED' && i === currentIdx) ? 'complete'
-      : i === currentIdx ? 'current'
-      : 'upcoming',
-  }));
+  const steps = buildSteps(data.project?.status);
 
-  const needsProposal = !data.project || data.project.status === 'REJECTED';
+  const needsProposal = needsProposalFor(data.project);
+  const proposeLabel = proposeLabelFor(data.project, proposing);
 
   return (
     <div className="space-y-8">
@@ -169,7 +209,7 @@ export default function StudentDashboard() {
                 <p className="text-sm text-foreground-muted">{formatWeekDeadline(dueNext.end)}</p>
               </div>
               <Link href={`/student/progress#week-${dueNext.weekNumber}`} className={cn(buttonClasses(), 'h-auto min-h-11 w-full whitespace-normal break-words py-2 text-center sm:w-auto')}>
-                {dueStatus === 'NEEDS_REVISION' ? 'Revise' : dueStatus === 'DRAFT' ? 'Continue' : 'Submit'} {dueWeek} update
+                {DUE_ACTION[dueStatus] ?? 'Submit'} {dueWeek} update
                 <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
               </Link>
             </div>
@@ -227,7 +267,7 @@ export default function StudentDashboard() {
                     />
                   </Field>
                   <Button type="submit" loading={proposing} className="w-full sm:w-auto">
-                    {proposing ? 'Submitting...' : (data.project ? 'Resubmit proposal' : 'Submit proposal')}
+                    {proposeLabel}
                   </Button>
                 </form>
               </CardContent>
@@ -266,20 +306,7 @@ export default function StudentDashboard() {
                 ) : (
                   <div className="space-y-4">
                     <ul className="divide-y divide-border border-y border-border">
-                      {weeks.slice(0, 5).map((w) => {
-                        const u = updateFor(w.weekNumber);
-                        const filed = u?.status === 'SUBMITTED' || u?.status === 'REVIEWED';
-                        const late = filed ? !!u?.isLate : Date.parse(w.end) < Date.now();
-                        return (
-                          <li key={w.weekNumber} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                            <span className="text-sm text-foreground">{formatWeekLabel(w.weekNumber)}</span>
-                            <span className="flex items-center gap-2">
-                              {late && <StatusBadge status="LATE" />}
-                              <StatusBadge status={u ? (u.status as StatusType) : 'PENDING'} />
-                            </span>
-                          </li>
-                        );
-                      })}
+                      {weeks.slice(0, 5).map((w) => <WeeklyRow key={w.weekNumber} week={w} update={updateFor(w.weekNumber)} />)}
                     </ul>
 
                     <Link

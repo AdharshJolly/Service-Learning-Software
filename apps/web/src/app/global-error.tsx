@@ -1,7 +1,7 @@
 'use client';
 
 /** Last-resort boundary: replaces the root layout, so it carries its own html and body and plain styles. */
-export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function GlobalError({ reset }: Readonly<{ error: Error & { digest?: string }; reset: () => void }>) {
   return (
     <html lang="en">
       <body style={{ fontFamily: 'system-ui, sans-serif', margin: 0, display: 'grid', placeItems: 'center', minHeight: '100vh', background: '#fff', color: '#0b1b3a' }}>

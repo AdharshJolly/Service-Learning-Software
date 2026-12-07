@@ -26,20 +26,19 @@ export function ToastViewport({ role }: { role: Role }) {
   // Portal to <body>: the header uses backdrop-filter, which would otherwise become the containing block of `fixed`.
   if (!mounted) return null;
   return createPortal(
-    <div
+    <section
       aria-live="polite"
-      role="region"
       aria-label="Notification toasts"
       data-testid="toast-viewport"
       className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(92vw,22rem)] flex-col"
     >
       {active && <ToastCard key={active.id} toast={active} exiting={phase === 'exiting'} role={role} />}
-    </div>,
+    </section>,
     document.body,
   );
 }
 
-function ToastCard({ toast, exiting, role }: { toast: ToastItem; exiting: boolean; role: Role }) {
+function ToastCard({ toast, exiting, role }: Readonly<{ toast: ToastItem; exiting: boolean; role: Role }>) {
   const router = useRouter();
   const { items } = useNotifications();
   const [entered, setEntered] = useState(false);
@@ -106,12 +105,16 @@ function ToastCard({ toast, exiting, role }: { toast: ToastItem; exiting: boolea
     if (item) router.push(notificationHref(item.type, role));
   };
 
+  let toastState = 'entering';
+  if (exiting) toastState = 'exiting';
+  else if (entered) toastState = 'visible';
+
   return (
     <div
       data-testid="toast"
       role="status"
       data-toast-id={toast.id}
-      data-state={exiting ? 'exiting' : entered ? 'visible' : 'entering'}
+      data-state={toastState}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}

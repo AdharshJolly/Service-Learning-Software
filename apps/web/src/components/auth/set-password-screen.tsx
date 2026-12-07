@@ -20,7 +20,7 @@ interface Props {
   submit: (body: { token: string; password: string }) => ReturnType<typeof api.acceptInvite>;
 }
 
-function Form({ title, intro, submitLabel, submit }: Props) {
+function Form({ title, intro, submitLabel, submit }: Readonly<Props>) {
   const router = useRouter();
   const token = useSearchParams().get('token') ?? '';
   const [password, setPassword] = useState('');
@@ -74,6 +74,6 @@ function Form({ title, intro, submitLabel, submit }: Props) {
 }
 
 /** Shared by /accept-invite and /reset-password: set a password with a single-use token, then land on the dashboard. */
-export function SetPasswordScreen(props: Props) {
+export function SetPasswordScreen(props: Readonly<Props>) {
   return <Suspense fallback={null}><Form {...props} /></Suspense>;
 }

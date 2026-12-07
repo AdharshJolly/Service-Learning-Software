@@ -9,7 +9,7 @@ interface StatCardProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'titl
   description?: string;
 }
 
-export function StatCard({ title, value, icon: Icon, description, className, ...props }: StatCardProps) {
+export function StatCard({ title, value, icon: Icon, description, className, ...props }: Readonly<StatCardProps>) {
   return (
     <Card className={className} {...props}>
       <CardContent className="p-4 sm:p-5">

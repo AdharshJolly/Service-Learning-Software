@@ -67,3 +67,25 @@ describe('S3 multipart upload', () => {
     expect(s3.calls).toContain('DELETE uploadId');
   });
 });
+
+describe('S3 listing', () => {
+  it('follows continuation tokens across pages in order', async () => {
+    const k1 = newReportStorageKey();
+    const k2 = newReportStorageKey();
+    const page = (key: string, next?: string) =>
+      `<ListBucketResult><IsTruncated>${next ? 'true' : 'false'}</IsTruncated>` +
+      `<Contents><Key>${key}</Key><LastModified>2026-01-01T00:00:00.000Z</LastModified></Contents>` +
+      (next ? `<NextContinuationToken>${next}</NextContinuationToken>` : '') +
+      '</ListBucketResult>';
+    const tokens: (string | null)[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: URL) => {
+      const token = url.searchParams.get('continuation-token');
+      tokens.push(token);
+      return new Response(token === 'T1' ? page(k2) : page(k1, 'T1'), { status: 200 });
+    }));
+    const keys: string[] = [];
+    for await (const { key } of new S3Storage(cfg, 'reports').listWithAge()) keys.push(key);
+    expect(keys).toEqual([k1, k2]);
+    expect(tokens).toEqual([null, 'T1']);
+  });
+});

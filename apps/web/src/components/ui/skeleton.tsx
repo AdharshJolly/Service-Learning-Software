@@ -10,7 +10,7 @@ export function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivEl
 export function SkeletonGroup({ label = 'Loading…', className, children, ...props }: React.HTMLAttributes<HTMLDivElement> & { label?: string }) {
   return (
     <div aria-busy="true" className={className} {...props}>
-      <span role="status" className="sr-only">{label}</span>
+      <output className="sr-only">{label}</output>
       {children}
     </div>
   );
