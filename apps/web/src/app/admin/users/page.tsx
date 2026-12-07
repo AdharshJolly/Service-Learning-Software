@@ -110,12 +110,13 @@ export default function AdminUsersPage() {
     setNotice('');
     try {
       await api.setUserStatus(user.id, { status: next });
+      // Patch the row in place; it stays visible under a status filter so the change is seen.
+      setResult((cur) => cur && { ...cur, users: cur.users.map((u) => (u.id === user.id ? { ...u, status: next } : u)) });
       setNotice(`${user.email} is now ${next === 'ACTIVE' ? 'active' : 'deactivated'}.`);
     } catch (e: unknown) {
       setNotice(e instanceof ApiError ? e.message : 'Could not change the account state.');
     } finally {
       setBusyId(null);
-      await load();
     }
   }
 

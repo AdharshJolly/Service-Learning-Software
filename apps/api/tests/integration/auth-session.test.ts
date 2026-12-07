@@ -81,6 +81,28 @@ describe('authenticated requests', () => {
     expect(body.csrfToken).toBe(s.csrf);
   });
 
+  it('includes the project status so the shell needs no extra team calls', async () => {
+    const statusFor = async (email: string) => {
+      const s = await login(email);
+      const body = (await (await call('/api/me', { session: s })).json()) as { user: { projectStatus: string | null } };
+      return body.user.projectStatus;
+    };
+    expect(await statusFor(FX.users.studentA.email)).toBe('APPROVED');
+    expect(await statusFor(FX.users.spare.email)).toBeNull();
+    expect(await statusFor(FX.users.admin.email)).toBeNull();
+  });
+
+  it('includes the student team id so pages skip the /api/teams lookup', async () => {
+    const teamIdFor = async (email: string) => {
+      const s = await login(email);
+      const body = (await (await call('/api/me', { session: s })).json()) as { user: { teamId: string | null } };
+      return body.user.teamId;
+    };
+    expect(await teamIdFor(FX.users.studentA.email)).toBe(FX.teamA);
+    expect(await teamIdFor(FX.users.spare.email)).toBeNull();
+    expect(await teamIdFor(FX.users.admin.email)).toBeNull();
+  });
+
   it('does not accept Authorization: Bearer as authentication', async () => {
     const s = await login(FX.users.studentA.email);
     const res = await call('/api/me', { headers: { Authorization: `Bearer ${s.token}` } });

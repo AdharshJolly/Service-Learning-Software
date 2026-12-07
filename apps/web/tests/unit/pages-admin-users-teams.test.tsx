@@ -158,6 +158,9 @@ describe('admin users page', () => {
     await u.click(await screen.findByRole('button', { name: 'Deactivate account' }));
     await waitFor(() => expect(mockApi.setUserStatus).toHaveBeenCalledWith('u1', { status: 'INACTIVE' }));
     expect(await screen.findByText('asha@x.edu is now deactivated.')).toBeInTheDocument();
+    // The row flips in place; the page is not fetched again.
+    expect(screen.getByRole('button', { name: 'Reactivate Asha' })).toBeInTheDocument();
+    expect(mockApi.getUsers).toHaveBeenCalledTimes(1);
   });
 
   it('reactivates an account and reports API errors', async () => {

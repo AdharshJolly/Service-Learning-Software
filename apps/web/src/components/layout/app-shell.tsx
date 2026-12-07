@@ -6,8 +6,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { LogOut, Menu, X } from 'lucide-react';
-import { api, type Role } from '@/lib/api';
-import { NAV, isActive } from '@/lib/nav';
+import { api, ME_CHANGED_EVENT, type Role } from '@/lib/api';
+import { NAV, isActive, visibleNav, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationCenter } from '@/components/notifications/notification-center';
@@ -27,8 +27,7 @@ function RailLogo({ className }: Readonly<{ className?: string }>) {
   );
 }
 
-function RailNav({ role, pathname, onNavigate }: Readonly<{ role?: Role; pathname: string; onNavigate?: () => void }>) {
-  const items = role ? NAV[role] ?? [] : [];
+function RailNav({ items, pathname, onNavigate }: Readonly<{ items: NavItem[]; pathname: string; onNavigate?: () => void }>) {
   return (
     <nav aria-label="Primary" className="flex flex-col gap-0.5">
       {items.map((item) => {
@@ -89,15 +88,32 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
+  const [projectStatus, setProjectStatus] = useState<string | null>(null);
   const bare = BARE_PATHS.has(pathname);
 
+  // One /api/me call when the app frame mounts (or after leaving a bare page such as login), not on every navigation.
+  // It carries the student's project status, which gates Progress and Field visits. Refreshed on ME_CHANGED_EVENT.
   useEffect(() => {
     if (bare) return;
-    api
-      .getMe()
-      .then(({ user }) => setUser(user))
-      .catch(() => setUser(null));
-  }, [pathname, bare]);
+    let cancelled = false;
+    const load = () =>
+      api
+        .getMe()
+        .then(({ user }) => {
+          if (cancelled) return;
+          setUser(user);
+          setProjectStatus(user.projectStatus ?? null);
+        })
+        .catch(() => {
+          if (!cancelled) setUser(null);
+        });
+    load();
+    window.addEventListener(ME_CHANGED_EVENT, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(ME_CHANGED_EVENT, load);
+    };
+  }, [bare]);
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
@@ -133,6 +149,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
 
   const role = user?.role as Role | undefined;
   const navItems = role ? NAV[role] ?? [] : [];
+  const railItems = visibleNav(role, projectStatus);
   const navLabel = navItems.find((i) => isActive(i, pathname))?.label ?? 'Service Learning Portal';
   const pageTitle = pathname.startsWith('/faculty/teams/') ? 'Team' : navLabel;
 
@@ -146,7 +163,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
         </Link>
         <p className="mb-8 mt-3 px-2 text-sm font-medium tracking-tight text-rail-muted">Service Learning</p>
         <div className="flex-1 overflow-y-auto">
-          <RailNav role={role} pathname={pathname} />
+          <RailNav items={railItems} pathname={pathname} />
         </div>
         {user && <RailAccount user={user} role={role} onLogout={handleLogout} />}
       </aside>
@@ -177,7 +194,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
                     </DialogPrimitive.Close>
                   </div>
                   <div className="flex-1 overflow-y-auto">
-                    <RailNav role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
+                    <RailNav items={railItems} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
                   </div>
                   {user && <RailAccount user={user} role={role} onLogout={handleLogout} showIdentity />}
                 </DialogPrimitive.Content>

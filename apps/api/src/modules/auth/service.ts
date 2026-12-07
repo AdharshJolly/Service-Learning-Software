@@ -77,9 +77,22 @@ export async function logout(session: { id: string; userId: string } | undefined
 
 export async function getMe(user: UserRow, sessionToken: string, { config }: Pick<AppContext, 'config'>) {
   let profile = null;
+  // Students also get their team's project status, so the app shell can gate its menu without extra calls.
+  // Students also get their team id, so pages skip the /api/teams lookup.
+  let projectStatus: string | null = null;
+  let teamId: string | null = null;
   if (user.role === 'STUDENT') {
     const [p] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id));
     profile = p ?? null;
+    if (p) {
+      const [row] = await db
+        .select({ teamId: schema.teamMembers.teamId, status: schema.projects.status })
+        .from(schema.teamMembers)
+        .leftJoin(schema.projects, eq(schema.projects.teamId, schema.teamMembers.teamId))
+        .where(eq(schema.teamMembers.studentId, p.id));
+      teamId = row?.teamId ?? null;
+      projectStatus = row?.status ?? null;
+    }
   } else if (user.role === 'FACULTY') {
     const [p] = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id));
     profile = p ?? null;
@@ -88,7 +101,7 @@ export async function getMe(user: UserRow, sessionToken: string, { config }: Pic
     profile = p ?? null;
   }
   return {
-    user: { id: user.id, email: user.email, role: user.role, profile },
+    user: { id: user.id, email: user.email, role: user.role, profile, projectStatus, teamId },
     csrfToken: deriveCsrfToken(sessionToken, config.sessionSecret),
   };
 }

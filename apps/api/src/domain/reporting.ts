@@ -75,7 +75,7 @@ export interface FieldVisitV1 {
 
 /** Metadata only (ADR 19): never bytes, storage keys or content hashes. Coordinates are client-asserted and unverified. */
 export interface EvidenceV1 {
-  fileName: string; type: 'PHOTO' | 'DOCUMENT'; mimeType: string; sizeBytes: number; caption: string | null;
+  fileName: string; type: 'PHOTO' | 'DOCUMENT' | 'VIDEO' | 'AUDIO'; mimeType: string; sizeBytes: number; caption: string | null;
   capturedAt: string | null; uploadedAt: string;
   location: { latitude: number; longitude: number; source: 'DEVICE' | 'MANUAL' } | null;
 }
@@ -123,7 +123,7 @@ export interface TeamReportInput {
   reviews: { id: string; weeklyUpdateId: string; remarks: string; reviewedAt: Date; reviewerName: string }[];
   visits: { id: string; title: string; visitedAt: Date; purpose: string; outcome: string | null; createdAt: Date; createdByName: string | null }[];
   evidence: {
-    id: string; visitId: string; fileName: string; type: 'PHOTO' | 'DOCUMENT'; mimeType: string; sizeBytes: number; caption: string | null;
+    id: string; visitId: string; fileName: string; type: 'PHOTO' | 'DOCUMENT' | 'VIDEO' | 'AUDIO'; mimeType: string; sizeBytes: number; caption: string | null;
     capturedAt: Date | null; createdAt: Date; latitude: number | null; longitude: number | null; locationSource: 'DEVICE' | 'MANUAL' | null; deletedAt: Date | null;
   }[];
 }

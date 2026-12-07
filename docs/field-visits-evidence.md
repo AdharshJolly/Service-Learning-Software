@@ -23,6 +23,13 @@ Team ──1:1── Project ──1:1── Community/NGO
 * "Changing community" = editing that record, and it is gated by project state (below); there is no delete (ADR 8: audit trail),
   and no history table (deferred; admin corrections are logged as `[audit] community.write`).
 * Who: team members (students) and admins write; faculty read.
+* Where students enter it: the project proposal form on the student dashboard asks for the NGO name (required), location and
+  contact (optional). Submitting or resubmitting a proposal saves the project first, then the NGO through the same `PUT` route,
+  so faculty see the partner when they review. After submitting, the dashboard shows the NGO card under the project, editable
+  while the API allows it (`fieldWork.canEditCommunity`). A proposal with no NGO shows a "NGO partner missing" notice above it.
+* Before approval: the side menu hides Progress and Field visits until the project is `APPROVED`, `IN_PROGRESS` or
+  `COMPLETED`, and the dashboard hides "Log a field visit" until `IN_PROGRESS`. Typing those URLs still shows a locked state;
+  the API refuses visits, evidence and weekly reports until the project has started.
 
 | Actor | PROPOSED / REJECTED | APPROVED / IN_PROGRESS | COMPLETED |
 | --- | --- | --- | --- |
@@ -57,9 +64,20 @@ to register one must not be stuck, and visits require one.
 ### D. Evidence — belongs to exactly one Field Visit
 * Explicit FK `evidence.visit_id` (NOT NULL). **No polymorphic parent**; weekly-update evidence is out of scope (add a separate nullable FK/table
   if ever needed). "Evidence A + Visit B" is not expressible: the upload URL carries the visit, the file carries no parent.
-* Metadata: `type` (`PHOTO` | `DOCUMENT`, **derived from the file's bytes**), `file_name` (display only, sanitized), `mime_type` (server-detected),
+* Metadata: `type` (`PHOTO` | `DOCUMENT` | `VIDEO` | `AUDIO`, **derived from the file's bytes**; migration `0016`), `file_name` (display only, sanitized), `mime_type` (server-detected),
   `size_bytes`, `content_sha256`, `storage_key` (server-generated), `caption` (≤1000), `captured_at`, location (above), `uploaded_by_id`, `created_at`.
-* Allowed: JPEG, PNG, WebP, PDF; **max 5 MiB**; **max 20 live files per visit**; the same file (SHA-256) cannot be attached twice to a visit.
+* Allowed: photos (JPEG, PNG, WebP) and PDF up to **5 MiB**; audio (WebM, Ogg, MP3, M4A, WAV) up to **15 MiB**; video (WebM, MP4, MOV) up to
+  **50 MiB**; **max 20 live files per visit**; the same file (SHA-256) cannot be attached twice to a visit.
+* The container is sniffed from the bytes. For containers that hold either audio or video (WebM, MP4/ISO-BMFF) the declared type picks audio or
+  video, but only within the detected container; a declared type from another container is a mismatch (415). The per-kind cap applies after sniffing.
+* **In-app capture**: the upload form offers "Add geotag photo" (camera, location required) and "Record audio" (max 10 min), using
+  `MediaRecorder` (WebM, or MP4 on Safari/iOS). Recordings are uploaded through the same endpoint with `captured_at` set to the recording
+  start. Picking an existing file stays available for all types; only the geotag photo requires in-app capture.
+* **Video is upload only.** There is no in-app video recording: a phone camera passes 50 MiB within about a minute. When a chosen file is over
+  its kind's cap the form says so as soon as the file is picked; for video it tells the user to compress it (a compressor app, or export at
+  720p) or trim it, then upload the smaller file.
+* **Privacy caveat**: image metadata is stripped on upload, but **video and audio files are stored as uploaded**; their container metadata
+  (device model, creation time, sometimes GPS from phone camera apps) is not removed. In-app recordings carry no GPS metadata.
 * **Delete = soft delete + blob removal.** The row stays (audit; `deleted_at`, `deleted_by_user_id`), the bytes are removed, the file disappears from every
   API response. **No replacement**: delete then upload again (the duplicate rule allows re-uploading a deleted file).
 
@@ -106,8 +124,8 @@ Success bodies: `{ community }`, `{ visits }`, `{ visit }`, `{ visit, project, c
 | --- | --- | --- |
 | `VALIDATION_FAILED` | 400 | malformed/missing/out-of-range fields, unknown or relationship-carrying fields (strict schemas), bad coordinates, future dates, bad UUIDs |
 | `FILE_REQUIRED` | 400 | no/empty `file` part or not multipart |
-| `FILE_TOO_LARGE` | 413 | > 5 MiB (streaming cap + exact check) |
-| `UNSUPPORTED_FILE_TYPE` | 415 | bytes are not JPEG/PNG/WebP/PDF, or the declared type contradicts the bytes |
+| `FILE_TOO_LARGE` | 413 | > 50 MiB (streaming cap + exact check), or above the detected kind's cap (5 MiB photo/PDF, 15 MiB audio) |
+| `UNSUPPORTED_FILE_TYPE` | 415 | bytes are not an allowed photo, PDF, audio or video format, or the declared type contradicts the bytes |
 | `FIELD_WORK_NOT_ALLOWED` | 409 | project is not `IN_PROGRESS` |
 | `COMMUNITY_REQUIRED` | 409 | creating a visit before a community exists |
 | `COMMUNITY_NOT_EDITABLE` | 409 | student changing an approved/frozen community |

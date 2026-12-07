@@ -15,9 +15,9 @@ app.{$HOST_SUFFIX} {
 }
 api.{$HOST_SUFFIX} {
 	encode zstd gzip
-	# Above the app's own limits (5 MB evidence + multipart overhead); the API enforces the exact ones.
+	# Above the app's own limits (50 MB video evidence + multipart overhead); the API enforces the exact ones.
 	request_body {
-		max_size 6MB
+		max_size 60MB
 	}
 	header {
 		Strict-Transport-Security "max-age=31536000"
