@@ -43,7 +43,7 @@ export interface FieldProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 /** Wraps one control with a visible label, description and error, wiring ids and aria-* automatically. */
-export function Field({ label, optional, description, error, className, children, ...props }: FieldProps) {
+export function Field({ label, optional, description, error, className, children, ...props }: Readonly<FieldProps>) {
   const uid = React.useId();
   const ctx: FieldContextValue = {
     id: `${uid}-control`,
@@ -83,7 +83,7 @@ export interface FieldGroupProps extends React.FieldsetHTMLAttributes<HTMLFieldS
 }
 
 /** fieldset + legend for radios, checkboxes, date ranges and location pairs. */
-export function FieldGroup({ legend, description, error, className, children, ...props }: FieldGroupProps) {
+export function FieldGroup({ legend, description, error, className, children, ...props }: Readonly<FieldGroupProps>) {
   const uid = React.useId();
   return (
     <fieldset

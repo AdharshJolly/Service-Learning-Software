@@ -29,13 +29,13 @@ export class LogMailer implements Mailer {
     private readonly write: (line: string) => void = (l) => console.info(l),
     private readonly redact = false,
   ) {}
-  async send(message: MailMessage): Promise<MailResult> {
+  send(message: MailMessage): Promise<MailResult> {
     if (this.redact) {
       this.write(`[mail:log] to=${message.to} subject="${message.subject}" not sent: no mail provider configured`);
-      return { ok: false, error: 'No mail provider is configured (MAIL_PROVIDER=log)' };
+      return Promise.resolve({ ok: false, error: 'No mail provider is configured (MAIL_PROVIDER=log)' });
     }
     this.write(`[mail:log] to=${message.to} subject="${message.subject}"\n${message.text}`);
-    return { ok: true };
+    return Promise.resolve({ ok: true });
   }
 }
 
@@ -103,7 +103,7 @@ export class WebhookMailer implements Mailer {
       });
       if (!res.ok) return { ok: false, error: `webhook responded ${res.status}` };
       const body = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
-      if (body && body.ok === false) return { ok: false, error: body.error ?? 'webhook reported failure' };
+      if (body?.ok === false) return { ok: false, error: body.error ?? 'webhook reported failure' };
       return { ok: true };
     } catch (err) {
       return { ok: false, error: errorText(err) };

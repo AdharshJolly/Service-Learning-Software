@@ -4,7 +4,7 @@ import { db } from '../../db';
 import { HttpError } from '../../errors';
 import { requireTeamAccess, isRelatedToTeam, isTeamMember } from '../../access';
 import type { UserRow } from '../../sessions';
-import { transactionWithEvents } from '../../notifications/recorder';
+import { transactionWithEvents, type Tx, type Emit } from '../../notifications/recorder';
 import { weekFor, weeksFor, isLate } from '../../domain/weeks';
 import { logger } from '../../observability/logger';
 
@@ -34,14 +34,90 @@ export async function listTeamWeeklyUpdates(user: UserRow, teamId: string) {
   return { updates, reviews, weeks };
 }
 
+type WeeklyValues = {
+  summary: string; workCompleted: string; challenges?: string; nextSteps: string;
+  status: 'DRAFT' | 'SUBMITTED'; submittedAt: Date | null; submittedById: string;
+};
+type WeeklyRow = typeof schema.weeklyUpdates.$inferSelect;
+
+const WEEKLY_CONFLICT = () => new HttpError(409, 'Weekly update changed; reload and try again', 'WEEKLY_UPDATE_CONFLICT');
+
+/** The week exists only once the project has started; returns the project row or throws. */
+async function requireStartedProject(tx: Tx, teamId: string) {
+  const [project] = await tx.select().from(schema.projects).where(eq(schema.projects.teamId, teamId)).limit(1).for('share');
+  if (!project?.startedAt || (project.status !== 'IN_PROGRESS' && project.status !== 'COMPLETED')) {
+    throw new HttpError(409, 'Weekly reports open once the project is in progress', 'PROJECT_NOT_STARTED');
+  }
+  return { ...project, startedAt: project.startedAt };
+}
+
+async function emitSubmitted(tx: Tx, emit: Emit, actorUserId: string, teamId: string, row: WeeklyRow, resubmittedAfter: string | null) {
+  await emit({
+    type: resubmittedAfter ? 'WEEKLY_UPDATE_RESUBMITTED' : 'WEEKLY_UPDATE_SUBMITTED', actorUserId, teamId,
+    entityType: 'weekly_update', entityId: row.id,
+    occurrenceKey: resubmittedAfter ? `${row.id}:${resubmittedAfter}` : row.id,
+    payload: { weeklyUpdateId: row.id, weekNumber: row.weekNumber },
+  });
+}
+
+async function updateExistingWeekly(
+  tx: Tx, emit: Emit, user: UserRow, teamId: string, body: WeeklyUpdateInput, existing: WeeklyRow, values: WeeklyValues,
+) {
+  if (existing.status !== 'DRAFT' && existing.status !== 'NEEDS_REVISION') {
+    throw new HttpError(409, 'This update was already submitted or reviewed; reload to see its current state', 'WEEKLY_UPDATE_NOT_EDITABLE');
+  }
+  const keepRevisionState = body.action === 'DRAFT' && existing.status === 'NEEDS_REVISION';
+  // Compare-and-set on the status we validated, on top of the row lock.
+  const [row] = await tx.update(schema.weeklyUpdates)
+    .set({
+      ...values,
+      ...(keepRevisionState
+        ? { status: existing.status, submittedAt: existing.submittedAt, submittedById: existing.submittedById }
+        : {}),
+      updatedAt: new Date(),
+    })
+    .where(and(eq(schema.weeklyUpdates.id, existing.id), eq(schema.weeklyUpdates.status, existing.status)))
+    .returning();
+  if (!row) throw WEEKLY_CONFLICT();
+  if (body.action === 'SUBMIT') {
+    // A prior review means this is a resubmission after a revision request (a DRAFT re-save in between does not hide that).
+    const [lastReview] = await tx.select({ id: schema.facultyReviews.id }).from(schema.facultyReviews)
+      .where(eq(schema.facultyReviews.weeklyUpdateId, row.id))
+      .orderBy(desc(schema.facultyReviews.createdAt), desc(schema.facultyReviews.id)).limit(1);
+    await emitSubmitted(tx, emit, user.id, teamId, row, lastReview?.id ?? null);
+  }
+  return row;
+}
+
+async function insertFirstWeekly(
+  tx: Tx, emit: Emit, user: UserRow, teamId: string, body: WeeklyUpdateInput, weekNumber: number, values: WeeklyValues,
+) {
+  // First save for this team/week: if a concurrent request created it first, this one is stale.
+  const [row] = await tx.insert(schema.weeklyUpdates)
+    .values({ teamId: body.teamId, weekNumber, ...values })
+    .onConflictDoNothing({ target: [schema.weeklyUpdates.teamId, schema.weeklyUpdates.weekNumber] })
+    .returning();
+  if (!row) throw WEEKLY_CONFLICT();
+  if (body.action === 'SUBMIT') await emitSubmitted(tx, emit, user.id, teamId, row, null);
+  return row;
+}
+
 /** Save a draft or submit (first submission or resubmission after a revision request), per `body.action`. */
 export async function saveWeeklyUpdate(user: UserRow, body: WeeklyUpdateInput) {
   const [profile] = await db.select().from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, user.id)).limit(1);
   if (!profile) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
   if (!(await isTeamMember(user.id, body.teamId))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 
-  const targetStatus = body.action === 'SUBMIT' ? 'SUBMITTED' : 'DRAFT';
-  const submittedAt = body.action === 'SUBMIT' ? new Date() : null;
+  const isSubmit = body.action === 'SUBMIT';
+  const values: WeeklyValues = {
+    summary: body.summary,
+    workCompleted: body.workCompleted,
+    challenges: body.challenges,
+    nextSteps: body.nextSteps,
+    status: isSubmit ? 'SUBMITTED' : 'DRAFT',
+    submittedAt: isSubmit ? new Date() : null,
+    submittedById: profile.id,
+  };
 
   // One transaction. Locks: team (share) pins its membership, the project (share) pins its start/completion so the
   // week calendar cannot shift mid-write, and the existing update row (update) serializes writers so a stale
@@ -54,12 +130,8 @@ export async function saveWeeklyUpdate(user: UserRow, body: WeeklyUpdateInput) {
     if (!(await isTeamMember(user.id, body.teamId, tx))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
 
     // The server derives the week: it exists only once the project has started, and never in the future.
-    const [project] = await tx.select().from(schema.projects).where(eq(schema.projects.teamId, body.teamId)).limit(1).for('share');
-    if (!project || !project.startedAt || (project.status !== 'IN_PROGRESS' && project.status !== 'COMPLETED')) {
-      throw new HttpError(409, 'Weekly reports open once the project is in progress', 'PROJECT_NOT_STARTED');
-    }
-    const submittedNow = new Date();
-    const week = weekFor(project.startedAt, project.completedAt, submittedNow, body.weekNumber);
+    const project = await requireStartedProject(tx, body.teamId);
+    const week = weekFor(project.startedAt, project.completedAt, new Date(), body.weekNumber);
     if (!week) throw new HttpError(400, 'That week does not exist yet', 'INVALID_WEEK');
     weekEnd = week.end;
 
@@ -68,65 +140,13 @@ export async function saveWeeklyUpdate(user: UserRow, body: WeeklyUpdateInput) {
       .limit(1)
       .for('update');
 
-    const values = {
-      summary: body.summary,
-      workCompleted: body.workCompleted,
-      challenges: body.challenges,
-      nextSteps: body.nextSteps,
-      status: targetStatus as 'DRAFT' | 'SUBMITTED',
-      submittedAt,
-      submittedById: profile.id,
-    };
-
-    if (existing) {
-      if (existing.status !== 'DRAFT' && existing.status !== 'NEEDS_REVISION') {
-        throw new HttpError(409, 'This update was already submitted or reviewed; reload to see its current state', 'WEEKLY_UPDATE_NOT_EDITABLE');
-      }
-      // Compare-and-set on the status we validated, on top of the row lock.
-      const [row] = await tx.update(schema.weeklyUpdates)
-        .set({
-          ...values,
-          ...(body.action === 'DRAFT' && existing.status === 'NEEDS_REVISION'
-            ? { status: existing.status, submittedAt: existing.submittedAt, submittedById: existing.submittedById }
-            : {}),
-          updatedAt: new Date(),
-        })
-        .where(and(eq(schema.weeklyUpdates.id, existing.id), eq(schema.weeklyUpdates.status, existing.status)))
-        .returning();
-      if (!row) throw new HttpError(409, 'Weekly update changed; reload and try again', 'WEEKLY_UPDATE_CONFLICT');
-      if (body.action === 'SUBMIT') {
-        // A prior review means this is a resubmission after a revision request (a DRAFT re-save in between does not hide that).
-        const [lastReview] = await tx.select({ id: schema.facultyReviews.id }).from(schema.facultyReviews)
-          .where(eq(schema.facultyReviews.weeklyUpdateId, row.id))
-          .orderBy(desc(schema.facultyReviews.createdAt), desc(schema.facultyReviews.id)).limit(1);
-        await emit({
-          type: lastReview ? 'WEEKLY_UPDATE_RESUBMITTED' : 'WEEKLY_UPDATE_SUBMITTED', actorUserId: user.id, teamId: team.id,
-          entityType: 'weekly_update', entityId: row.id,
-          occurrenceKey: lastReview ? `${row.id}:${lastReview.id}` : row.id,
-          payload: { weeklyUpdateId: row.id, weekNumber: row.weekNumber },
-        });
-      }
-      return row;
-    }
-
-    // First save for this team/week: if a concurrent request created it first, this one is stale.
-    const [row] = await tx.insert(schema.weeklyUpdates)
-      .values({ teamId: body.teamId, weekNumber: week.weekNumber, ...values })
-      .onConflictDoNothing({ target: [schema.weeklyUpdates.teamId, schema.weeklyUpdates.weekNumber] })
-      .returning();
-    if (!row) throw new HttpError(409, 'Weekly update changed; reload and try again', 'WEEKLY_UPDATE_CONFLICT');
-    if (body.action === 'SUBMIT') {
-      await emit({
-        type: 'WEEKLY_UPDATE_SUBMITTED', actorUserId: user.id, teamId: team.id, entityType: 'weekly_update', entityId: row.id,
-        occurrenceKey: row.id, payload: { weeklyUpdateId: row.id, weekNumber: row.weekNumber },
-      });
-    }
-    return row;
+    return existing
+      ? updateExistingWeekly(tx, emit, user, team.id, body, existing, values)
+      : insertFirstWeekly(tx, emit, user, team.id, body, week.weekNumber, values);
   });
-  logger.info('audit', { event: `weekly-update.${body.action === 'SUBMIT' ? 'submit' : 'save'}`, user: user.id, team: body.teamId, update: update.id });
+  logger.info('audit', { event: `weekly-update.${isSubmit ? 'submit' : 'save'}`, user: user.id, team: body.teamId, update: update.id });
   return { ...update, isLate: weekEnd ? isLate({ end: weekEnd }, update.submittedAt) : false };
 }
-
 /** Faculty review: REVIEWED or NEEDS_REVISION. */
 export async function reviewWeeklyUpdate(user: UserRow, updateId: string, body: FacultyReviewInput) {
   // Relationship first: a faculty member learns nothing (existence, status) about updates of teams they do not oversee.

@@ -29,7 +29,7 @@ describe('GET /api/admin/teams', () => {
     expect(status).toBe(200);
     expect(body.total).toBeGreaterThanOrEqual(2);
     const a = body.teams.find((t) => t.id === FX.teamA)!;
-    expect(a.members.length).toBe(a.fill.size);
+    expect(a.members).toHaveLength(a.fill.size);
     expect(a.members[0]!.registerNumber).toBeTruthy();
     expect(a.faculty.length).toBeGreaterThan(0);
     expect(body.settings.maxTeamSize).toBe(a.fill.max);
@@ -52,7 +52,7 @@ describe('GET /api/admin/teams', () => {
 
   it('paginates and validates the query', async () => {
     const p = await get('?pageSize=1&page=2');
-    expect(p.body.teams.length).toBe(1);
+    expect(p.body.teams).toHaveLength(1);
     expect(p.body.page).toBe(2);
     expect((await get('?page=0')).status).toBe(400);
   });

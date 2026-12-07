@@ -20,7 +20,7 @@ const CONTROL = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\ufffe\uffff]/g;
 
 /** Common cleanup used by both artifact kinds. Idempotent. */
 export function cleanText(text: string): string {
-  return text.normalize('NFC').replace(/\r\n?/g, '\n').replace(/\t/g, ' ').replace(INVISIBLE, '').replace(CONTROL, '');
+  return text.normalize('NFC').replaceAll(/\r\n?/g, '\n').replaceAll('\t', ' ').replaceAll(INVISIBLE, '').replaceAll(CONTROL, '');
 }
 
 /** Metrics + normalisation for the PDF: WinAnsi cannot draw other scripts, so unsupported code points become "?". */

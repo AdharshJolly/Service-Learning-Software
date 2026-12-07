@@ -16,11 +16,11 @@ import { api, type EvidenceItem, type LocationSource } from '@/lib/api';
  * file's real content, size, ownership and project state again. Location is optional and unverified —
  * browser geolocation is a convenience that pre-fills the fields, never proof the team was there.
  */
-export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: {
+export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly<{
   visitId: string;
   onUploaded: (evidence: EvidenceItem) => Promise<void> | void;
   onAddLater?: () => void;
-}) {
+}>) {
   const [busy, setBusy] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [uploaded, setUploaded] = useState(false);

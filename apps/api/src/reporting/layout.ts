@@ -42,31 +42,43 @@ export class ReportTooLargeError extends Error {
 
 const ELLIPSIS = '...';
 
+/** Break a single word wider than the line (long file name / URL) by characters; `rest` is the unfinished tail. */
+function breakWord(word: string, size: number, bold: boolean, maxWidth: number, m: TextMetrics): { pieces: string[]; rest: string } {
+  const pieces: string[] = [];
+  let rest = word;
+  while (m.width(rest, size, bold) > maxWidth) {
+    let n = 1;
+    while (n < rest.length && m.width(rest.slice(0, n + 1), size, bold) <= maxWidth) n++;
+    pieces.push(rest.slice(0, n));
+    rest = rest.slice(n);
+  }
+  return { pieces, rest };
+}
+
+function wrapWords(words: string[], size: number, bold: boolean, maxWidth: number, m: TextMetrics): string[] {
+  const out: string[] = [];
+  let line = '';
+  for (const word of words) {
+    const candidate = line === '' ? word : `${line} ${word}`;
+    if (m.width(candidate, size, bold) <= maxWidth) { line = candidate; continue; }
+    if (line !== '') { out.push(line); line = ''; }
+    const broken = breakWord(word, size, bold, maxWidth, m);
+    out.push(...broken.pieces);
+    line = broken.rest;
+  }
+  out.push(line);
+  return out;
+}
+
 export function wrapText(raw: string, size: number, bold: boolean, maxWidth: number, m: TextMetrics): string[] {
   const out: string[] = [];
   for (const para of m.normalize(raw).split('\n')) {
     const words = para.trim().split(/ +/).filter((w) => w !== '');
     if (words.length === 0) { out.push(''); continue; }
-    let line = '';
-    for (const word of words) {
-      const candidate = line === '' ? word : `${line} ${word}`;
-      if (m.width(candidate, size, bold) <= maxWidth) { line = candidate; continue; }
-      if (line !== '') { out.push(line); line = ''; }
-      // A single word wider than the line (long file name / URL): break it by characters.
-      let rest = word;
-      while (m.width(rest, size, bold) > maxWidth) {
-        let n = 1;
-        while (n < rest.length && m.width(rest.slice(0, n + 1), size, bold) <= maxWidth) n++;
-        out.push(rest.slice(0, n));
-        rest = rest.slice(n);
-      }
-      line = rest;
-    }
-    out.push(line);
+    out.push(...wrapWords(words, size, bold, maxWidth, m));
   }
   return out;
 }
-
 class Painter {
   readonly pages: LaidPage[] = [];
   private page!: LaidPage;
@@ -101,7 +113,7 @@ class Painter {
   private text(x: number, size: number, bold: boolean, color: Color, line: string) {
     const pitch = this.pitch(size);
     const last = this.page.ops[this.page.ops.length - 1];
-    if (last && last.k === 'text' && last.x === x && last.size === size && last.bold === bold && last.color === color
+    if (last?.k === 'text' && last.x === x && last.size === size && last.bold === bold && last.color === color
       && Math.abs(last.y + last.lines.length * pitch - this.y) < 0.001) {
       last.lines.push(line);
     } else {

@@ -105,7 +105,7 @@ export async function listFacultyRequests(facultyUserId: string) {
   return { requests: await describeRows(eq(schema.teamChangeRequests.requestedBy, facultyUserId)) };
 }
 
-export async function cancelRequest(facultyUserId: string, id: string) {
+export function cancelRequest(facultyUserId: string, id: string) {
   return db.transaction(async (tx) => {
     const [row] = await tx.select().from(schema.teamChangeRequests)
       .where(and(eq(schema.teamChangeRequests.id, id), eq(schema.teamChangeRequests.requestedBy, facultyUserId))).for('update');

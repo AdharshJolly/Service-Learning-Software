@@ -18,7 +18,7 @@ export interface TooltipProps {
 }
 
 /** Hover and keyboard-focus hint for icon-only controls. Dismissible with Escape; hidden on touch. */
-function Tooltip({ label, children, side = 'top' }: TooltipProps) {
+function Tooltip({ label, children, side = 'top' }: Readonly<TooltipProps>) {
   return (
     <TooltipPrimitive.Root>
       <TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger>

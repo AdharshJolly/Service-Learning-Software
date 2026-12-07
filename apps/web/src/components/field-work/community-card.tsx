@@ -11,12 +11,12 @@ import { Building2 } from 'lucide-react';
 import { api, type Community } from '@/lib/api';
 
 /** The project's community/NGO partner: read-only for everyone except where the API allows editing. */
-export function CommunityCard({ projectId, community, canEdit, onSaved }: {
+export function CommunityCard({ projectId, community, canEdit, onSaved }: Readonly<{
   projectId: string;
   community: Community | null;
   canEdit: boolean;
   onSaved: () => Promise<void> | void;
-}) {
+}>) {
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -66,17 +66,24 @@ export function CommunityCard({ projectId, community, canEdit, onSaved }: {
               {community && <Button type="button" variant="outline" disabled={busy} onClick={() => setEditing(false)}>Cancel</Button>}
             </div>
           </form>
-        ) : community ? (
-          <div className="space-y-3">
-            <p className="text-h3 text-foreground" data-testid="community-name">{community.name}</p>
-            {community.location && <p className="text-sm text-foreground-muted">{community.location}</p>}
-            {community.contactInfo && <p className="whitespace-pre-wrap text-sm text-foreground">{community.contactInfo}</p>}
-            {canEdit && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit</Button>}
-          </div>
         ) : (
-          <p className="text-sm text-foreground-muted">No community has been registered for this project yet.</p>
+          <CommunitySummary community={community} canEdit={canEdit} onEdit={() => setEditing(true)} />
         )}
       </CardContent>
     </Card>
+  );
+}
+
+function CommunitySummary({ community, canEdit, onEdit }: Readonly<{ community: Community | null; canEdit: boolean; onEdit: () => void }>) {
+  if (!community) {
+    return <p className="text-sm text-foreground-muted">No community has been registered for this project yet.</p>;
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-h3 text-foreground" data-testid="community-name">{community.name}</p>
+      {community.location && <p className="text-sm text-foreground-muted">{community.location}</p>}
+      {community.contactInfo && <p className="whitespace-pre-wrap text-sm text-foreground">{community.contactInfo}</p>}
+      {canEdit && <Button size="sm" variant="outline" onClick={onEdit}>Edit</Button>}
+    </div>
   );
 }
