@@ -122,7 +122,7 @@ export class S3Storage implements ManagedArtifactStorage {
         if (res.status !== 200 || !etag) throw this.unexpected(res.status, 'multipart part');
         etags.push(etag);
       }
-      const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${e.replaceAll(/&/g, '&amp;').replaceAll(/</g, '&lt;')}</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
+      const xml = `<CompleteMultipartUpload>${etags.map((e, i) => `<Part><PartNumber>${i + 1}</PartNumber><ETag>${e.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</ETag></Part>`).join('')}</CompleteMultipartUpload>`;
       const done = await this.send('POST', key, { body: new TextEncoder().encode(xml), query: { uploadId } });
       // S3 can return 200 with an <Error> body when completion fails after the response started.
       if (done.status !== 200 || /<Error>/.test(new TextDecoder().decode(done.body))) throw this.unexpected(done.status, 'multipart complete');
