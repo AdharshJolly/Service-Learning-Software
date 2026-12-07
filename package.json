@@ -22,6 +22,7 @@
     "start:dev": "bun scripts/dev.ts",
     "test:services": "sh scripts/test-services.sh",
     "test:all": "sh scripts/test-all.sh",
+    "sonar:lcov": "bun scripts/sonar-lcov.mjs",
     "stop:dev": "docker compose --profile https down",
     "prepare": "git config core.hooksPath .githooks || true"
   },
