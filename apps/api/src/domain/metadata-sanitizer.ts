@@ -145,7 +145,9 @@ function orientationOnlyExif(payload: Uint8Array): Uint8Array | null {
   const reader = tiffReader(t);
   if (!reader) return null;
   const orientation = findOrientation(t, reader);
-  return orientation === null ? null : buildOrientationSegment(orientation, reader.le ? 'LE' : 'BE');
+  if (orientation === null) return null;
+  const endian = reader.le ? 'LE' : 'BE';
+  return buildOrientationSegment(orientation, endian);
 }
 // ---------- PNG ----------
 const PNG_SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
