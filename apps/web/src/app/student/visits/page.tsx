@@ -51,6 +51,16 @@ async function fetchTeamAndVisits(): Promise<{ team: TeamDetail | null; visits: 
   const visits = detail.project ? (await api.getFieldVisits(detail.project.id)).visits : [];
   return { team: detail, visits };
 }
+
+function VisitsEmpty({ title, description, action }: Readonly<{ title: string; description: string; action?: React.ReactNode }>) {
+  return (
+    <div className="space-y-6">
+      <PageHeader title="Field visits" />
+      <EmptyState title={title} description={description} action={action} />
+    </div>
+  );
+}
+
 export default function StudentVisitsPage() {
   const [team, setTeam] = useState<TeamDetail | null>(null);
   const [visits, setVisits] = useState<FieldVisit[]>([]);
@@ -79,26 +89,16 @@ export default function StudentVisitsPage() {
 
   if (loading) return <LoadingState message="Loading field visits..." />;
   if (error) return <ErrorState message={error} onRetry={() => { setLoading(true); load(); }} />;
-  if (!team) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title="Field visits" />
-        <EmptyState title="No team yet" description="You have not been assigned to a team, so there is nothing to record yet. Ask your coordinator to add you to one." />
-      </div>
-    );
-  }
+  if (!team) return <VisitsEmpty title="No team yet" description="You have not been assigned to a team, so there is nothing to record yet. Ask your coordinator to add you to one." />;
 
   const project = team.project;
   if (!project) {
     return (
-      <div className="space-y-6">
-        <PageHeader title="Field visits" />
-        <EmptyState
-          title="Propose a project first"
-          description="Field visits belong to your team's project."
-          action={<Link href="/student/dashboard" className="text-sm font-medium text-primary underline-offset-2 hover:underline">Go to the dashboard</Link>}
-        />
-      </div>
+      <VisitsEmpty
+        title="Propose a project first"
+        description="Field visits belong to your team's project."
+        action={<Link href="/student/dashboard" className="text-sm font-medium text-primary underline-offset-2 hover:underline">Go to the dashboard</Link>}
+      />
     );
   }
 

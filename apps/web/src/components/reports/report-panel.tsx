@@ -87,6 +87,23 @@ const reportStorageKey = (scope: Scope) => (scope.reportType === 'TEAM' ? `repor
 /** The report id of a job that finished successfully, otherwise null. */
 const finishedReportId = (job: ReportJob) => (job.status === 'FAILED' ? null : job.reportId);
 
+type JobRef = { jobId: string; reportId?: string };
+
+/** Starts a job and waits for it. Returns false when the run was superseded, throws when the job failed. */
+async function runJob(start: () => Promise<{ job: ReportJob }>, current: () => boolean, remember: (next: JobRef | undefined) => void): Promise<boolean> {
+  const started = (await start()).job;
+  remember({ jobId: started.id, reportId: started.reportId ?? undefined });
+  const job = await pollUntilDone(started, current);
+  if (!job || !current()) return false;
+  const doneId = finishedReportId(job);
+  if (!doneId) {
+    remember(undefined);
+    throw new Error(jobError(job.errorCode));
+  }
+  remember({ jobId: job.id, reportId: doneId });
+  return true;
+}
+
 export function ReportPanel({ title, description, scope, testId }: Readonly<{ title: string; description: string; scope: Scope; testId: string }>) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [report, setReport] = useState<ReportMeta | null>(null);
@@ -114,18 +131,8 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
     };
 
     try {
-      if (!reference?.reportId) {
-        const started = (await start()).job;
-        remember({ jobId: started.id, reportId: started.reportId ?? undefined });
-        const job = await pollUntilDone(started, current);
-        if (!job || !current()) return;
-        const doneId = finishedReportId(job);
-        if (!doneId) {
-          remember(undefined);
-          throw new Error(jobError(job.errorCode));
-        }
-        remember({ jobId: job.id, reportId: doneId });
-      }
+      if (!reference?.reportId && !(await runJob(start, current, remember))) return;
+
       if (!current() || !reference?.reportId) return;
       const { report: done } = await api.getReport(reference.reportId);
       if (!current()) return;
