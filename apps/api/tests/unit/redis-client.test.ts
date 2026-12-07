@@ -139,7 +139,7 @@ describe('RespClient', () => {
     await client.close();
     await client.command('PING');
     await client.close();
-    await client.close();
+    await expect(client.close()).resolves.toBeUndefined();
   });
 });
 
