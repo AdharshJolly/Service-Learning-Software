@@ -110,9 +110,8 @@ function ToastCard({ toast, exiting, role }: Readonly<{ toast: ToastItem; exitin
   else if (entered) toastState = 'visible';
 
   return (
-    <div
+    <output
       data-testid="toast"
-      role="status"
       data-toast-id={toast.id}
       data-state={toastState}
       onMouseEnter={() => setPaused(true)}
@@ -124,7 +123,7 @@ function ToastCard({ toast, exiting, role }: Readonly<{ toast: ToastItem; exitin
         if (exiting) reportExit();
         else markEntered();
       }}
-      className={`pointer-events-auto relative overflow-hidden rounded-lg border border-border bg-surface-raised text-foreground shadow-elev-2 ${exiting ? 'animate-toast-out' : 'animate-toast-in'}`}
+      className={`pointer-events-auto relative block overflow-hidden rounded-lg border border-border bg-surface-raised text-foreground shadow-elev-2 ${exiting ? 'animate-toast-out' : 'animate-toast-in'}`}
     >
       <button type="button" onClick={open} className="block w-full px-4 py-3 pr-10 text-left hover:bg-hover">
         <p className="text-sm font-semibold leading-tight">{toast.title}</p>
@@ -149,6 +148,6 @@ function ToastCard({ toast, exiting, role }: Readonly<{ toast: ToastItem; exitin
           }}
         />
       </div>
-    </div>
+    </output>
   );
 }

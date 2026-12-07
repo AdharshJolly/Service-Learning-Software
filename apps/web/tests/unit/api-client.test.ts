@@ -1,0 +1,150 @@
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { api, ApiError, SESSION_ENDED_EVENT } from '@/lib/api/client';
+
+type Reply = { status?: number; body?: unknown; raw?: boolean };
+let calls: { url: string; init: RequestInit }[] = [];
+let queue: Reply[] = [];
+
+function reply(r: Reply): Response {
+  const status = r.status ?? 200;
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    json: () => (r.raw ? Promise.reject(new Error('no json')) : Promise.resolve(r.body)),
+    blob: () => Promise.resolve(new Blob(['x'])),
+  } as unknown as Response;
+}
+
+beforeEach(() => {
+  calls = [];
+  queue = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    return reply(queue.shift() ?? { body: {} });
+  }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe('api client', () => {
+  it('login stores the CSRF token and sends it on later writes', async () => {
+    queue.push({ body: { csrfToken: 'tok' } }, { body: { cycle: {} } });
+    await api.login({ email: 'a@b.c', password: 'x' } as never);
+    await api.createCycle({} as never);
+    expect(calls[1].init.headers).toMatchObject({ 'X-CSRF-Token': 'tok', 'Content-Type': 'application/json' });
+    expect(calls[1].url).toBe('http://api.test/api/cycles');
+  });
+
+  it('fetches the CSRF token via getMe before a write when none is held', async () => {
+    await api.logout().catch(() => undefined); // clears token
+    calls = [];
+    queue.push({ body: { csrfToken: 'fresh' } }, { body: { success: true } });
+    await api.logout();
+    expect(calls.map((c) => c.url)).toEqual(['http://api.test/api/me', 'http://api.test/api/auth/logout']);
+  });
+
+  it('retries once after CSRF_INVALID', async () => {
+    queue.push(
+      { body: { csrfToken: 'a' } },
+      { status: 403, body: { error: 'bad', code: 'CSRF_INVALID' } },
+      { body: { csrfToken: 'b' } },
+      { body: { team: {} } },
+    );
+    await api.getMe();
+    await api.createTeam({} as never);
+    expect(calls).toHaveLength(4);
+    expect(calls[3].init.headers).toMatchObject({ 'X-CSRF-Token': 'b' });
+  });
+
+  it('throws ApiError with message and code, and tolerates non-JSON bodies', async () => {
+    queue.push({ status: 409, body: { error: 'Full', code: 'TEAM_FULL' } });
+    await expect(api.getTeams()).rejects.toMatchObject({ status: 409, message: 'Full', code: 'TEAM_FULL' });
+    queue.push({ status: 500, raw: true });
+    const err = await api.getTeams().catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.message).toBe('Request failed');
+    expect(err.code).toBeUndefined();
+  });
+
+  it('dispatches the session-ended event on 401 except for login', async () => {
+    const seen = vi.fn();
+    window.addEventListener(SESSION_ENDED_EVENT, seen);
+    queue.push({ status: 401, body: { error: 'no' } });
+    await api.getTeams().catch(() => undefined);
+    expect(seen).toHaveBeenCalledTimes(1);
+    queue.push({ status: 401, body: { error: 'no' } });
+    await api.login({} as never).catch(() => undefined);
+    expect(seen).toHaveBeenCalledTimes(1);
+    window.removeEventListener(SESSION_ENDED_EVENT, seen);
+  });
+
+  it('builds query strings and encodes ids', async () => {
+    await api.listNotifications({ limit: 5, cursor: 'c1' });
+    await api.listNotifications();
+    await api.getTeamOverview({ q: 'x y', page: 2, cycleId: '' });
+    await api.getTeamOverview();
+    await api.getUsers({ role: 'ADMIN' });
+    await api.getUsers();
+    await api.getTeamChangeRequests('PENDING' as never);
+    await api.getTeamChangeRequests();
+    await api.getTeam('a/b');
+    expect(calls.map((c) => c.url.replace('http://api.test', ''))).toEqual([
+      '/api/notifications?limit=5&cursor=c1',
+      '/api/notifications',
+      '/api/admin/teams?q=x+y&page=2',
+      '/api/admin/teams',
+      '/api/users?role=ADMIN',
+      '/api/users',
+      '/api/admin/team-change-requests?status=PENDING',
+      '/api/admin/team-change-requests',
+      '/api/teams/a%2Fb',
+    ]);
+  });
+
+  it('exercises the write helpers with the right verbs and paths', async () => {
+    queue.push({ body: { csrfToken: 't' } });
+    await api.getMe();
+    const file = new File(['d'], 'a.png', { type: 'image/png' });
+    await api.uploadEvidence('v1', file, { caption: 'c', skip: '' });
+    await api.addTeamMember('t', 's');
+    await api.removeTeamMember('t', 's');
+    await api.moveTeamMember('t', 's', 'u');
+    await api.approveTeamChangeRequest('r');
+    await api.approveTeamChangeRequest('r', 'ok');
+    await api.rejectTeamChangeRequest('r', 'no');
+    await api.bulkSetup({}, true);
+    await api.setStudentGroup('s', null);
+    await api.deleteEvidence('e');
+    const form = calls[1].init;
+    expect(form.body).toBeInstanceOf(FormData);
+    expect(form.headers).not.toHaveProperty('Content-Type');
+    const sig = calls.slice(2).map((c) => `${c.init.method} ${c.url.replace('http://api.test', '')}`);
+    expect(sig).toContain('DELETE /api/teams/t/members/s');
+    expect(sig).toContain('POST /api/admin/teams/bulk?dryRun=true');
+    expect(sig).toContain('PUT /api/admin/students/s/group');
+    expect(JSON.parse(String(calls[5].init.body))).toEqual({});
+    expect(JSON.parse(String(calls[6].init.body))).toEqual({ note: 'ok' });
+  });
+
+  it('accept-invite and reset-password sign the user in', async () => {
+    queue.push({ body: { csrfToken: 'x' } }, { body: { csrfToken: 'y' } });
+    await api.acceptInvite({ token: 't', password: 'p' });
+    await api.resetPassword({ token: 't', password: 'p' });
+    expect(calls.map((c) => c.url)).toEqual(['http://api.test/api/auth/accept-invite', 'http://api.test/api/auth/reset-password']);
+  });
+
+  it('fetches report and evidence files, throwing ApiError on failure and signalling 401', async () => {
+    expect(await api.fetchReportFile('r', 'pdf' as never)).toBeInstanceOf(Blob);
+    expect(await api.fetchEvidenceFile('e')).toBeInstanceOf(Blob);
+    const seen = vi.fn();
+    window.addEventListener(SESSION_ENDED_EVENT, seen);
+    queue.push({ status: 401, body: { error: 'x', code: 'C' } });
+    await expect(api.fetchReportFile('r', 'pdf' as never)).rejects.toMatchObject({ status: 401, code: 'C' });
+    queue.push({ status: 404, raw: true });
+    await expect(api.fetchEvidenceFile('e')).rejects.toMatchObject({ status: 404, message: 'Request failed' });
+    queue.push({ status: 401, raw: true });
+    await expect(api.fetchEvidenceFile('e')).rejects.toBeInstanceOf(ApiError);
+    expect(seen).toHaveBeenCalledTimes(2);
+    window.removeEventListener(SESSION_ENDED_EVENT, seen);
+  });
+});
+

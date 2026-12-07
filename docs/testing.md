@@ -52,3 +52,14 @@ Milestone I adds API integration tests `reports` (authorization: anonymous 401, 
 Milestone K adds API integration tests `notifications` (each of the 13 events, recipient rules, no self-notification, rollback leaves nothing, dedupe, cursor pagination, own-only read and read-all, IDOR 404, immutability triggers) and `notifications-units` (policy, hub, WebSocket upgrade auth/Origin, handlers). The web workspace has no unit runner, so the pure client modules are tested by `e2e/notifications-unit.spec.ts` (toast queue, backoff, store with a fake socket and API, stream URL, navigation) under Playwright without a browser. `e2e/notifications.spec.ts` covers live toast and badge for a teammate and the assigned faculty, no self-notification, no leak to an unrelated student, the sequential queue, hover pause, refresh/offline/reconnect recovery, unread/read and click-through, and multi-tab sync. Migration 0009 adds `domain_events` and `notifications`; the migration test checks the tables, indexes and triggers on a fresh and an upgraded database.
 
 Account management adds API integration tests `account-creation` (create each role, duplicate email/register number/employee ID, full or unknown team with no orphan rows, roster add/move/remove with audit, `/api/me` admin profile), `account-links` (invite and reset tokens: single use, expiry, session revocation, invited users cannot log in), `account-activation`, `bulk-setup` (dry run writes nothing, create/reuse/conflict rows, a bad row skips its whole team and its faculty, capacity inside one batch), `team-overview` (filters, pagination, escaped LIKE wildcards, leader), `team-change-requests` (only supervising faculty, one pending per student, approve moves and audits, full target stays pending, reject, cancel, notifications) and `classes-settings` (size-limit validation, groups, many-to-many faculty allotment). `operational-hardening` also checks the rate limit on the public accept-invite and reset-password routes. `route-inventory` must list every new route. Migration `0012` is exercised by the migration test.
+
+## Coverage and the SonarQube gate
+
+Sonar reads one lcov report per app. The scan runs from the repository root, so the reports need repo-relative paths.
+
+1. API: `(cd apps/api && bunx vitest run --coverage --coverage.reporter=lcov)` (needs the Docker Postgres, Redis and MinIO; about 3 minutes).
+2. Web: `(cd apps/web && bunx vitest run --coverage)`.
+3. From the repo root: `bun run sonar:lcov` writes `coverage/lcov.sonar.info` in both apps.
+4. Set `sonar.javascript.lcov.reportPaths=apps/api/coverage/lcov.sonar.info,apps/web/coverage/lcov.sonar.info` in your local, gitignored `sonar-project.properties`, then run the scanner.
+
+The web unit tests live in `apps/web/tests/unit` (vitest, jsdom, Testing Library).

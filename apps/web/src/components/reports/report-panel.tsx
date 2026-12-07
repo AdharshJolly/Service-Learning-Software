@@ -141,6 +141,9 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
     } catch (err: unknown) {
       if (!current()) return;
       if (isStaleJobError(err)) remember(undefined);
+      // A saved job whose first check failed must stay resumable, so "Check status" follows it
+      // instead of queuing a new one.
+      else if (reference) setResume(reference);
       setPhase(reference ? 'waiting' : 'failed');
       setError(errorMessage(err, 'The report could not be generated'));
     } finally {
