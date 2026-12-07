@@ -37,6 +37,8 @@ function VisitListItem({ visit: v }: Readonly<{ visit: FieldVisit }>) {
   );
 }
 
+const loadErrorMessage = (err: unknown) => (err instanceof ApiError ? err.message : 'Failed to load field visits.');
+
 async function fetchTeamAndVisits(): Promise<{ team: TeamDetail | null; visits: FieldVisit[] }> {
   const { teams } = await api.getTeams();
   if (!teams[0]) return { team: null, visits: [] };
@@ -59,9 +61,9 @@ export default function StudentVisitsPage() {
     try {
       const result = await fetchTeamAndVisits();
       setTeam(result.team);
-      if (result.team) setVisits(result.visits);
+      setVisits(result.visits);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to load field visits.');
+      setError(loadErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -96,7 +98,7 @@ export default function StudentVisitsPage() {
   }
 
   const flags = team.fieldWork ?? { canRecordVisits: false, canEditCommunity: false };
-  const blocked = flags.canRecordVisits ? null : blockedReason(Boolean(team.community), project.status);
+  const blocked = blockedReason(Boolean(team.community), project.status);
 
   let recordPanel: React.ReactNode;
   if (!flags.canRecordVisits) {

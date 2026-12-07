@@ -97,6 +97,15 @@ async function saveProposal(data: DashboardData | null, payload: { title: string
   }
 }
 
+const needsProposalFor = (project: DashboardData['project']) => !project || project.status === 'REJECTED';
+
+function proposeLabelFor(project: DashboardData['project'], proposing: boolean) {
+  if (proposing) return 'Submitting...';
+  return project ? 'Resubmit proposal' : 'Submit proposal';
+}
+
+const messageOf = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
+
 export default function StudentDashboard() {
   const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
@@ -137,7 +146,7 @@ export default function StudentDashboard() {
       await saveProposal(data, payload);
       await load();
     } catch (err: unknown) {
-      setProposeError(err instanceof Error ? err.message : 'Could not submit the proposal');
+      setProposeError(messageOf(err, 'Could not submit the proposal'));
     } finally {
       setProposing(false);
     }
@@ -171,9 +180,8 @@ export default function StudentDashboard() {
 
   const steps = buildSteps(data.project?.status);
 
-  const needsProposal = !data.project || data.project.status === 'REJECTED';
-  let proposeLabel = data.project ? 'Resubmit proposal' : 'Submit proposal';
-  if (proposing) proposeLabel = 'Submitting...';
+  const needsProposal = needsProposalFor(data.project);
+  const proposeLabel = proposeLabelFor(data.project, proposing);
 
   return (
     <div className="space-y-8">

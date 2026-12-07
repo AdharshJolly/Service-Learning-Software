@@ -82,6 +82,8 @@ function persistReference(storageKey: string, next: SavedJob | undefined) {
 const isStaleJobError = (err: unknown) => err instanceof ApiError && [401, 403, 404].includes(err.status);
 
 const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
+const reportStorageKey = (scope: Scope) => (scope.reportType === 'TEAM' ? `report-job:team:${scope.teamId}` : `report-job:faculty:${scope.facultyId ?? 'self'}`);
+
 export function ReportPanel({ title, description, scope, testId }: Readonly<{ title: string; description: string; scope: Scope; testId: string }>) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [report, setReport] = useState<ReportMeta | null>(null);
@@ -90,7 +92,7 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const busy = useRef(false); // synchronous guard: a fast double click must not queue two jobs before state re-renders
   const epoch = useRef(0);
-  const storageKey = scope.reportType === 'TEAM' ? `report-job:team:${scope.teamId}` : `report-job:faculty:${scope.facultyId ?? 'self'}`;
+  const storageKey = reportStorageKey(scope);
   const [resume, setResume] = useState<{ jobId: string; reportId?: string } | null>(null);
 
   const follow = useCallback(async (start: () => Promise<{ job: ReportJob }>, saved?: { jobId: string; reportId?: string }) => {
