@@ -61,6 +61,21 @@ function VisitsEmpty({ title, description, action }: Readonly<{ title: string; d
   );
 }
 
+const visitCountLabel = (count: number) => `${count} visit${count === 1 ? '' : 's'}`;
+
+function EvidenceNotice({ text }: Readonly<{ text: string }>) {
+  return <p aria-live="polite" className={text ? 'mt-3 break-words text-sm text-foreground' : 'sr-only'}>{text}</p>;
+}
+
+function VisitHistory({ visits }: Readonly<{ visits: FieldVisit[] }>) {
+  if (visits.length === 0) return <EmptyState title="No visits yet" description="Visits you record will appear here." />;
+  return (
+    <ul className="divide-y divide-border border-y border-border">
+      {visits.map((v) => <VisitListItem key={v.id} visit={v} />)}
+    </ul>
+  );
+}
+
 export default function StudentVisitsPage() {
   const [team, setTeam] = useState<TeamDetail | null>(null);
   const [visits, setVisits] = useState<FieldVisit[]>([]);
@@ -156,17 +171,12 @@ export default function StudentVisitsPage() {
         <div>
           <Section title="Record a visit" description="Date, purpose and evidence">
             {recordPanel}
-            {flags.canRecordVisits && <p aria-live="polite" className={evidenceNotice ? 'mt-3 break-words text-sm text-foreground' : 'sr-only'}>{evidenceNotice}</p>}
+            {flags.canRecordVisits && <EvidenceNotice text={evidenceNotice} />}
           </Section>
 
-          <Section title="Visit history" description={`${visits.length} visit${visits.length === 1 ? '' : 's'} recorded, newest first`}>
-            {visits.length === 0 ? (
-              <EmptyState title="No visits yet" description="Visits you record will appear here." />
-            ) : (
-              <ul className="divide-y divide-border border-y border-border">
-                {visits.map((v) => <VisitListItem key={v.id} visit={v} />)}
-              </ul>
-            )}
+          <Section title="Visit history" description={`${visitCountLabel(visits.length)} recorded, newest first`}>
+            <VisitHistory visits={visits} />
+
           </Section>
         </div>
       </div>
