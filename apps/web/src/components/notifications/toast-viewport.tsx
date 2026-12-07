@@ -39,7 +39,7 @@ export function ToastViewport({ role }: { role: Role }) {
   );
 }
 
-function ToastCard({ toast, exiting, role }: { toast: ToastItem; exiting: boolean; role: Role }) {
+function ToastCard({ toast, exiting, role }: Readonly<{ toast: ToastItem; exiting: boolean; role: Role }>) {
   const router = useRouter();
   const { items } = useNotifications();
   const [entered, setEntered] = useState(false);

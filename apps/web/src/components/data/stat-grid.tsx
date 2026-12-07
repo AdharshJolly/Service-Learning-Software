@@ -10,7 +10,7 @@ export interface StatGridItem {
 }
 
 /** Responsive row of icon KPI cards. Named group so assistive tech announces the set. */
-export function StatGrid({ label, items }: { label: string; items: StatGridItem[] }) {
+export function StatGrid({ label, items }: Readonly<{ label: string; items: StatGridItem[] }>) {
   return (
     <ul aria-label={label} className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       {items.map((it) => (

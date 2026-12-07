@@ -21,13 +21,13 @@ const BARE_PATHS = ['/', '/login', '/accept-invite', '/reset-password'];
 
 const RAIL_FOCUS = 'focus-visible:outline-focus';
 
-function RailLogo({ className }: { className?: string }) {
+function RailLogo({ className }: Readonly<{ className?: string }>) {
   return (
     <Image src="/images/christ-logo-white.png" alt="CHRIST (Deemed to be University)" width={300} height={100} priority className={cn('h-auto', className)} />
   );
 }
 
-function RailNav({ role, pathname, onNavigate }: { role?: Role; pathname: string; onNavigate?: () => void }) {
+function RailNav({ role, pathname, onNavigate }: Readonly<{ role?: Role; pathname: string; onNavigate?: () => void }>) {
   const items = role ? NAV[role] ?? [] : [];
   return (
     <nav aria-label="Primary" className="flex flex-col gap-0.5">
@@ -54,7 +54,7 @@ function RailNav({ role, pathname, onNavigate }: { role?: Role; pathname: string
   );
 }
 
-function RailAccount({ user, role, onLogout, showIdentity = false }: { user: { email: string }; role?: Role; onLogout: () => void; showIdentity?: boolean }) {
+function RailAccount({ user, role, onLogout, showIdentity = false }: Readonly<{ user: { email: string }; role?: Role; onLogout: () => void; showIdentity?: boolean }>) {
   return (
     <div className="border-t border-rail-border pt-4">
       {showIdentity && (
@@ -83,7 +83,7 @@ function RailAccount({ user, role, onLogout, showIdentity = false }: { user: { e
  * Application frame: a full-height navigation rail, a thin context bar and a fluid content area.
  * Below 1024px the rail becomes an off-canvas drawer.
  */
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
   const router = useRouter();
   const pathname = usePathname();
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);

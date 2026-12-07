@@ -2,7 +2,7 @@ import Image from 'next/image';
 import { cn } from '@/lib/utils';
 
 /** Full CHRIST wordmark: black in light mode, white in dark mode. Both render; CSS shows the right one (no hydration flash). */
-export function BrandLogo({ className, priority = false }: { className?: string; priority?: boolean }) {
+export function BrandLogo({ className, priority = false }: Readonly<{ className?: string; priority?: boolean }>) {
   const alt = 'CHRIST (Deemed to be University)';
   return (
     <>

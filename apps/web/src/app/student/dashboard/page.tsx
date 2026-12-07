@@ -79,7 +79,7 @@ export default function StudentDashboard() {
         description: fd.get('description') as string,
       };
 
-      if (data?.project && data.project.status === 'REJECTED') {
+      if (data?.project?.status === 'REJECTED') {
         // Edit the (rejected) project, then resubmit it through the workflow transition.
         await api.updateProject(data.project.id, payload);
         await api.updateProjectStatus(data.project.id, { status: 'PROPOSED' });

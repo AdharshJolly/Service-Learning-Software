@@ -42,7 +42,7 @@ interface StatusBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   showIcon?: boolean;
 }
 
-export function StatusBadge({ status, showIcon = true, ...props }: StatusBadgeProps) {
+export function StatusBadge({ status, showIcon = true, ...props }: Readonly<StatusBadgeProps>) {
   const entry = (STATUS_REGISTRY as Record<string, StatusEntry | undefined>)[status.toUpperCase()];
   const Icon = entry?.icon ?? FileText;
   return (

@@ -11,7 +11,7 @@ import { DateRangePicker, type DateRangeValue } from '@/components/ui/date-picke
 import { Dialog, DialogTrigger, DialogContent, DialogFooter, DialogClose } from '@/components/ui/dialog';
 
 /** Cycles are created a few times a year, so the form lives behind a button instead of taking dashboard space. */
-export function CreateCycleDialog({ onCreated }: { onCreated: () => void | Promise<void> }) {
+export function CreateCycleDialog({ onCreated }: Readonly<{ onCreated: () => void | Promise<void> }>) {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

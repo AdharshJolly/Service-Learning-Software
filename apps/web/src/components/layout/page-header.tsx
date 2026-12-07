@@ -15,7 +15,7 @@ interface PageHeaderProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'ti
  * The single h1 of a page, with optional description and primary actions. On desktop the h1 is
  * rendered into the top bar so it sits level with the account pill; elsewhere it stays inline.
  */
-export function PageHeader({ title, description, children, className, ...props }: PageHeaderProps) {
+export function PageHeader({ title, description, children, className, ...props }: Readonly<PageHeaderProps>) {
   const slot = usePageTitleSlot();
   const desktop = useIsDesktop();
   const inBar = desktop && slot !== null;
@@ -44,7 +44,7 @@ interface SectionHeaderProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
   children?: React.ReactNode;
 }
 
-export function SectionHeader({ title, description, children, className, ...props }: SectionHeaderProps) {
+export function SectionHeader({ title, description, children, className, ...props }: Readonly<SectionHeaderProps>) {
   return (
     <div className={cn('mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center', className)} {...props}>
       <div className="min-w-0 space-y-1">

@@ -1,7 +1,7 @@
 import type { MailMessage } from './mailer';
 
 function escapeHtml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return s.replaceAll(/&/g, '&amp;').replaceAll(/</g, '&lt;').replaceAll(/>/g, '&gt;').replaceAll(/"/g, '&quot;');
 }
 
 function build(to: string, subject: string, name: string, intro: string, link: string, ttlHours: number): MailMessage {

@@ -13,7 +13,7 @@ import { AccountLinkNotice } from './account-link-notice';
 type Role = 'STUDENT' | 'FACULTY' | 'ADMIN';
 const blank = { name: '', email: '', registerNumber: '', className: '', groupName: '', employeeId: '', teamId: '' };
 
-export function CreateUserDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; onCreated: () => void }) {
+export function CreateUserDialog({ open, onOpenChange, onCreated }: Readonly<{ open: boolean; onOpenChange: (o: boolean) => void; onCreated: () => void }>) {
   const [role, setRole] = useState<Role>('STUDENT');
   const [form, setForm] = useState(blank);
   const [teams, setTeams] = useState<TeamOverviewRow[]>([]);

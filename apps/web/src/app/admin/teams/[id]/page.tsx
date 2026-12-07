@@ -23,7 +23,7 @@ const msg = (e: unknown, fallback: string) => (e instanceof ApiError || e instan
 type Dlg = null | { kind: 'remove' | 'move'; student: StudentProfile } | { kind: 'add' } | { kind: 'create' };
 
 /** Admin view of one team: roster with register number and class, plus every roster/faculty/leader action. */
-export default function AdminTeamPage({ params }: { params: { id: string } }) {
+export default function AdminTeamPage({ params }: Readonly<{ params: { id: string } }>) {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

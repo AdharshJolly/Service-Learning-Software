@@ -31,7 +31,7 @@ type Scope = { reportType: 'TEAM'; teamId: string } | { reportType: 'FACULTY'; f
  * the job with a gentle back-off until it succeeds or fails, and stops if the panel unmounts. The server renders the
  * report once per job, so a double click while generating is ignored here.
  */
-export function ReportPanel({ title, description, scope, testId }: { title: string; description: string; scope: Scope; testId: string }) {
+export function ReportPanel({ title, description, scope, testId }: Readonly<{ title: string; description: string; scope: Scope; testId: string }>) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [report, setReport] = useState<ReportMeta | null>(null);
   const [error, setError] = useState<string | null>(null);

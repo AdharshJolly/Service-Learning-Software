@@ -24,7 +24,7 @@ function assertAllStudentsFound(found: { rollNumber: string }[], requested: stri
 
 export async function listCycles(user: UserRow) {
   const visible = await visibleCycleIds(user);
-  if (visible && visible.length === 0) return { cycles: [] };
+  if (visible?.length === 0) return { cycles: [] };
   const cycles = visible
     ? await db.select().from(schema.serviceLearningCycles).where(inArray(schema.serviceLearningCycles.id, visible))
     : await db.select().from(schema.serviceLearningCycles);

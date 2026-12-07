@@ -63,7 +63,7 @@ PickerTrigger.displayName = 'PickerTrigger';
 
 function PickerSurface({
   open, onOpenChange, title, trigger, children,
-}: { open: boolean; onOpenChange: (o: boolean) => void; title: string; trigger: React.ReactElement; children: React.ReactNode }) {
+}: Readonly<{ open: boolean; onOpenChange: (o: boolean) => void; title: string; trigger: React.ReactElement; children: React.ReactNode }>) {
   const mobile = useIsMobile();
   if (mobile) {
     return (
@@ -81,7 +81,7 @@ function PickerSurface({
   );
 }
 
-function ApplyBar({ onCancel, onApply, canApply }: { onCancel: () => void; onApply: () => void; canApply: boolean }) {
+function ApplyBar({ onCancel, onApply, canApply }: Readonly<{ onCancel: () => void; onApply: () => void; canApply: boolean }>) {
   return (
     <div className="mt-3 flex justify-end gap-2 border-t border-border pt-3">
       <Button variant="outline" size="sm" onClick={onCancel} className="max-sm:h-11">Cancel</Button>
@@ -121,7 +121,7 @@ export interface DatePickerProps extends CommonProps {
   required?: boolean;
 }
 
-export function DatePicker({ value, onChange, name, required, id, disabled, placeholder = 'Select date', min, max, className, ...rest }: DatePickerProps) {
+export function DatePicker({ value, onChange, name, required, id, disabled, placeholder = 'Select date', min, max, className, ...rest }: Readonly<DatePickerProps>) {
   const field = useFieldControl();
   const [open, setOpen] = React.useState(false);
   const key = parseDateKey(value);
@@ -175,7 +175,7 @@ export interface DateRangePickerProps extends CommonProps {
   endName?: string;
 }
 
-export function DateRangePicker({ value, onChange, startName, endName, id, disabled, placeholder = 'Select date range', min, max, className, ...rest }: DateRangePickerProps) {
+export function DateRangePicker({ value, onChange, startName, endName, id, disabled, placeholder = 'Select date range', min, max, className, ...rest }: Readonly<DateRangePickerProps>) {
   const field = useFieldControl();
   const [open, setOpen] = React.useState(false);
   const toRange = React.useCallback((v: DateRangeValue): DateRange | undefined => {
@@ -252,7 +252,7 @@ export interface DateTimePickerProps extends CommonProps {
 
 const timeField = cn(controlBase, controlBorder(false), 'tabular w-16 text-center max-sm:h-11');
 
-export function DateTimePicker({ value, onChange, name, required, id, disabled, placeholder = 'Select date and time', max, maxInstant, className, ...rest }: DateTimePickerProps) {
+export function DateTimePicker({ value, onChange, name, required, id, disabled, placeholder = 'Select date and time', max, maxInstant, className, ...rest }: Readonly<DateTimePickerProps>) {
   const field = useFieldControl();
   const [open, setOpen] = React.useState(false);
   const [day, setDay] = React.useState<DateKey | null>(null);

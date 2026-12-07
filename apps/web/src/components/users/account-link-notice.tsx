@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 /** Shows whether the email went out; when it did not, the admin gets the link to hand over. */
-export function AccountLinkNotice({ who, emailSent, emailError, link }: { who: string; emailSent: boolean; emailError?: string; link: string }) {
+export function AccountLinkNotice({ who, emailSent, emailError, link }: Readonly<{ who: string; emailSent: boolean; emailError?: string; link: string }>) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); setCopied(true); } catch { setCopied(false); }

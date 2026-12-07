@@ -17,12 +17,12 @@ export function toLocalInput(d: Date): string {
 }
 
 /** Create/edit form for a visit. Errors from the API are shown inline (no alert()). */
-export function VisitForm({ initial, submitLabel, onSubmit, onCancel }: {
+export function VisitForm({ initial, submitLabel, onSubmit, onCancel }: Readonly<{
   initial?: FieldVisit;
   submitLabel: string;
   onSubmit: (body: CreateFieldVisitInput) => Promise<void>;
   onCancel?: () => void;
-}) {
+}>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [visitedAt, setVisitedAt] = useState<string | null>(() => initial?.visitedAt ?? new Date().toISOString());

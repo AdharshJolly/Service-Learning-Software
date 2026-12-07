@@ -14,7 +14,7 @@ export interface TableProps extends React.TableHTMLAttributes<HTMLTableElement> 
 
 const TableContext = React.createContext<{ dense: boolean; stickyFirst: boolean }>({ dense: false, stickyFirst: false });
 
-export function Table({ label, dense = false, stickyFirst = false, className, children, ...props }: TableProps) {
+export function Table({ label, dense = false, stickyFirst = false, className, children, ...props }: Readonly<TableProps>) {
   return (
     <div
       role="region"
@@ -50,7 +50,7 @@ export interface TableHeadProps extends React.ThHTMLAttributes<HTMLTableCellElem
   onSort?: () => void;
 }
 
-export function TableHead({ numeric, sort, onSort, className, children, ...props }: TableHeadProps) {
+export function TableHead({ numeric, sort, onSort, className, children, ...props }: Readonly<TableHeadProps>) {
   const { dense, stickyFirst } = React.useContext(TableContext);
   return (
     <th
