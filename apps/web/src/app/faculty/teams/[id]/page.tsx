@@ -143,7 +143,7 @@ export default function FacultyTeamMonitoringPage({ params }: Readonly<{ params:
       />
 
       {/* Attention: every item comes from a documented, deterministic rule (docs/faculty-monitoring.md). */}
-      <div data-testid="attention-panel" role="region" aria-labelledby="team-attention-heading">
+      <section data-testid="attention-panel" aria-labelledby="team-attention-heading">
         <Section
           title="Needs attention"
           description={data.attention.length === 0 ? 'All clear' : `${data.attention.length} open`}
@@ -162,7 +162,7 @@ export default function FacultyTeamMonitoringPage({ params }: Readonly<{ params:
             </ul>
           )}
         </Section>
-      </div>
+      </section>
 
       <div className="grid grid-cols-1 gap-x-12 gap-y-8 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="space-y-8">

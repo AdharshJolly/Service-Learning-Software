@@ -66,9 +66,9 @@ export default function StudentVisitDetailPage({ params }: Readonly<{ params: { 
       </PageHeader>
 
       {!canRecord && (
-        <p role="status" className="rounded-lg border border-dashed border-border p-4 text-sm text-foreground-muted">
+        <output className="block rounded-lg border border-dashed border-border p-4 text-sm text-foreground-muted">
           This project is {project.status.replace('_', ' ').toLowerCase()}, so the visit and its evidence can no longer be changed.
-        </p>
+        </output>
       )}
 
       <Card>

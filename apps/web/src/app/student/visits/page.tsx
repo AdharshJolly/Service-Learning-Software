@@ -80,7 +80,7 @@ export default function StudentVisitsPage() {
 
   let recordPanel: React.ReactNode;
   if (!flags.canRecordVisits) {
-    recordPanel = <p className="max-w-prose text-sm text-foreground-muted" role="status">{blocked}</p>;
+    recordPanel = <output className="block max-w-prose text-sm text-foreground-muted">{blocked}</output>;
   } else if (savedVisitId) {
     recordPanel = (
       <div className="space-y-4">
