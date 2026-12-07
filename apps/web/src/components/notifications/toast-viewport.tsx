@@ -26,15 +26,14 @@ export function ToastViewport({ role }: { role: Role }) {
   // Portal to <body>: the header uses backdrop-filter, which would otherwise become the containing block of `fixed`.
   if (!mounted) return null;
   return createPortal(
-    <div
+    <section
       aria-live="polite"
-      role="region"
       aria-label="Notification toasts"
       data-testid="toast-viewport"
       className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(92vw,22rem)] flex-col"
     >
       {active && <ToastCard key={active.id} toast={active} exiting={phase === 'exiting'} role={role} />}
-    </div>,
+    </section>,
     document.body,
   );
 }
