@@ -69,9 +69,37 @@ function WeeklyRow({ week, update }: Readonly<{ week: ProjectWeek; update?: Week
   );
 }
 
+type DashboardData = { team: any, project: any, updates: WeeklyUpdate[], weeks: ProjectWeek[], studentProfile?: any };
+
+async function fetchDashboardData(): Promise<DashboardData> {
+  const meData = await api.getMe();
+  const studentProfile = meData.user.profile;
+  const team = (await api.getTeams()).teams[0];
+  if (!team) return { team: null, project: null, updates: [], weeks: [], studentProfile };
+  const teamDetail = await api.getTeam(team.id);
+  const updatesData = await api.getWeeklyUpdates(team.id);
+  return {
+    team: teamDetail.team,
+    project: teamDetail.project,
+    updates: updatesData.updates,
+    weeks: [...updatesData.weeks].sort((a, b) => b.weekNumber - a.weekNumber),
+    studentProfile,
+  };
+}
+
+async function saveProposal(data: DashboardData | null, payload: { title: string; description: string }) {
+  if (data?.project?.status === 'REJECTED') {
+    // Edit the (rejected) project, then resubmit it through the workflow transition.
+    await api.updateProject(data.project.id, payload);
+    await api.updateProjectStatus(data.project.id, { status: 'PROPOSED' });
+  } else {
+    await api.createProject({ teamId: data?.team.id, ...payload });
+  }
+}
+
 export default function StudentDashboard() {
   const router = useRouter();
-  const [data, setData] = useState<{ team: any, project: any, updates: WeeklyUpdate[], weeks: ProjectWeek[], studentProfile?: any } | null>(null);
+  const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
@@ -81,26 +109,7 @@ export default function StudentDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const meData = await api.getMe();
-      const studentProfile = meData.user.profile;
-
-      const teamsData = await api.getTeams();
-      const team = teamsData.teams[0];
-
-      if (team) {
-        const teamDetail = await api.getTeam(team.id);
-        const updatesData = await api.getWeeklyUpdates(team.id);
-
-        setData({
-          team: teamDetail.team,
-          project: teamDetail.project,
-          updates: updatesData.updates,
-          weeks: [...updatesData.weeks].sort((a, b) => b.weekNumber - a.weekNumber),
-          studentProfile
-        });
-      } else {
-        setData({ team: null, project: null, updates: [], weeks: [], studentProfile });
-      }
+      setData(await fetchDashboardData());
     } catch (err: unknown) {
       if (err instanceof ApiError && err.status === 401) router.push('/login');
       else setError('Failed to load dashboard data.');
@@ -125,17 +134,7 @@ export default function StudentDashboard() {
         description: fd.get('description') as string,
       };
 
-      if (data?.project?.status === 'REJECTED') {
-        // Edit the (rejected) project, then resubmit it through the workflow transition.
-        await api.updateProject(data.project.id, payload);
-        await api.updateProjectStatus(data.project.id, { status: 'PROPOSED' });
-      } else {
-        await api.createProject({
-          teamId: data?.team.id,
-          ...payload
-        });
-      }
-
+      await saveProposal(data, payload);
       await load();
     } catch (err: unknown) {
       setProposeError(err instanceof Error ? err.message : 'Could not submit the proposal');

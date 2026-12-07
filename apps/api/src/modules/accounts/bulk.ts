@@ -50,20 +50,26 @@ type BatchError = { code: string; message: string };
 type StudentInput = BulkSetupInput['teams'][number]['students'][number];
 
 /** Duplicates across teams of one request cannot be seen by per-team transactions (a dry run rolls each back): catch them up front. */
+function checkBatchStudent(s: StudentInput, teamName: string, regOwner: Map<string, string>, emailOwner: Map<string, string>): BatchError | null {
+  const regKey = s.registerNumber.toLowerCase();
+  const owner = regOwner.get(regKey);
+  let error: BatchError | null = null;
+  if (owner === undefined) regOwner.set(regKey, teamName);
+  else error = { code: owner === teamName ? 'DUPLICATE_IN_BATCH' : 'STUDENT_IN_TWO_TEAMS', message: `Register number ${s.registerNumber} appears more than once in this request` };
+  if (!s.email) return error;
+  if (emailOwner.has(s.email) && owner === undefined) return { code: 'DUPLICATE_IN_BATCH', message: `Email ${s.email} appears more than once in this request` };
+  emailOwner.set(s.email, teamName);
+  return error;
+}
+
 function findBatchDuplicates(teams: BulkSetupInput['teams']): Map<string, BatchError> {
   const regOwner = new Map<string, string>();
   const emailOwner = new Map<string, string>();
   const batchErrors = new Map<string, BatchError>(); // `${teamName}|${index}`
   for (const t of teams) {
     for (const [i, s] of t.students.entries()) {
-      const key = `${t.name}|${i}`;
-      const regKey = s.registerNumber.toLowerCase();
-      const owner = regOwner.get(regKey);
-      if (owner === undefined) regOwner.set(regKey, t.name);
-      else batchErrors.set(key, { code: owner === t.name ? 'DUPLICATE_IN_BATCH' : 'STUDENT_IN_TWO_TEAMS', message: `Register number ${s.registerNumber} appears more than once in this request` });
-      if (!s.email) continue;
-      if (emailOwner.has(s.email) && owner === undefined) batchErrors.set(key, { code: 'DUPLICATE_IN_BATCH', message: `Email ${s.email} appears more than once in this request` });
-      else emailOwner.set(s.email, t.name);
+      const error = checkBatchStudent(s, t.name, regOwner, emailOwner);
+      if (error) batchErrors.set(`${t.name}|${i}`, error);
     }
   }
   return batchErrors;
