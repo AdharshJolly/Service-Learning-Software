@@ -191,6 +191,7 @@ export default function FacultyDashboard() {
               <CardContent className="pt-5">
                 <BarChart
                   label="Weekly updates by review status"
+                  emptyText="No weekly updates yet. They appear once a team's project is In progress."
                   data={[
                     { label: 'Reviewed', value: teams.reduce((n, t) => n + t.weekly.reviewed, 0) },
                     { label: 'Awaiting review', value: teams.reduce((n, t) => n + t.pendingReviews, 0) },

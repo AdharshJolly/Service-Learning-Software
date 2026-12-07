@@ -37,6 +37,14 @@ describe('BarChart', () => {
     const { container } = render(<BarChart data={[]} label="Empty" height={80} />);
     expect(container.querySelectorAll('rect')).toHaveLength(0);
   });
+
+  it('shows the empty text instead of a blank chart when every value is 0', () => {
+    const { container } = render(
+      <BarChart data={[{ label: 'A', value: 0 }, { label: 'B', value: 0 }]} label="Zeros" emptyText="Nothing yet" />,
+    );
+    expect(screen.getByText('Nothing yet')).toBeInTheDocument();
+    expect(container.querySelector('svg')).toBeNull();
+  });
 });
 
 describe('LineChart', () => {
