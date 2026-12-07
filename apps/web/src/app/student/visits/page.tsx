@@ -37,6 +37,13 @@ function VisitListItem({ visit: v }: Readonly<{ visit: FieldVisit }>) {
   );
 }
 
+async function fetchTeamAndVisits(): Promise<{ team: TeamDetail | null; visits: FieldVisit[] }> {
+  const { teams } = await api.getTeams();
+  if (!teams[0]) return { team: null, visits: [] };
+  const detail = await api.getTeam(teams[0].id);
+  const visits = detail.project ? (await api.getFieldVisits(detail.project.id)).visits : [];
+  return { team: detail, visits };
+}
 export default function StudentVisitsPage() {
   const [team, setTeam] = useState<TeamDetail | null>(null);
   const [visits, setVisits] = useState<FieldVisit[]>([]);
@@ -50,11 +57,9 @@ export default function StudentVisitsPage() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const { teams } = await api.getTeams();
-      if (!teams[0]) { setTeam(null); return; }
-      const detail = await api.getTeam(teams[0].id);
-      setTeam(detail);
-      setVisits(detail.project ? (await api.getFieldVisits(detail.project.id)).visits : []);
+      const result = await fetchTeamAndVisits();
+      setTeam(result.team);
+      if (result.team) setVisits(result.visits);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load field visits.');
     } finally {

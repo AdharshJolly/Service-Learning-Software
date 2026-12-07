@@ -71,6 +71,71 @@ function TeamRow({ team: t }: Readonly<{ team: TeamOverviewPage['teams'][number]
   );
 }
 
+type UpdateQuery = (changes: Record<string, string>, replace?: boolean) => void;
+
+function TeamFilters({ search, cycleId, cycles, filtered, updateQuery }: Readonly<{ search: string; cycleId: string; cycles: Cycle[]; filtered: boolean; updateQuery: UpdateQuery }>) {
+  return (
+    <div role="search" className="flex flex-col gap-3 md:flex-row md:items-center">
+      <div className="relative flex-1">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted" aria-hidden="true" />
+        <Input
+          type="search"
+          aria-label="Search teams"
+          placeholder="Search by team name, student name or register number"
+          value={search}
+          maxLength={100}
+          onChange={(e) => updateQuery({ q: e.target.value })}
+          className="pl-9"
+        />
+      </div>
+      <Select aria-label="Filter by cycle" value={cycleId} onChange={(e) => updateQuery({ cycleId: e.target.value })} className="md:w-56">
+        <option value="">All cycles</option>
+        {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      </Select>
+      {filtered ? (
+        <Button variant="ghost" size="sm" onClick={() => updateQuery({ q: '', cycleId: '' })}>
+          <X className="h-4 w-4" aria-hidden="true" />
+          Clear
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function TeamsTable({ teams, filtered, fetching }: Readonly<{ teams: TeamOverviewPage['teams']; filtered: boolean; fetching: boolean }>) {
+  if (teams.length === 0) {
+    return (
+      <div>
+        <EmptyState
+          title={filtered ? 'No matching teams' : 'No teams yet'}
+          description={filtered ? 'Try a different search or clear the filters.' : 'Create teams in bulk from a spreadsheet, or add one team.'}
+          action={filtered ? undefined : <Link href="/admin/teams/create" className={buttonClasses()}>Create teams in bulk</Link>}
+        />
+      </div>
+    );
+  }
+  return (
+    <div>
+      <div className={fetching ? 'opacity-60 transition-opacity' : 'transition-opacity'} aria-busy={fetching}>
+        <Table label="Teams">
+          <TableHeader>
+            <TableRow>
+              <TableHead>Team</TableHead>
+              <TableHead>Size</TableHead>
+              <TableHead>Members</TableHead>
+              <TableHead>Faculty</TableHead>
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {teams.map((t) => <TeamRow key={t.id} team={t} />)}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
 /** All teams with their members, faculty and status. Search and cycle filter run on the server. */
 export default function AdminTeamsPage() {
   const router = useRouter();
@@ -131,59 +196,11 @@ export default function AdminTeamsPage() {
         </Button>
       </PageHeader>
 
-      <div role="search" className="flex flex-col gap-3 md:flex-row md:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-foreground-muted" aria-hidden="true" />
-          <Input
-            type="search"
-            aria-label="Search teams"
-            placeholder="Search by team name, student name or register number"
-            value={search}
-            maxLength={100}
-            onChange={(e) => updateQuery({ q: e.target.value })}
-            className="pl-9"
-          />
-        </div>
-        <Select aria-label="Filter by cycle" value={cycleId} onChange={(e) => updateQuery({ cycleId: e.target.value })} className="md:w-56">
-          <option value="">All cycles</option>
-          {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </Select>
-        {filtered ? (
-          <Button variant="ghost" size="sm" onClick={() => updateQuery({ q: '', cycleId: '' })}>
-            <X className="h-4 w-4" aria-hidden="true" />
-            Clear
-          </Button>
-        ) : null}
-      </div>
+      <TeamFilters search={search} cycleId={cycleId} cycles={cycles} filtered={filtered} updateQuery={updateQuery} />
 
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
-      <div>
-          {teams.length === 0 ? (
-            <EmptyState
-              title={filtered ? 'No matching teams' : 'No teams yet'}
-              description={filtered ? 'Try a different search or clear the filters.' : 'Create teams in bulk from a spreadsheet, or add one team.'}
-              action={filtered ? undefined : <Link href="/admin/teams/create" className={buttonClasses()}>Create teams in bulk</Link>}
-            />
-          ) : (
-            <div className={fetching ? 'opacity-60 transition-opacity' : 'transition-opacity'} aria-busy={fetching}>
-              <Table label="Teams">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Team</TableHead>
-                    <TableHead>Size</TableHead>
-                    <TableHead>Members</TableHead>
-                    <TableHead>Faculty</TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {teams.map((t) => <TeamRow key={t.id} team={t} />)}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-      </div>
+      <TeamsTable teams={teams} filtered={filtered} fetching={fetching} />
 
       <nav aria-label="Pagination" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-foreground-muted" aria-live="polite">
