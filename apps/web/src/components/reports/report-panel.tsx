@@ -68,6 +68,20 @@ function reportFilename(report: ReportMeta, format: ReportFormat) {
  * the job with a gentle back-off until it succeeds or fails, and stops if the panel unmounts. The server renders the
  * report once per job, so a double click while generating is ignored here.
  */
+type SavedJob = { jobId: string; reportId?: string };
+
+/** Remember (or forget) the job so a reload can resume it; storage may be unavailable, the page can still follow the job. */
+function persistReference(storageKey: string, next: SavedJob | undefined) {
+  try {
+    if (next) sessionStorage.setItem(storageKey, JSON.stringify(next));
+    else sessionStorage.removeItem(storageKey);
+  } catch { /* The current page can still follow the job. */ }
+}
+
+/** The job or report is gone or no longer ours, so the saved reference is worthless. */
+const isStaleJobError = (err: unknown) => err instanceof ApiError && [401, 403, 404].includes(err.status);
+
+const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 export function ReportPanel({ title, description, scope, testId }: Readonly<{ title: string; description: string; scope: Scope; testId: string }>) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [report, setReport] = useState<ReportMeta | null>(null);
@@ -90,10 +104,7 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
     let reference = saved;
     const remember = (next: typeof reference) => {
       reference = next;
-      try {
-        if (next) sessionStorage.setItem(storageKey, JSON.stringify(next));
-        else sessionStorage.removeItem(storageKey);
-      } catch { /* The current page can still follow the job. */ }
+      persistReference(storageKey, next);
       if (current()) setResume(next ?? null);
     };
 
@@ -116,9 +127,9 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
       setPhase('generated');
     } catch (err: unknown) {
       if (!current()) return;
-      if (err instanceof ApiError && [401, 403, 404].includes(err.status)) remember(undefined);
+      if (isStaleJobError(err)) remember(undefined);
       setPhase(reference ? 'waiting' : 'failed');
-      setError(err instanceof Error ? err.message : 'The report could not be generated');
+      setError(errorMessage(err, 'The report could not be generated'));
     } finally {
       if (current()) busy.current = false;
     }
@@ -148,7 +159,7 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
     try {
       downloadBlob(await api.fetchReportFile(report.id, format), reportFilename(report, format));
     } catch (err: unknown) {
-      setDownloadError(err instanceof Error ? err.message : 'The download failed');
+      setDownloadError(errorMessage(err, 'The download failed'));
     } finally {
       setDownloading(null);
     }
