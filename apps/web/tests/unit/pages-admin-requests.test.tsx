@@ -285,6 +285,9 @@ describe('ChangeRequestsPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(mockApi.cancelTeamChangeRequest).toHaveBeenCalledWith('a'));
+    // Marked cancelled locally; neither list is fetched again.
+    expect(mockApi.getMyTeamChangeRequests).toHaveBeenCalledTimes(1);
+    expect(mockApi.getChangeTargets).toHaveBeenCalledTimes(1);
   });
 
   it('shows errors for load, submit and cancel', async () => {

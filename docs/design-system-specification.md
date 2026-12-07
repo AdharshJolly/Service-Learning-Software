@@ -46,7 +46,7 @@ Graphify was run (`graphify query`) first. Its TS/TSX coverage of `apps/web` is 
 | Motion | Keyframes `toast-in/out/progress` (used), `accordion-*` (unused, Radix var); `plugins: []` so `animate-in fade-in` on ~11 pages is undefined. Toast code already has a reduced-motion-safe fallback timer (`ENTER_FALLBACK_MS`) | config, `toast-viewport.tsx` |
 | Toasts | Notification-only store; portaled to `body`; one toast at a time; pause on hover/focus; `aria-live="polite"`; `w-[min(92vw,22rem)]` bottom-right | `toast-viewport.tsx` |
 | Forms | Mixed label wiring. `evidence-upload-form` and login wire `htmlFor`; `admin/teams/[id]`, `admin/teams/create`, cycle form do not | N1 A-01; verified `admin/teams/[id]/page.tsx:115,124,138` |
-| Native controls | 6 `select`, 4 `date`, 2 `datetime-local`, 1 `file` (accept = `image/jpeg,png,webp,application/pdf`, max 5 MB, `lib/api/limits.ts`) | N1 §9 |
+| Native controls | 6 `select`, 4 `date`, 2 `datetime-local`, 1 `file` (accept = `EVIDENCE_ACCEPT_ATTRIBUTE`: photo, PDF, audio, video; per-kind max 5/15/50 MB, `lib/api/limits.ts`) | N1 §9 |
 | Upload transport | `fetch` (`lib/api/client.ts`). `fetch` exposes no upload-progress events | `client.ts:37` |
 | Validation | HTML `required`, server messages, inline `<p role="alert">`; zod schemas exist in `@service-learning/validation` | N1 §10 |
 | Navigation | Global sticky `Header`; nav `hidden md:flex`; dead `Menu` button; ADMIN 1 link, FACULTY 1 link, STUDENT 3 links | `header.tsx` |
@@ -590,20 +590,20 @@ All pickers: labelled via `Field`; `invalid` state; `readOnly` and `disabled`; v
 
 ## 18. File Upload System
 
-Must keep the evidence flow as simple as today (one file, optional caption/time/location). Limits from `lib/api/limits.ts`: JPEG, PNG, WebP, PDF, 5 MB.
+Must keep the evidence flow as simple as today (one file, optional caption/time/location). Limits from `lib/api/limits.ts`: photos (JPEG, PNG, WebP) and PDF 5 MB, audio (WebM, Ogg, MP3, M4A, WAV) 15 MB, video (WebM, MP4, MOV) 50 MB. In-app capture: "Add geotag photo" and "Record audio" (10 min). Video is upload only; a video over 50 MB shows a message, on pick and on submit, telling the user to compress or trim it and upload the smaller file.
 
 | Item | Spec |
 |---|---|
 | Component | `FileUpload` (single file; multi later) |
-| Zone | Bordered dashed `border-strong` area, `surface-sunken`, radius lg, min-h 112: icon `Upload` 20, **"Choose a file"** (button, real `<input type="file">` kept visually hidden but in the label) and "or drag it here" (desktop only). Helper: "JPEG, PNG, WebP or PDF · up to 5 MB" |
-| Picker | The visible "Choose a file" is a real `<button>`/label activating the input; keyboard operable; `accept` set from `EVIDENCE_ALLOWED_MIME_TYPES` |
+| Zone | Bordered dashed `border-strong` area, `surface-sunken`, radius lg, min-h 112: icon `Upload` 20, **"Choose a file"** (button, real `<input type="file">` kept visually hidden but in the label) and "or drag it here" (desktop only). Helper: "Photo or PDF up to 5 MB, audio up to 15 MB, video up to 50 MB" |
+| Picker | The visible "Choose a file" is a real `<button>`/label activating the input; keyboard operable; `accept` set from `EVIDENCE_ACCEPT_ATTRIBUTE` |
 | Drag/drop | Drag-over: border `primary`, fill `brand-subtle`, text "Drop to upload". Not the only route |
 | Selected | File row: type icon (`Image`/`FileText`), name (truncate with title-less full name in `aria-label`), size, `X` "Remove file" (44 touch). Image: 48px thumbnail preview (object URL, revoked on remove); PDF: icon only |
 | Upload state | `uploading` → Progress bar if determinate, else indeterminate bar with "Uploading…" `role="status"`. **Current transport is `fetch`, which gives no upload progress** → ship indeterminate; determinate requires XHR/streams (D6) |
 | Success | Row turns `success-subtle` with `CheckCircle2` and "Uploaded"; Toast "Evidence attached"; zone resets |
 | Error | Row `danger-subtle`, message inline, `Retry` (keeps the file) and `Remove` |
-| Invalid type | "That file type isn't supported. Use JPEG, PNG, WebP or PDF." before upload |
-| Size | "That file is 7.2 MB. The limit is 5 MB." before upload |
+| Invalid type | "Only photos (JPEG, PNG, WebP), PDF, video (WebM, MP4, MOV) or audio (WebM, Ogg, MP3, M4A, WAV) files are accepted." before upload |
+| Size | "That file is 7.2 MB. The limit for photos is 5 MB." (per-kind limit) before upload |
 | Mobile | Zone is a full-width button "Take photo or choose file" (`accept` + `capture` not forced); no drag text; 44px |
 | Accessibility | Label via `Field`; errors in `aria-describedby`; selected-file change announced via `aria-live="polite"` ("report.pdf, 1.2 MB selected"); progress `role="progressbar"`; drop zone is not the only control; client checks remain convenience-only (server validates) |
 | Location fields | Remain a `fieldset` with two inputs + "Use my location" button; the "not verified" notice stays visible (principle 8) |

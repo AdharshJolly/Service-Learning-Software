@@ -252,7 +252,7 @@ export const facultyReviews = pgTable('faculty_reviews', {
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
 
-export const evidenceTypeEnum = pgEnum('evidence_type', ['PHOTO', 'DOCUMENT']);
+export const evidenceTypeEnum = pgEnum('evidence_type', ['PHOTO', 'DOCUMENT', 'VIDEO', 'AUDIO']);
 export const locationSourceEnum = pgEnum('location_source', ['DEVICE', 'MANUAL']);
 
 // A visit the team made for its project. No status: a visit is a record of something that happened.

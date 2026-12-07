@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import type { FacultyReview, ProjectWeek, Team, WeeklyUpdate } from '@/lib/api/types';
+import type { FacultyReview, ProjectWeek, WeeklyUpdate } from '@/lib/api/types';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,7 +24,7 @@ function draftKey(userId: string, teamId: string, weekNumber: number) {
 
 interface ProgressData {
   userId: string;
-  team: Team;
+  teamId: string;
   /** Newest first. Empty until the project is In progress. */
   weeks: ProjectWeek[];
   updates: WeeklyUpdate[];
@@ -56,17 +56,18 @@ export default function StudentProgressPage() {
     setLoading(true);
     setError(null);
     try {
-      const [teamsData, { user }] = await Promise.all([api.getTeams(), api.getMe()]);
-      const team = teamsData.teams[0];
+      // /me (cached per session) carries the team id, so no /api/teams lookup is needed.
+      const { user } = await api.getMe();
+      const teamId = user.teamId;
 
-      if (!team) {
+      if (!teamId) {
         setError('No assigned team found. You must be in a team to submit progress.');
         setLoading(false);
         return;
       }
 
-      const updatesData = await api.getWeeklyUpdates(team.id);
-      setData({ userId: user.id, team, weeks: newestFirst(updatesData.weeks), updates: updatesData.updates, reviews: updatesData.reviews });
+      const updatesData = await api.getWeeklyUpdates(teamId);
+      setData({ userId: user.id, teamId, weeks: newestFirst(updatesData.weeks), updates: updatesData.updates, reviews: updatesData.reviews });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Failed to load progress data');
     } finally {
@@ -99,7 +100,7 @@ export default function StudentProgressPage() {
     setNotice(null);
     try {
       const { update } = await api.saveWeeklyUpdate({
-        teamId: data.team.id,
+        teamId: data.teamId,
         weekNumber,
         summary: fd.get('summary') as string,
         workCompleted: fd.get('workCompleted') as string,
@@ -108,7 +109,7 @@ export default function StudentProgressPage() {
         action,
       });
 
-      try { sessionStorage.removeItem(draftKey(data.userId, data.team.id, weekNumber)); } catch { /* Storage can be unavailable. */ }
+      try { sessionStorage.removeItem(draftKey(data.userId, data.teamId, weekNumber)); } catch { /* Storage can be unavailable. */ }
       setData((current) => current && ({
         ...current,
         updates: [...current.updates.filter((item) => item.id !== update.id), update],
@@ -118,7 +119,7 @@ export default function StudentProgressPage() {
       setNotice({ weekNumber, text: err instanceof Error ? err.message : 'Could not save the update' });
       if (err instanceof ApiError && err.status === 409) {
         // The update changed under us (e.g. a teammate submitted it): show the current server state.
-        const updatesData = await api.getWeeklyUpdates(data.team.id).catch(() => null);
+        const updatesData = await api.getWeeklyUpdates(data.teamId).catch(() => null);
         setData((current) => current && ({
           ...current,
           updates: updatesData?.updates ?? current.updates,
@@ -177,7 +178,7 @@ export default function StudentProgressPage() {
                     update={update}
                     initiallyOpen={week.weekNumber === firstOpenWeek}
                     linked={week.weekNumber === linkedWeek?.weekNumber}
-                    storageKey={draftKey(data.userId, data.team.id, week.weekNumber)}
+                    storageKey={draftKey(data.userId, data.teamId, week.weekNumber)}
                     reviews={update ? reviewsByUpdate.get(update.id) : undefined}
                     busy={submittingWeek !== null}
                     submitting={submittingWeek === week.weekNumber}

@@ -112,6 +112,15 @@ describe('team integrity (admin)', () => {
     expect((await detail()).faculty).toHaveLength(0);
   });
 
+  it('team detail carries its fill and the student list carries each team', async () => {
+    const detail = (await (await call(`/api/teams/${FX.teamA}`, { session: sessions.ADMIN })).json()) as { members: unknown[]; fill: { size: number; max: number } };
+    expect(detail.fill.size).toBe(detail.members.length);
+    expect(detail.fill.max).toBeGreaterThan(0);
+    const { students } = (await (await call('/api/students', { session: sessions.ADMIN })).json()) as { students: { rollNumber: string; teamId: string | null }[] };
+    expect(students.find((s) => s.rollNumber === 'T-STU-A')?.teamId).toBe(FX.teamA);
+    expect(students.find((s) => s.rollNumber === 'T-STU-SPARE')?.teamId).toBeNull();
+  });
+
   it('a student cannot be placed on two teams', async () => {
     const res = await mutate('/api/teams', sessions.ADMIN, 'POST', { name: 'Dup', cycleId: FX.cycle, studentRollNumbers: ['T-STU-A'] });
     expect(res.status).toBe(409);

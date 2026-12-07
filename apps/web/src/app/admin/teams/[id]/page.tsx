@@ -35,9 +35,8 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [faculty, setFaculty] = useState<FacultyProfile[]>([]);
   const [students, setStudents] = useState<StudentProfile[]>([]);
-  const [assigned, setAssigned] = useState<Set<string>>(new Set());
-  const [teams, setTeams] = useState<TeamOverviewRow[]>([]);
-  const [fill, setFill] = useState<TeamOverviewRow['fill'] | null>(null);
+  // Other teams are only needed by the Move dialog, so they load when it opens (null = not loaded yet).
+  const [teams, setTeams] = useState<TeamOverviewRow[] | null>(null);
 
   const [teamName, setTeamName] = useState('');
   const [facultyId, setFacultyId] = useState('');
@@ -47,32 +46,34 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
   const [targetTeam, setTargetTeam] = useState('');
   const [nu, setNu] = useState({ name: '', email: '', registerNumber: '', className: '' });
 
+  // The team-specific data: the roster and the unassigned-student pool change with every action; cycles and faculty do not.
+  const applyTeam = useCallback((t: TeamDetail, s: { students: StudentProfile[] }) => {
+    setDetail(t);
+    setStudents(s.students);
+    setTeams(null); // team fills changed, so the Move dialog reloads them
+    setTeamName(t.team.name);
+    setFacultyId(t.faculty[0]?.id ?? '');
+    api.getSuggestedFaculty(params.id).then((r) => setSuggested(new Set(r.facultyIds))).catch(() => setSuggested(new Set()));
+  }, [params.id]);
+
   const load = useCallback(async () => {
     setError('');
     try {
-      const [t, c, f, s, overview] = await Promise.all([
+      const [t, c, f, s] = await Promise.all([
         api.getTeam(params.id),
         api.getCycles(),
         api.getFaculty(),
         api.getStudents(),
-        api.getTeamOverview({ pageSize: 100 }),
       ]);
-      setDetail(t);
       setCycles(c.cycles);
       setFaculty(f.faculty);
-      setStudents(s.students);
-      setTeams(overview.teams);
-      setAssigned(new Set(overview.teams.flatMap((x) => x.members.map((m) => m.studentId))));
-      setFill(overview.teams.find((x) => x.id === params.id)?.fill ?? null);
-      setTeamName(t.team.name);
-      setFacultyId(t.faculty[0]?.id ?? '');
-      api.getSuggestedFaculty(params.id).then((r) => setSuggested(new Set(r.facultyIds))).catch(() => setSuggested(new Set()));
+      applyTeam(t, s);
     } catch (e: unknown) {
       setError(msg(e, 'Failed to fetch data'));
     } finally {
       setLoading(false);
     }
-  }, [params.id]);
+  }, [params.id, applyTeam]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -84,7 +85,9 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
       await fn();
       if (close) setDlg(null);
       setNotice(done);
-      await load();
+      // Only the team and the student pool changed: skip the cycle and faculty lists.
+      const [t, s] = await Promise.all([api.getTeam(params.id), api.getStudents()]);
+      applyTeam(t, s);
     } catch (e: unknown) {
       setActionError(msg(e, 'Action failed'));
     } finally {
@@ -96,9 +99,17 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
   if (error || !detail) return <ErrorState message={error || 'Team not found'} onRetry={load} />;
 
   const { team, members, project } = detail;
+  const fill = detail.fill ?? null;
   const cycle = cycles.find((c) => c.id === team.cycleId);
-  const unassigned = students.filter((s) => !assigned.has(s.id));
-  const otherTeams = teams.filter((t) => t.id !== team.id && !t.fill.full && !t.fill.overLimit && t.cycleStatus !== 'COMPLETED');
+  const unassigned = students.filter((s) => !s.teamId);
+  const openMove = (student: StudentProfile) => {
+    setDlg({ kind: 'move', student });
+    if (teams) return;
+    api.getTeamOverview({ pageSize: 100 })
+      .then((o) => setTeams(o.teams))
+      .catch((e: unknown) => { setTeams([]); setActionError(msg(e, 'Could not load teams')); });
+  };
+  const otherTeams = (teams ?? []).filter((t) => t.id !== team.id && !t.fill.full && !t.fill.overLimit && t.cycleStatus !== 'COMPLETED');
   const closeDlg = () => { setDlg(null); setActionError(''); setPickStudent(''); setTargetTeam(''); };
 
   return (
@@ -151,7 +162,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
                             Make leader
                           </Button>
                         )}
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDlg({ kind: 'move', student: m })}>Move</Button>
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => openMove(m)}>Move</Button>
                         <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDlg({ kind: 'remove', student: m })}>Remove</Button>
                       </div>
                     </TableCell>
@@ -249,7 +260,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
         <DialogContent title={dlg?.kind === 'move' ? `Move ${dlg.student.name}` : 'Move student'} description="Only teams with room are listed.">
           <Field label="Target team">
             <Select value={targetTeam} onChange={(e) => setTargetTeam(e.target.value)}>
-              <option value="">Select a team...</option>
+              <option value="">{teams ? 'Select a team...' : 'Loading teams...'}</option>
               {otherTeams.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.fill.size} / {t.fill.max})</option>)}
             </Select>
           </Field>

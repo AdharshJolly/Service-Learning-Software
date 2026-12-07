@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { schema, eq, and, isNull, sql } from '@service-learning/db';
 import {
-  EVIDENCE_MAX_PER_VISIT, upsertCommunitySchema, createFieldVisitSchema, updateFieldVisitSchema, evidenceMetadataSchema,
+  EVIDENCE_MAX_PER_VISIT, EVIDENCE_MAX_BYTES_BY_KIND, normalizeEvidenceMimeType, upsertCommunitySchema, createFieldVisitSchema, updateFieldVisitSchema, evidenceMetadataSchema,
 } from '@service-learning/validation';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
@@ -197,10 +197,16 @@ export async function storeEvidence(
 ) {
   const { visit, profileId } = target;
   const { bytes, fileName, declaredType, meta } = upload;
-  const sniffed = sniffEvidenceFile(bytes);
-  if (!sniffed) throw new HttpError(415, 'Unsupported file type. Allowed: JPEG, PNG, WebP, PDF', 'UNSUPPORTED_FILE_TYPE');
-  if (declaredType && declaredType !== sniffed.mimeType) {
+  const sniffed = sniffEvidenceFile(bytes, declaredType);
+  if (!sniffed) {
+    throw new HttpError(415, 'Unsupported file type. Allowed: photos (JPEG, PNG, WebP), PDF, video (WebM, MP4, MOV) and audio (WebM, Ogg, MP3, M4A, WAV)', 'UNSUPPORTED_FILE_TYPE');
+  }
+  if (declaredType && normalizeEvidenceMimeType(declaredType) !== sniffed.mimeType) {
     throw new HttpError(415, 'The file content does not match its declared type', 'UNSUPPORTED_FILE_TYPE');
+  }
+  const kindLimit = EVIDENCE_MAX_BYTES_BY_KIND[sniffed.type];
+  if (bytes.length > kindLimit) {
+    throw new HttpError(413, `${sniffed.type.charAt(0)}${sniffed.type.slice(1).toLowerCase()} files can be at most ${kindLimit / 1024 / 1024} MB`, 'FILE_TOO_LARGE');
   }
 
   // Scan the bytes exactly as received (stricter than scanning a stripped copy), then strip image

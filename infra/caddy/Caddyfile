@@ -11,7 +11,7 @@ app.service-learning.test {
 }
 
 # Production-like hardening for the API origin (mirrors docs/deployment.md):
-#  - request_body: edge cap above the app's own limits (5 MB evidence + multipart overhead); the API enforces the exact ones.
+#  - request_body: edge cap above the app's own limits (50 MB video evidence + multipart overhead); the API enforces the exact ones.
 #  - timeouts: slowloris/stuck-client protection at the edge; report generation is synchronous and fast, so 30s is ample.
 #  - X-Forwarded-For: Caddy REPLACES any client-supplied value (no trusted_proxies configured), so the API's
 #    TRUST_PROXY=true "last entry" is always the address Caddy saw. Do not add trusted_proxies without revisiting that.
@@ -19,7 +19,7 @@ app.service-learning.test {
 api.service-learning.test {
 	tls internal
 	request_body {
-		max_size 6MB
+		max_size 60MB
 	}
 	header {
 		Strict-Transport-Security "max-age=31536000"
