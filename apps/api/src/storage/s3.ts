@@ -1,5 +1,6 @@
 import { createHash, createHmac } from 'node:crypto';
 import type { S3Config } from '../config';
+import { compareCodePoint } from '../domain/compare';
 import { StorageError } from './errors';
 import { assertKey, isSafeStorageKey } from './keys';
 import type { ManagedArtifactStorage, PutOptions, StorageNamespace } from './types';
@@ -48,7 +49,7 @@ export class S3Storage implements ManagedArtifactStorage {
       path = key === null ? '/' : `/${key}`;
     }
     const canonicalPath = path.split('/').map(encodeRfc3986).join('/');
-    const canonicalQuery = Object.keys(query).sort().map((k) => `${encodeRfc3986(k)}=${encodeRfc3986(query[k]!)}`).join('&');
+    const canonicalQuery = Object.keys(query).sort(compareCodePoint).map((k) => `${encodeRfc3986(k)}=${encodeRfc3986(query[k]!)}`).join('&');
     const url = new URL(`${endpoint.protocol}//${host}${canonicalPath}${canonicalQuery ? `?${canonicalQuery}` : ''}`);
     return { url, canonicalPath, host };
   }
@@ -60,8 +61,8 @@ export class S3Storage implements ManagedArtifactStorage {
     const d = this.now().toISOString().replace(/[:-]|\.\d{3}/g, ''); // YYYYMMDDTHHMMSSZ
     const date = d.slice(0, 8);
     const headers: Record<string, string> = { host, 'x-amz-content-sha256': payloadHash, 'x-amz-date': d };
-    const signedHeaders = Object.keys(headers).sort().join(';');
-    const canonicalHeaders = Object.keys(headers).sort().map((h) => `${h}:${headers[h]}\n`).join('');
+    const signedHeaders = Object.keys(headers).sort(compareCodePoint).join(';');
+    const canonicalHeaders = Object.keys(headers).sort(compareCodePoint).map((h) => `${h}:${headers[h]}\n`).join('');
     const canonicalRequest = [method, canonicalPath, url.search.slice(1), canonicalHeaders, signedHeaders, payloadHash].join('\n');
     const scope = `${date}/${this.cfg.region}/s3/aws4_request`;
     const stringToSign = ['AWS4-HMAC-SHA256', d, scope, sha256Hex(canonicalRequest)].join('\n');

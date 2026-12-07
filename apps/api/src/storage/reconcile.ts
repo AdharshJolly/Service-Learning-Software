@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { compareCodePoint } from '../domain/compare';
 import type { ManagedArtifactStorage } from './types';
 
 export interface KnownBlob {
@@ -60,7 +61,7 @@ export async function reconcileNamespace(storage: ManagedArtifactStorage, known:
   }
   for (const key of present) if (!byKey.has(key)) findings.push({ kind: 'ORPHAN_BLOB', key });
 
-  findings.sort((a, b) => (a.kind === b.kind ? (a.key < b.key ? -1 : a.key > b.key ? 1 : 0) : a.kind < b.kind ? -1 : 1));
+  findings.sort((a, b) => compareCodePoint(a.kind, b.kind) || compareCodePoint(a.key, b.key));
   return { checked: present.size + known.length, findings };
 }
 
@@ -97,7 +98,7 @@ export async function sweepNamespace(storage: ManagedArtifactStorage, known: Kno
     if (!options.dryRun) await storage.delete(key);
     result.deleted.push(key);
   }
-  result.deleted.sort();
-  result.spared.sort();
+  result.deleted.sort(compareCodePoint);
+  result.spared.sort(compareCodePoint);
   return result;
 }
