@@ -242,12 +242,12 @@ describe('ReportPanel resuming a saved job', () => {
     expect(phase()).toBe('waiting');
     expect(screen.getByTestId('report-generate')).toHaveTextContent('Check status');
 
-    // Current behaviour: the resume state is only set once the job has been remembered in this session,
-    // so "Check status" after a failed first re-check queues a fresh job.
-    m.api.createReportJob.mockResolvedValueOnce({ job: job() });
+    m.api.getReportJob.mockResolvedValueOnce({ job: job() });
     m.api.getReport.mockResolvedValue({ report: meta() });
     await user.click(screen.getByTestId('report-generate'));
     expect(await screen.findByTestId('report-result')).toBeInTheDocument();
+    expect(m.api.getReportJob).toHaveBeenLastCalledWith('job-1');
+    expect(m.api.createReportJob).not.toHaveBeenCalled();
   });
 
   it('resumes the same job from "Check status" once it was remembered in this session', async () => {

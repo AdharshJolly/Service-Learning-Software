@@ -57,8 +57,8 @@ Account management adds API integration tests `account-creation` (create each ro
 
 Sonar reads one lcov report per app. The scan runs from the repository root, so the reports need repo-relative paths.
 
-1. API: `cd apps/api && bunx vitest run --coverage --coverage.reporter=lcov` (needs the Docker Postgres, Redis and MinIO; about 3 minutes).
-2. Web: `cd apps/web && bunx vitest run --coverage`.
+1. API: `(cd apps/api && bunx vitest run --coverage --coverage.reporter=lcov)` (needs the Docker Postgres, Redis and MinIO; about 3 minutes).
+2. Web: `(cd apps/web && bunx vitest run --coverage)`.
 3. From the repo root: `bun run sonar:lcov` writes `coverage/lcov.sonar.info` in both apps.
 4. Set `sonar.javascript.lcov.reportPaths=apps/api/coverage/lcov.sonar.info,apps/web/coverage/lcov.sonar.info` in your local, gitignored `sonar-project.properties`, then run the scanner.
 

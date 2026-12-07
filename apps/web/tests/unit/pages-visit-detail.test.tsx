@@ -147,7 +147,7 @@ describe('StudentVisitDetailPage', () => {
     expect(await screen.findByText(/This project is completed, so the visit and its evidence can no longer be changed/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Delete door\.jpg/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('form', { name: /upload/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Attach evidence' })).not.toBeInTheDocument();
   });
 
   it('edits the visit, saves and reloads', async () => {
