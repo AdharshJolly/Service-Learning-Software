@@ -16,7 +16,7 @@ type Target = { id: string; name: string; fill: TeamFill };
 const STATUS_BADGE = { PENDING: 'warning', APPROVED: 'success', REJECTED: 'danger', CANCELLED: 'neutral' } as const;
 
 /** Faculty view: ask the admin to move a student to another team, and track those requests. Faculty never edit rosters directly. */
-export function ChangeRequestsPanel({ teamId, members }: { teamId: string; members: Member[] }) {
+export function ChangeRequestsPanel({ teamId, members }: Readonly<{ teamId: string; members: Member[] }>) {
   const [requests, setRequests] = useState<TeamChangeRequestRow[]>([]);
   const [targets, setTargets] = useState<Target[]>([]);
   const [studentId, setStudentId] = useState('');

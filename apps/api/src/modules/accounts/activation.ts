@@ -34,7 +34,7 @@ async function setPasswordWithToken(
       const consumed = await consumeAccountToken(tx, token, [purpose], now);
       if (!consumed) return null;
       const [user] = await tx.select().from(schema.users).where(eq(schema.users.id, consumed.userId)).limit(1);
-      if (!user || user.status !== 'ACTIVE') throw new TokenPurposeMismatch(); // roll back: do not burn the token for a disabled account
+      if (user?.status !== 'ACTIVE') throw new TokenPurposeMismatch(); // roll back: do not burn the token for a disabled account
       if (purpose === 'INVITE' && user.passwordHash) throw new TokenPurposeMismatch(); // already activated
       await tx.update(schema.users).set({ passwordHash }).where(eq(schema.users.id, user.id));
       let revoked = false;

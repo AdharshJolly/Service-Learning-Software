@@ -19,7 +19,7 @@ const STATUS_BADGE: Record<TeamChangeStatus, 'warning' | 'success' | 'danger' | 
   PENDING: 'warning', APPROVED: 'success', REJECTED: 'danger', CANCELLED: 'neutral',
 };
 
-function RequestCard({ r, onDone }: { r: TeamChangeRequestRow; onDone: () => void }) {
+function RequestCard({ r, onDone }: Readonly<{ r: TeamChangeRequestRow; onDone: () => void }>) {
   const [note, setNote] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);

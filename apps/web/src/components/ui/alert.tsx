@@ -21,7 +21,7 @@ export interface InlineAlertProps extends Omit<React.HTMLAttributes<HTMLDivEleme
  * Persistent in-page message. Danger uses role="alert" (assertive); others use role="status" (polite).
  * Text stays in the foreground colour so contrast does not depend on the tone.
  */
-export function InlineAlert({ tone: t = 'info', title, action, className, children, ...props }: InlineAlertProps) {
+export function InlineAlert({ tone: t = 'info', title, action, className, children, ...props }: Readonly<InlineAlertProps>) {
   const { box, icon, Icon } = tone[t];
   return (
     <div role={t === 'danger' ? 'alert' : 'status'} className={cn('flex items-start gap-3 rounded-lg border p-3 text-sm text-foreground', box, className)} {...props}>

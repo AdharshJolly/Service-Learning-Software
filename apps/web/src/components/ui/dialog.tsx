@@ -77,7 +77,7 @@ export interface ConfirmDialogProps {
 }
 
 /** Names the consequence, uses a verb button (never "OK"), and focuses Cancel first. */
-function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, cancelLabel = 'Cancel', destructive, loading, onConfirm }: ConfirmDialogProps) {
+function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, cancelLabel = 'Cancel', destructive, loading, onConfirm }: Readonly<ConfirmDialogProps>) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={title} description={description} size="sm" onOpenAutoFocus={(e) => {

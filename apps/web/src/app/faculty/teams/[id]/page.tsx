@@ -25,13 +25,13 @@ const fmtDateTime = (d: string) => formatDateTimeLocal(d);
 const term = 'text-caption font-medium text-foreground-muted';
 
 /** Weekly progress as faculty read it. SUBMITTED/REVIEWED/NEEDS_REVISION reuse the shared status badge. */
-function ProgressBadge({ progress }: { progress: WeeklyProgress }) {
+function ProgressBadge({ progress }: Readonly<{ progress: WeeklyProgress }>) {
   if (progress === 'MISSING') return <Badge variant="danger">Missing</Badge>;
   if (progress === 'NOT_STARTED') return <Badge variant="outline">Not started</Badge>;
   return <StatusBadge status={progress as StatusType} />;
 }
 
-export default function FacultyTeamMonitoringPage({ params }: { params: { id: string } }) {
+export default function FacultyTeamMonitoringPage({ params }: Readonly<{ params: { id: string } }>) {
   const router = useRouter();
   const teamId = params.id;
   const [data, setData] = useState<TeamMonitoring | null>(null);

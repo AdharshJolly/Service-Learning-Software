@@ -101,7 +101,7 @@ class Painter {
   private text(x: number, size: number, bold: boolean, color: Color, line: string) {
     const pitch = this.pitch(size);
     const last = this.page.ops[this.page.ops.length - 1];
-    if (last && last.k === 'text' && last.x === x && last.size === size && last.bold === bold && last.color === color
+    if (last?.k === 'text' && last.x === x && last.size === size && last.bold === bold && last.color === color
       && Math.abs(last.y + last.lines.length * pitch - this.y) < 0.001) {
       last.lines.push(line);
     } else {

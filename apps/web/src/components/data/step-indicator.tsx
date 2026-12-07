@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils';
 export interface Step { label: string; state: 'complete' | 'current' | 'upcoming' }
 
 /** Project status stepper. State is carried by text and aria-current, never by colour alone. */
-export function StepIndicator({ steps, label, className }: { steps: Step[]; label: string; className?: string }) {
+export function StepIndicator({ steps, label, className }: Readonly<{ steps: Step[]; label: string; className?: string }>) {
   return (
     <ol aria-label={label} className={cn('flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-2', className)}>
       {steps.map((s, i) => (

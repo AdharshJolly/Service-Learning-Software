@@ -301,7 +301,7 @@ export class NotificationStore {
 
   async markRead(id: string): Promise<void> {
     const item = this.state.items.find((n) => n.id === id);
-    if (!item || item.readAt !== null) return;
+    if (item?.readAt !== null) return;
     const gen = this.generation;
     this.applyRead(id);
     try {

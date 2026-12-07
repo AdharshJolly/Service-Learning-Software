@@ -69,11 +69,11 @@ async function photograph(video: HTMLVideoElement): Promise<Capture> {
   return { file, capturedAt, latitude, longitude };
 }
 
-export function GeotagCamera({ visitId, onBack, onUploaded }: {
+export function GeotagCamera({ visitId, onBack, onUploaded }: Readonly<{
   visitId: string;
   onBack: () => void;
   onUploaded: (evidence: EvidenceItem) => void | Promise<void>;
-}) {
+}>) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [mobile] = useState(() => typeof navigator !== 'undefined' && isMobileCameraDevice());

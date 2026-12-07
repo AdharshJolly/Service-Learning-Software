@@ -18,7 +18,7 @@ function timeAgo(iso: string, now = Date.now()): string {
 }
 
 /** Bell + unread badge + notification center + toast queue. Mounted only for a signed-in user; owns the store lifecycle. */
-export function NotificationCenter({ role }: { role: Role }) {
+export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
   const router = useRouter();
   const state = useNotifications();
   const [open, setOpen] = useState(false);
@@ -123,7 +123,7 @@ export function NotificationCenter({ role }: { role: Role }) {
   );
 }
 
-function PanelBody({ state, onOpen }: { state: ReturnType<typeof useNotifications>; onOpen: (n: NotificationItem) => void }) {
+function PanelBody({ state, onOpen }: Readonly<{ state: ReturnType<typeof useNotifications>; onOpen: (n: NotificationItem) => void }>) {
   const sentinel = useRef<HTMLDivElement>(null);
   const loadMore = useCallback(() => { void notificationStore.loadMore(); }, []);
 

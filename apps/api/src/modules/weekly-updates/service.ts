@@ -55,7 +55,7 @@ export async function saveWeeklyUpdate(user: UserRow, body: WeeklyUpdateInput) {
 
     // The server derives the week: it exists only once the project has started, and never in the future.
     const [project] = await tx.select().from(schema.projects).where(eq(schema.projects.teamId, body.teamId)).limit(1).for('share');
-    if (!project || !project.startedAt || (project.status !== 'IN_PROGRESS' && project.status !== 'COMPLETED')) {
+    if (!project?.startedAt || (project.status !== 'IN_PROGRESS' && project.status !== 'COMPLETED')) {
       throw new HttpError(409, 'Weekly reports open once the project is in progress', 'PROJECT_NOT_STARTED');
     }
     const submittedNow = new Date();

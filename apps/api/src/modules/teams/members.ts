@@ -73,7 +73,7 @@ export async function moveMemberTx(tx: Tx, actorUserId: string, fromTeamId: stri
   if (cycle?.status === 'COMPLETED') throw new HttpError(409, 'This cycle is completed; its teams cannot gain members', 'CYCLE_COMPLETED');
   const student = await loadStudent(tx, studentId);
   const [membership] = await tx.select().from(schema.teamMembers).where(eq(schema.teamMembers.studentId, studentId));
-  if (!membership || membership.teamId !== fromTeamId) throw new HttpError(404, 'Student is not in this team', 'NOT_A_MEMBER');
+  if (membership?.teamId !== fromTeamId) throw new HttpError(404, 'Student is not in this team', 'NOT_A_MEMBER');
   await assertTeamHasRoom(tx, toTeamId);
   await tx.delete(schema.teamMembers).where(eq(schema.teamMembers.studentId, studentId));
   if (from.leaderId === studentId) await tx.update(schema.teams).set({ leaderId: null }).where(eq(schema.teams.id, fromTeamId));
