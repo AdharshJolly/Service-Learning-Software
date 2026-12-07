@@ -236,7 +236,7 @@ test.describe('mobile geotag capture', () => {
     await expect(page.locator('html')).not.toHaveAttribute('data-camera-opened', 'true');
     await page.getByRole('button', { name: 'Allow location and camera' }).click();
     await page.getByRole('button', { name: 'Take photo' }).click();
-    await expect(page.getByRole('img', { name: 'Preview of the captured geotag photo' })).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Captured geotag preview' })).toBeVisible();
     await page.getByRole('region', { name: 'Geotag photo' }).getByLabel('Caption (optional)').fill('Captured on site');
     await page.getByRole('button', { name: 'Upload geotag photo' }).click();
     const item = page.getByTestId('evidence-item').filter({ hasText: 'Captured on site' });
