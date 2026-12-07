@@ -192,13 +192,12 @@ export class LocalDiskStorage implements ManagedArtifactStorage {
   /** Explicit cleanup of temp files abandoned by a crash mid-write. Never touches real keys. Returns the count removed. */
   async purgeStaleTemp(olderThanMs = 60 * 60 * 1000): Promise<number> {
     let removed = 0;
-    for (const ns of this.namespaces()) {
+    await Array.from(this.namespaces()).reduce<Promise<void>>((prev, ns) => prev.then(async () => {
       const { dir, names } = await this.namespaceEntries(ns);
-      for (const name of names) {
-        if (!name.includes(TEMP_MARKER)) continue;
+      await names.filter((name) => name.includes(TEMP_MARKER)).reduce<Promise<void>>((p, name) => p.then(async () => {
         if (await this.removeIfStale(resolve(dir, name), olderThanMs)) removed += 1;
-      }
-    }
+      }), Promise.resolve());
+    }), Promise.resolve());
     return removed;
   }
 }

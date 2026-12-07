@@ -75,13 +75,13 @@ export const createAdminSchema = z.object({
 export const createUserSchema = z.discriminatedUnion('role', [createStudentSchema, createFacultySchema, createAdminSchema]);
 
 export const BULK_MAX_ROWS = 300;
-const bulkText = (max: number) => z.string().trim().max(max).optional().transform((v) => (v ? v : undefined));
+const bulkText = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
 
 // Existing students need only a register number; new ones need name, email and class (checked per row so one bad row does not reject the batch).
 export const bulkStudentRowSchema = z.object({
   registerNumber: z.string().trim().min(1, 'Register number is required').max(50),
   name: bulkText(255),
-  email: z.string().trim().toLowerCase().max(255).optional().transform((v) => (v ? v : undefined)),
+  email: z.string().trim().toLowerCase().max(255).optional().transform((v) => v || undefined),
   className: bulkText(50),
   groupName: bulkText(100),
 });

@@ -29,13 +29,13 @@ export class LogMailer implements Mailer {
     private readonly write: (line: string) => void = (l) => console.info(l),
     private readonly redact = false,
   ) {}
-  async send(message: MailMessage): Promise<MailResult> {
+  send(message: MailMessage): Promise<MailResult> {
     if (this.redact) {
       this.write(`[mail:log] to=${message.to} subject="${message.subject}" not sent: no mail provider configured`);
-      return { ok: false, error: 'No mail provider is configured (MAIL_PROVIDER=log)' };
+      return Promise.resolve({ ok: false, error: 'No mail provider is configured (MAIL_PROVIDER=log)' });
     }
     this.write(`[mail:log] to=${message.to} subject="${message.subject}"\n${message.text}`);
-    return { ok: true };
+    return Promise.resolve({ ok: true });
   }
 }
 
