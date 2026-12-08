@@ -8,12 +8,12 @@ Cookie, CORS, CSRF and Origin bugs only appear when the frontend and API are on 
 | https://api.sl.localhost | Hono API on `:3001` |
 | https://evil.sl.localhost | static page; **E2E only** — a sibling origin that is deliberately *not* allowlisted |
 
-Caddy (config: `infra/caddy/Caddyfile`) terminates TLS with `tls internal` (its own local CA). The hosts are `app.`, `api.` and `evil.` under `LOCAL_DOMAIN` (default `sl.localhost`). Set `LOCAL_DOMAIN` in your shell before starting Caddy, `bun run start:dev --https` or Playwright to use another domain; all three read it. The app's own env files do not: with a custom domain, either start through `bun run start:dev --https` (it sets both for you) or set `FRONTEND_URL=https://app.<LOCAL_DOMAIN>` in `apps/api/.env` and `NEXT_PUBLIC_API_URL=https://api.<LOCAL_DOMAIN>` in `apps/web/.env.local` (step 4), or the API rejects the frontend's origin. `.localhost` is reserved and never resolves publicly, and the three hosts share the registrable domain `sl.localhost`, so they are same-site.
+Caddy (config: `infra/caddy/Caddyfile`) terminates TLS with `tls internal` (its own local CA). The hosts are `app.`, `api.` and `evil.` under `LOCAL_DOMAIN` (default `sl.localhost`). Set `LOCAL_DOMAIN` in your shell before starting Caddy, `bun run start:dev --https` or Playwright to use another domain; all three read it. The app's own env files do not: with a custom domain, either start through `bun run start:dev --https` (it sets both for you, and starts the Docker Caddy itself, so stop any native Caddy from step 2 first or ports 80/443 clash) or set `FRONTEND_URL=https://app.<LOCAL_DOMAIN>` in `apps/api/.env` and `NEXT_PUBLIC_API_URL=https://api.<LOCAL_DOMAIN>` in `apps/web/.env.local` (step 4), or the API rejects the frontend's origin. `.localhost` is reserved and never resolves publicly, and the three hosts share the registrable domain `sl.localhost`, so they are same-site.
 
 ## One-time setup
 
 ### 1. Host names
-Chrome, Edge and Firefox resolve every `*.localhost` name to loopback, so no hosts-file entry is needed. Other clients (curl, some OS resolvers) may not; if so, add `127.0.0.1 app.sl.localhost` (and `api.`, `evil.`) to your hosts file. Playwright's Chromium maps the names itself via `--host-resolver-rules`.
+Chrome, Edge and Firefox resolve every `*.localhost` name to loopback, so no hosts-file entry is needed. Other clients (curl, some OS resolvers) may not; if so, add `127.0.0.1 app.sl.localhost` (and `api.`, `evil.`) to your hosts file. With a custom `LOCAL_DOMAIN` that is not under `.localhost` (e.g. `demo.test`), every client needs the three entries: `127.0.0.1 app.demo.test`, `127.0.0.1 api.demo.test` and `127.0.0.1 evil.demo.test`. Playwright's Chromium maps the names itself via `--host-resolver-rules`.
 
 ### 2. Run Caddy
 Either in Docker (nothing to install; also starts nothing else):
@@ -44,7 +44,7 @@ Only the **public** root certificate is exported; the CA private key stays in Ca
 docker compose up -d db && bun run db:migrate
 bun run dev
 ```
-Open https://app.sl.localhost.
+Open https://app.sl.localhost (with a custom domain: `https://app.<LOCAL_DOMAIN>`).
 
 ## Troubleshooting
 * Certificate warnings → step 3 was skipped (or Firefox/another profile). Do not "fix" it by loosening cookie/CORS settings.

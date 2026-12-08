@@ -166,10 +166,28 @@ export default function StudentDashboard() {
       const payload = { title: text('title'), description: text('description') };
       const community = { name: text('communityName'), location: text('communityLocation'), contactInfo: text('communityContact') };
 
-      await saveProposal(data, payload, community, createdProjectRef);
+      try {
+        await saveProposal(data, payload, community, createdProjectRef);
+      } catch (err: unknown) {
+        setProjectSaved(createdProjectRef.current !== null);
+        setProposeError(messageOf(err, 'Could not submit the proposal'));
+        return;
+      }
       setProjectSaved(false);
       notifyMeChanged();
-      // Only the project and its NGO partner changed: refresh the team detail, not /me and the weekly updates.
+      await refreshProject();
+    } finally {
+      setProposing(false);
+    }
+  }
+
+  /**
+   * Only the project and its NGO partner changed: refresh the team detail, not /me and the weekly updates.
+   * The proposal is already saved, so a failed refresh must not leave the form up (submitting it again would conflict):
+   * show the page-level retry, which reloads everything.
+   */
+  async function refreshProject() {
+    try {
       const teamDetail = await api.getTeam(data?.team.id);
       setData((cur) => cur && {
         ...cur,
@@ -177,11 +195,8 @@ export default function StudentDashboard() {
         community: teamDetail.community ?? null,
         canEditCommunity: teamDetail.fieldWork?.canEditCommunity ?? false,
       });
-    } catch (err: unknown) {
-      setProjectSaved(createdProjectRef.current !== null);
-      setProposeError(messageOf(err, 'Could not submit the proposal'));
-    } finally {
-      setProposing(false);
+    } catch {
+      setError('Your proposal was submitted, but the page could not refresh.');
     }
   }
 
