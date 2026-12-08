@@ -14,6 +14,54 @@ import type {
 /** Fired when the API answers 401 to an authenticated request. */
 export const SESSION_ENDED_EVENT = 'sl:session-ended';
 
+/** Fired when something the `/api/me` answer depends on changed (proposal submitted, a new notification). */
+export const ME_CHANGED_EVENT = 'sl:me-changed';
+
+export function notifyMeChanged() {
+  mePromise = null; // cleared before listeners run, so their getMe() refetches
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(ME_CHANGED_EVENT));
+}
+
+/**
+ * One shared `/api/me` answer per session: the shell, the role guard, the pages and the CSRF
+ * bootstrap all ask for it on the same load, so they share one request. Cleared whenever the
+ * session or the answer can change (login, logout, 401, CSRF_INVALID, notifyMeChanged).
+ */
+let mePromise: Promise<MeResponse> | null = null;
+/** When the shared answer settled; it is re-fetched after ME_TTL_MS. Null while a request is in flight. */
+let meSettledAt: number | null = null;
+const ME_TTL_MS = 30_000;
+
+/**
+ * Short-lived cache for admin reference lists (cycles, faculty, students) that several admin
+ * pages load on every visit. Any successful write clears it, so a page never shows a list older
+ * than the user's own last change; the TTL bounds staleness from changes made by someone else.
+ */
+const REF_TTL_MS = 60_000;
+const refCache = new Map<string, { at: number; promise: Promise<unknown> }>();
+
+function cachedGet<T>(path: string): Promise<T> {
+  const hit = refCache.get(path);
+  if (hit && Date.now() - hit.at < REF_TTL_MS) return hit.promise as Promise<T>;
+  const promise = request<T>('GET', path);
+  const entry = { at: Date.now(), promise };
+  refCache.set(path, entry);
+  // A failed answer is never cached.
+  promise.catch(() => { if (refCache.get(path) === entry) refCache.delete(path); });
+  return promise;
+}
+
+/** Drops cached reference lists; called after every successful write and when the session changes. */
+export function clearReferenceCache() {
+  refCache.clear();
+}
+
+function clearSession() {
+  csrfToken = null;
+  mePromise = null;
+  refCache.clear();
+}
+
 export class ApiError extends Error {
   constructor(public readonly status: number, message: string, public readonly code?: string) {
     super(message);
@@ -57,7 +105,7 @@ async function send<T>(method: Method, path: string, body?: unknown): Promise<T>
   if (res.status === 401 && path !== '/api/auth/login' && typeof window !== 'undefined') {
     // The session is gone (expired, signed out elsewhere, or the account was deactivated).
     // RoleGuard listens and moves the user to /login (soft navigation).
-    csrfToken = null;
+    clearSession();
     window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
   }
   if (!res.ok) {
@@ -76,20 +124,26 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
     // e.g. after a page reload: obtain this session's CSRF token first.
     await api.getMe().catch(() => undefined);
   }
+  let result: T;
   try {
-    return await send<T>(method, path, body);
+    result = await send<T>(method, path, body);
   } catch (e) {
     if (method !== 'GET' && e instanceof ApiError && e.code === 'CSRF_INVALID') {
-      csrfToken = null;
+      clearSession();
       await api.getMe();
-      return send<T>(method, path, body);
+      result = await send<T>(method, path, body);
+    } else {
+      throw e;
     }
-    throw e;
   }
+  if (method !== 'GET') refCache.clear();
+  return result;
 }
 
 export const api = {
   async login(credentials: LoginInput) {
+    mePromise = null;
+    refCache.clear();
     const res = await send<LoginResponse>('POST', '/api/auth/login', credentials);
     csrfToken = res.csrfToken;
     return res;
@@ -98,7 +152,7 @@ export const api = {
     try {
       return await request<{ success: true }>('POST', '/api/auth/logout');
     } finally {
-      csrfToken = null;
+      clearSession();
     }
   },
   async listNotifications(opts: { cursor?: string | null; limit?: number } = {}) {
@@ -117,13 +171,25 @@ export const api = {
   async markAllNotificationsRead() {
     return request<{ updated: number; unreadCount: number }>('POST', '/api/notifications/read-all');
   },
-  async getMe() {
-    const res = await send<MeResponse>('GET', '/api/me');
-    csrfToken = res.csrfToken;
-    return res;
+  getMe(): Promise<MeResponse> {
+    // Callers in flight share one request; a settled answer is reused only briefly, so server-side changes
+    // (an approval made by someone else, a role change) show up without a reload.
+    if (mePromise && meSettledAt !== null && Date.now() - meSettledAt > ME_TTL_MS) mePromise = null;
+    if (!mePromise) {
+      meSettledAt = null;
+      const p = send<MeResponse>('GET', '/api/me').then((res) => {
+        csrfToken = res.csrfToken;
+        if (mePromise === p) meSettledAt = Date.now();
+        return res;
+      });
+      // A failed answer is never cached; the next caller asks again.
+      p.catch(() => { if (mePromise === p) mePromise = null; });
+      mePromise = p;
+    }
+    return mePromise;
   },
 
-  getCycles: () => request<{ cycles: Cycle[] }>('GET', '/api/cycles'),
+  getCycles: () => cachedGet<{ cycles: Cycle[] }>('/api/cycles'),
   createCycle: (body: CreateCycleInput) => request<{ cycle: Cycle }>('POST', '/api/cycles', body),
 
   getTeams: () => request<{ teams: Team[] }>('GET', '/api/teams'),
@@ -166,11 +232,15 @@ export const api = {
   resetUserPassword: (id: string) => request<AccountLinkResult>('POST', `/api/users/${encodeURIComponent(id)}/reset-password`, {}),
   // Public, token-authenticated: they sign the user in, so they go through `send` (no session yet) and keep the CSRF token.
   async acceptInvite(body: { token: string; password: string }) {
+    mePromise = null;
+    refCache.clear();
     const res = await send<LoginResponse>('POST', '/api/auth/accept-invite', body);
     csrfToken = res.csrfToken;
     return res;
   },
   async resetPassword(body: { token: string; password: string }) {
+    mePromise = null;
+    refCache.clear();
     const res = await send<LoginResponse>('POST', '/api/auth/reset-password', body);
     csrfToken = res.csrfToken;
     return res;
@@ -187,7 +257,7 @@ export const api = {
   setUserStatus: (id: string, body: UpdateUserStatusInput) =>
     request<{ user: { id: string; status: 'ACTIVE' | 'INACTIVE' }; revokedSessions: number }>('PATCH', `/api/users/${encodeURIComponent(id)}/status`, body),
 
-  getStudents: () => request<{ students: StudentProfile[] }>('GET', '/api/students'),
+  getStudents: () => cachedGet<{ students: StudentProfile[] }>('/api/students'),
   getSettings: () => request<TeamSizeSettings>('GET', '/api/admin/settings'),
   updateSettings: (body: TeamSizeSettings) => request<TeamSizeSettings>('PATCH', '/api/admin/settings', body),
   getClasses: (cycleId: string) => request<{ classes: ClassRow[] }>('GET', `/api/admin/classes?cycleId=${encodeURIComponent(cycleId)}`),
@@ -198,7 +268,7 @@ export const api = {
   setFacultyClassAssignments: (body: { cycleId: string; facultyId: string; assignments: FacultyClassAssignmentInput[] }) =>
     request<{ facultyId: string; assignments: FacultyClassAssignmentInput[] }>('PUT', '/api/admin/faculty-class-assignments', body),
   getSuggestedFaculty: (teamId: string) => request<{ facultyIds: string[] }>('GET', `/api/admin/teams/${encodeURIComponent(teamId)}/suggested-faculty`),
-  getFaculty: () => request<{ faculty: FacultyProfile[] }>('GET', '/api/faculty'),
+  getFaculty: () => cachedGet<{ faculty: FacultyProfile[] }>('/api/faculty'),
 
   getWeeklyUpdates: (teamId: string) =>
     request<{ updates: WeeklyUpdate[]; reviews: FacultyReview[]; weeks: ProjectWeek[] }>('GET', `/api/teams/${encodeURIComponent(teamId)}/weekly-updates`),
@@ -237,7 +307,7 @@ export const api = {
   async fetchReportFile(id: string, format: ReportFormat): Promise<Blob> {
     const res = await fetch(`${API_URL}/api/reports/${encodeURIComponent(id)}/file?format=${format}`, { credentials: 'include' });
     if (res.status === 401 && typeof window !== 'undefined') {
-      csrfToken = null;
+      clearSession();
       window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
     }
     if (!res.ok) {
@@ -250,7 +320,7 @@ export const api = {
   async fetchEvidenceFile(id: string): Promise<Blob> {
     const res = await fetch(`${API_URL}/api/evidence/${encodeURIComponent(id)}/file`, { credentials: 'include' });
     if (res.status === 401 && typeof window !== 'undefined') {
-      csrfToken = null;
+      clearSession();
       window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
     }
     if (!res.ok) {

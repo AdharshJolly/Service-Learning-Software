@@ -226,9 +226,7 @@ export type UpdateUserStatusInput = z.input<typeof updateUserStatusSchema>;
 // ---- Milestone F: community, field visits, evidence (docs/field-visits-evidence.md) ----
 
 /** Evidence limits are part of the contract so the UI can pre-check; the API re-validates everything. */
-export const EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
-export const EVIDENCE_MAX_PER_VISIT = 20;
-export const EVIDENCE_ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
+export * from './evidence';
 
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
 const notInFuture = (d: Date) => d.getTime() <= Date.now() + CLOCK_SKEW_MS;

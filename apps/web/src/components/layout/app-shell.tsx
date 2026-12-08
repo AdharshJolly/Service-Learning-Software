@@ -6,8 +6,8 @@ import Link from 'next/link';
 import Image from 'next/image';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { LogOut, Menu, X } from 'lucide-react';
-import { api, type Role } from '@/lib/api';
-import { NAV, isActive } from '@/lib/nav';
+import { api, ApiError, ME_CHANGED_EVENT, type Role } from '@/lib/api';
+import { isActive, visibleNav, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationCenter } from '@/components/notifications/notification-center';
@@ -27,8 +27,7 @@ function RailLogo({ className }: Readonly<{ className?: string }>) {
   );
 }
 
-function RailNav({ role, pathname, onNavigate }: Readonly<{ role?: Role; pathname: string; onNavigate?: () => void }>) {
-  const items = role ? NAV[role] ?? [] : [];
+function RailNav({ items, pathname, onNavigate }: Readonly<{ items: NavItem[]; pathname: string; onNavigate?: () => void }>) {
   return (
     <nav aria-label="Primary" className="flex flex-col gap-0.5">
       {items.map((item) => {
@@ -89,15 +88,39 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   const [user, setUser] = useState<{ email: string; role: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
+  const [projectStatus, setProjectStatus] = useState<string | null>(null);
   const bare = BARE_PATHS.has(pathname);
 
+  // /api/me carries the student's project status, which gates Progress and Field visits. It is re-read on every
+  // navigation (getMe caches for ME_TTL_MS, so this is cheap) so a status changed elsewhere shows up, and at once on
+  // ME_CHANGED_EVENT.
   useEffect(() => {
     if (bare) return;
-    api
-      .getMe()
-      .then(({ user }) => setUser(user))
-      .catch(() => setUser(null));
-  }, [pathname, bare]);
+    let cancelled = false;
+    let seq = 0;
+    const load = () => {
+      // Only the latest load writes state: an older answer that settles last must not win.
+      const mine = ++seq;
+      const current = () => !cancelled && mine === seq;
+      api
+        .getMe()
+        .then(({ user }) => {
+          if (!current()) return;
+          setUser(user);
+          setProjectStatus(user.projectStatus ?? null);
+        })
+        .catch((err: unknown) => {
+          // A network blip keeps the last known user; only an ended session clears it.
+          if (current() && err instanceof ApiError && err.status === 401) setUser(null);
+        });
+    };
+    load();
+    window.addEventListener(ME_CHANGED_EVENT, load);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(ME_CHANGED_EVENT, load);
+    };
+  }, [bare, pathname]);
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
@@ -132,9 +155,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   }
 
   const role = user?.role as Role | undefined;
-  const navItems = role ? NAV[role] ?? [] : [];
-  const navLabel = navItems.find((i) => isActive(i, pathname))?.label ?? 'Service Learning Portal';
-  const pageTitle = pathname.startsWith('/faculty/teams/') ? 'Team' : navLabel;
+  const railItems = visibleNav(role, projectStatus);
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -146,7 +167,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
         </Link>
         <p className="mb-8 mt-3 px-2 text-sm font-medium tracking-tight text-rail-muted">Service Learning</p>
         <div className="flex-1 overflow-y-auto">
-          <RailNav role={role} pathname={pathname} />
+          <RailNav items={railItems} pathname={pathname} />
         </div>
         {user && <RailAccount user={user} role={role} onLogout={handleLogout} />}
       </aside>
@@ -177,13 +198,14 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
                     </DialogPrimitive.Close>
                   </div>
                   <div className="flex-1 overflow-y-auto">
-                    <RailNav role={role} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
+                    <RailNav items={railItems} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
                   </div>
                   {user && <RailAccount user={user} role={role} onLogout={handleLogout} showIdentity />}
                 </DialogPrimitive.Content>
               </DialogPrimitive.Portal>
             </DialogPrimitive.Root>
-            <span className="font-display text-base font-semibold">{pageTitle}</span>
+            {/* Product name, not the page name: the page's own h1 sits right below and would repeat it. */}
+            <span className="font-display text-base font-semibold">Service Learning</span>
           </div>
 
           <div ref={setTitleSlot} className="hidden min-w-0 flex-1 lg:block" />
@@ -196,7 +218,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
                 <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-semibold uppercase text-primary-foreground">
                   {user.email.charAt(0)}
                 </span>
-                <div className="hidden leading-tight md:block">
+                <div className="hidden pr-3 leading-tight md:block">
                   <p className="max-w-[14rem] truncate text-sm font-medium">{user.email}</p>
                   <p className="text-caption text-foreground-muted">{role ? ROLE_LABEL[role] : ''}</p>
                 </div>

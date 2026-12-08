@@ -15,7 +15,7 @@ test.describe('session cookie', () => {
     expect(apiCookie!.secure).toBe(true); // 10
     expect(apiCookie!.sameSite).toBe('Lax');
     expect(apiCookie!.path).toBe('/');
-    expect(apiCookie!.domain).toBe('api.service-learning.test'); // 11: host-only => no leading dot, exact host
+    expect(apiCookie!.domain).toBe(new URL(API).hostname); // 11: host-only => no leading dot, exact host
     expect(apiCookie!.expires).toBeGreaterThan(Date.now() / 1000);
 
     // 12: the app origin never receives / stores it

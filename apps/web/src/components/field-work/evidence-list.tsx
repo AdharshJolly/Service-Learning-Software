@@ -3,10 +3,17 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Download, Eye, FileText, Image as ImageIcon, MapPin, Trash2 } from 'lucide-react';
+import { Download, Eye, FileText, Image as ImageIcon, MapPin, Mic, Trash2, Video } from 'lucide-react';
 import { api, type EvidenceItem } from '@/lib/api';
 import { InlineAlert } from '@/components/ui/alert';
 import { formatDateTimeLocal } from '@/lib/datetime';
+
+const TYPE_META = {
+  PHOTO: { label: 'Photo', Icon: ImageIcon },
+  DOCUMENT: { label: 'Document', Icon: FileText },
+  VIDEO: { label: 'Video', Icon: Video },
+  AUDIO: { label: 'Audio', Icon: Mic },
+} as const;
 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -50,7 +57,8 @@ function EvidenceRow({ item, canDelete, onDelete }: Readonly<{ item: EvidenceIte
     URL.revokeObjectURL(url);
   });
 
-  const Icon = item.type === 'PHOTO' ? ImageIcon : FileText;
+  const { label, Icon } = TYPE_META[item.type] ?? TYPE_META.DOCUMENT;
+  const playable = item.type === 'PHOTO' || item.type === 'VIDEO' || item.type === 'AUDIO';
   return (
     <li className="space-y-3 p-4" data-testid="evidence-item">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -59,7 +67,7 @@ function EvidenceRow({ item, canDelete, onDelete }: Readonly<{ item: EvidenceIte
           <div className="min-w-0">
             <p className="font-medium text-sm text-foreground break-all">{item.fileName}</p>
             <p className="text-caption text-foreground-muted">
-              {item.type === 'PHOTO' ? 'Photo' : 'Document'} · {formatBytes(item.sizeBytes)} · uploaded {formatDateTimeLocal(item.createdAt)}
+              {label} · {formatBytes(item.sizeBytes)} · uploaded {formatDateTimeLocal(item.createdAt)}
             </p>
             {item.caption && <p className="mt-1 text-sm text-foreground">{item.caption}</p>}
             {item.capturedAt && <p className="mt-1 text-caption text-foreground-muted">Captured (as reported): {formatDateTimeLocal(item.capturedAt)}</p>}
@@ -73,8 +81,8 @@ function EvidenceRow({ item, canDelete, onDelete }: Readonly<{ item: EvidenceIte
           </div>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
-          {item.mimeType.startsWith('image/') && !previewUrl && (
-            <Button size="sm" variant="outline" onClick={preview} disabled={busy}><Eye className="h-4 w-4" aria-hidden="true" />Preview</Button>
+          {playable && !previewUrl && (
+            <Button size="sm" variant="outline" onClick={preview} disabled={busy}><Eye className="h-4 w-4" aria-hidden="true" />{item.type === 'PHOTO' ? 'Preview' : 'Play'}</Button>
           )}
           <Button size="sm" variant="outline" onClick={download} disabled={busy}><Download className="h-4 w-4" aria-hidden="true" />Download</Button>
           {canDelete && onDelete && !confirming && (
@@ -90,7 +98,13 @@ function EvidenceRow({ item, canDelete, onDelete }: Readonly<{ item: EvidenceIte
           )}
         </div>
       </div>
-      {previewUrl && (
+      {previewUrl && item.type === 'VIDEO' && (
+        <video src={previewUrl} controls playsInline aria-label={item.caption || item.fileName} className="max-h-80 w-full max-w-xl rounded-md border border-border bg-background" />
+      )}
+      {previewUrl && item.type === 'AUDIO' && (
+        <audio src={previewUrl} controls aria-label={item.caption || item.fileName} className="w-full max-w-xl" />
+      )}
+      {previewUrl && item.type === 'PHOTO' && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={previewUrl} alt={item.caption || item.fileName} className="max-h-72 rounded-md border border-border" />
       )}
