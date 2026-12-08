@@ -26,7 +26,7 @@ export function CreateUserDialog({ open, onOpenChange, onCreated }: Readonly<{ o
   useEffect(() => {
     if (!open) return;
     setForm(blank); setRole('STUDENT'); setError(''); setResult(null);
-    api.getTeamOverview({ pageSize: 100 }).then((p) => setTeams(p.teams.filter((t) => !t.fill.full && t.cycleStatus !== 'COMPLETED'))).catch(() => setTeams([]));
+    api.getAllTeamOverview().then((all) => setTeams(all.filter((t) => !t.fill.full && t.cycleStatus !== 'COMPLETED'))).catch(() => setTeams([]));
   }, [open]);
 
   async function submit(e: React.FormEvent) {

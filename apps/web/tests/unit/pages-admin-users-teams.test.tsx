@@ -18,6 +18,8 @@ const { mockApi, MockApiError, stableRouter, searchState } = vi.hoisted(() => {
       resetUserPassword: vi.fn(),
       createUser: vi.fn(),
       getTeamOverview: vi.fn(),
+      // The real helper pages through getTeamOverview; one page is enough here.
+      getAllTeamOverview: vi.fn(),
       getCycles: vi.fn(),
     },
     MockApiError,
@@ -62,6 +64,7 @@ describe('admin users page', () => {
     vi.clearAllMocks();
     setQuery('');
     mockApi.getTeamOverview.mockResolvedValue({ teams: [], total: 0, page: 1, pageSize: 100, settings: { minTeamSize: 2, maxTeamSize: 6 } });
+    mockApi.getAllTeamOverview.mockImplementation(async () => (await mockApi.getTeamOverview()).teams);
   });
 
   it('shows an error with retry when loading fails', async () => {
