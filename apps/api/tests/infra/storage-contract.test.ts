@@ -199,7 +199,7 @@ describe('S3Storage specifics', () => {
 });
 
 describe('provider selection (no silent fallback)', () => {
-  const base = { DATABASE_URL: 'postgresql://x:y@localhost/db', SESSION_SECRET: 'a'.repeat(40), FRONTEND_URL: 'https://app.service-learning.test', NODE_ENV: 'test' };
+  const base = { DATABASE_URL: 'postgresql://x:y@localhost/db', SESSION_SECRET: 'a'.repeat(40), FRONTEND_URL: 'https://app.example.org', NODE_ENV: 'test' };
 
   it('local config yields LocalDiskStorage scoped to the namespace', () => {
     const cfg = loadConfig({ ...base, STORAGE_PROVIDER: 'local', EVIDENCE_STORAGE_DIR: join(root, 'e'), REPORT_STORAGE_DIR: join(root, 'r') });

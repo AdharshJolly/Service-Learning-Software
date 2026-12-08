@@ -1,7 +1,9 @@
 import { app } from '../../src/app';
 import { FX } from './fixtures';
+import { TEST_API_ORIGIN, TEST_APP_ORIGIN } from './test-url';
 
-export const APP_ORIGIN = 'https://app.service-learning.test';
+export const APP_ORIGIN = TEST_APP_ORIGIN;
+export const API_ORIGIN = TEST_API_ORIGIN;
 export const COOKIE_NAME = '__Host-sl_session';
 
 export interface Session {
@@ -28,7 +30,7 @@ export function call(path: string, init: Init = {}) {
   if (init.session) headers.Cookie = init.session.cookie;
   if (init.csrf) headers['X-CSRF-Token'] = init.csrf;
   if (init.body !== undefined) headers['Content-Type'] = 'application/json';
-  return app.request(`https://api.service-learning.test${path}`, {
+  return app.request(`${API_ORIGIN}${path}`, {
     method,
     headers,
     body: init.body === undefined ? undefined : JSON.stringify(init.body),

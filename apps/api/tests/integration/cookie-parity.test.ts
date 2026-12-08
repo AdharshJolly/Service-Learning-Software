@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { handleStreamRequest, NOTIFICATION_STREAM_PATH, type SocketData } from '../../src/notifications/ws';
 import { resetAndSeed } from '../support/fixtures';
-import { APP_ORIGIN, call, login } from '../support/http';
+import { API_ORIGIN, APP_ORIGIN, call, login } from '../support/http';
 
 /**
  * The REST/session path (app.ts) and the WebSocket upgrade path (notifications/ws.ts) each own a copy of the session cookie
@@ -12,7 +12,7 @@ let issuedName = '';
 let token = '';
 
 function upgradeRequest(cookie: string): Request {
-  return new Request(`https://api.service-learning.test${NOTIFICATION_STREAM_PATH}`, {
+  return new Request(`${API_ORIGIN}${NOTIFICATION_STREAM_PATH}`, {
     headers: { Upgrade: 'websocket', Origin: APP_ORIGIN, Cookie: cookie },
   });
 }

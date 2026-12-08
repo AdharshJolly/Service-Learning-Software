@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { TEST_DATABASE_URL as testDatabaseUrl } from './tests/support/test-url';
+import { TEST_APP_ORIGIN, TEST_DATABASE_URL as testDatabaseUrl } from './tests/support/test-url';
 
 export default defineConfig({
   test: {
@@ -36,7 +36,7 @@ export default defineConfig({
             NODE_ENV: 'test',
             DATABASE_URL: testDatabaseUrl,
             TEST_DATABASE_URL: testDatabaseUrl,
-            FRONTEND_URL: 'https://app.service-learning.test',
+            FRONTEND_URL: TEST_APP_ORIGIN,
             CORS_ORIGINS: '',
             SESSION_SECRET: 'integration-test-session-secret-0123456789abcdef',
             SESSION_TTL_HOURS: '12',

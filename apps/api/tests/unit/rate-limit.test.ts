@@ -11,7 +11,7 @@ beforeAll(() => {
   Object.assign(process.env, {
     NODE_ENV: 'test',
     DATABASE_URL: 'postgres://u:p@localhost:5432/unit',
-    FRONTEND_URL: 'https://app.service-learning.test',
+    FRONTEND_URL: 'https://app.example.org',
     SESSION_SECRET: 'unit-test-session-secret-0123456789abcdef',
     STORAGE_PROVIDER: 'local',
     RATE_LIMIT_PROVIDER: 'memory',
