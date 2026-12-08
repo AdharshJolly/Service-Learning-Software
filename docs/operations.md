@@ -57,7 +57,7 @@ Two external HTTP monitors (UptimeRobot, 5-minute interval, email alerts): the A
 
 ## Account email (invites and password reset)
 
-Admins create accounts; each user gets a single-use link (default 48h) to set their own password. `MAIL_PROVIDER` selects delivery:
+Admins create accounts; each user gets a single-use link to set their own password. `ACCOUNT_TOKEN_TTL_HOURS` sets how long invite and reset links stay valid (default 48, allowed 0.1 to 336). Issuing a new link cancels the user's earlier unused one. `MAIL_PROVIDER` selects delivery:
 
 - `log` (default): the message is written to the API log. A send failure never fails account creation; the admin UI shows a copyable invite link.
 - `smtp`: OCI Email Delivery, port 587 STARTTLS. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (an approved sender).
@@ -91,7 +91,8 @@ function doPost(e) {
 ## Known gaps
 
 - Invite sending is sequential and unthrottled beyond the mailer; on the `webhook` provider a large bulk run may exceed the daily quota (rows are reported as not sent).
-- Playwright does not cover the bulk, settings, classes or requests pages yet; they are covered by API integration tests only.
+- Playwright covers invite onboarding and the change-request flow, but not the bulk, settings or classes pages; those are covered by API integration tests only.
+- Staging always runs with `MAIL_PROVIDER=log` (no mail variables are passed by the deploy), so invites there are copy-link only.
 
 - No database backups on staging.
 - Playwright end-to-end tests do not run in CI.
