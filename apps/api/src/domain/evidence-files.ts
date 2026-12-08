@@ -156,6 +156,9 @@ function isoMedia(b: Uint8Array, declared: string | undefined, quicktime: boolea
   return pick(['video/mp4', 'audio/mp4', 'video/quicktime'], declared);
 }
 
+/** How many compatible brands of an ftyp box are checked. */
+const MAX_COMPATIBLE_BRANDS = 64;
+
 /** QuickTime files written without an ftyp box start straight with one of these atoms. */
 const QUICKTIME_LEADING_ATOMS = new Set(['moov', 'mdat', 'wide', 'free', 'skip', 'pnot']);
 
@@ -184,9 +187,11 @@ export function sniffEvidenceFile(b: Uint8Array, declaredType?: string): Sniffed
     if (size < 16 || size > b.length || size % 4 !== 0) return null;
     const major = ascii(b, 8, 12);
     if (IMAGE_BRANDS.has(major)) return null;
-    const brands = [major];
-    for (let p = 16; p + 4 <= size; p += 4) brands.push(ascii(b, p, p + 4));
-    if (!brands.some((brand) => MEDIA_BRANDS.has(brand))) return null;
+    // Real ftyp boxes list a handful of brands; cap the scan so a huge declared box cannot cost a loop over the whole file.
+    let media = MEDIA_BRANDS.has(major);
+    const end = Math.min(size, 16 + 4 * MAX_COMPATIBLE_BRANDS);
+    for (let p = 16; !media && p + 4 <= end; p += 4) media = MEDIA_BRANDS.has(ascii(b, p, p + 4));
+    if (!media) return null;
     if (major === 'M4A ' || major === 'M4B ') return fixed('audio/mp4');
     return isoMedia(b, declaredType, major === 'qt  ');
   }
