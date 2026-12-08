@@ -7,6 +7,7 @@ import {
 } from '@service-learning/validation';
 import { HttpError } from '../../errors';
 import { rateLimitByUser } from '../../rate-limit/middleware';
+import { inflightByteBudget } from '../../rate-limit/inflight';
 import type { Env } from '../../shared/env';
 import type { ValidationHook } from '../../shared/validation-hook';
 import type { AppContext } from '../../shared/app-context';
@@ -27,7 +28,18 @@ type Deps = {
   ctx: AppContext;
 };
 
+/** Bodies for one evidence upload: the largest file plus a little headroom for multipart framing. */
+const EVIDENCE_MAX_BODY_BYTES = EVIDENCE_MAX_BYTES + 64 * 1024;
+/**
+ * Memory all evidence uploads may hold at once. Staging caps the API container at 300 MiB, so this keeps
+ * about half of it for everything else: one 50 MB video (counted twice: raw body and decoded copy) plus
+ * photos alongside it; further uploads wait for a 503 with Retry-After.
+ */
+const EVIDENCE_INFLIGHT_BUDGET_BYTES = 150 * 1024 * 1024;
+
 export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook, ctx }: Deps) {
+  const evidenceUploadBudget = inflightByteBudget({ budgetBytes: EVIDENCE_INFLIGHT_BUDGET_BYTES, maxRequestBytes: EVIDENCE_MAX_BODY_BYTES });
+
   // ---- Community (partner) details: 1:1 with the project, keyed by the project in the URL ----
   app.put('/api/projects/:id/community', authMiddleware, roleMiddleware(['STUDENT', 'ADMIN']),
     zValidator('param', uuidParamSchema, validationHook), zValidator('json', upsertCommunitySchema, validationHook),
@@ -67,8 +79,10 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
   // ---- Evidence ----
   app.post('/api/field-visits/:id/evidence', authMiddleware, roleMiddleware(['STUDENT']), rateLimitByUser('upload'),
     zValidator('param', uuidParamSchema, validationHook),
-    // Streaming size cap (does not trust Content-Length); a little headroom for multipart framing.
-    bodyLimit({ maxSize: EVIDENCE_MAX_BYTES + 64 * 1024, onError: (c) => c.json({ error: 'File is too large', code: 'FILE_TOO_LARGE' }, 413) }),
+    // Reserve memory before any body byte is read; refuse with 503 + Retry-After when too much is in flight.
+    evidenceUploadBudget,
+    // Streaming size cap (does not trust Content-Length).
+    bodyLimit({ maxSize: EVIDENCE_MAX_BODY_BYTES, onError: (c) => c.json({ error: 'File is too large', code: 'FILE_TOO_LARGE' }, 413) }),
     async (c) => {
       const { id: visitId } = c.req.valid('param');
       const user = c.get('user');

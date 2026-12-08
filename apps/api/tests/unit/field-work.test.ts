@@ -44,7 +44,7 @@ describe('sniffEvidenceFile', () => {
   });
   it('recognises video and audio containers', () => {
     const enc = (s: string) => new TextEncoder().encode(s);
-    const ftyp = (brand: string) => Uint8Array.from([0, 0, 0, 0x20, ...enc('ftyp'), ...enc(brand)]);
+    const ftyp = (brand: string) => Uint8Array.from([0, 0, 0, 16, ...enc('ftyp'), ...enc(brand), 0, 0, 0, 0]);
     const ebml = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84, ...enc('webm')]);
     expect(sniffEvidenceFile(b(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x41, 0x56, 0x45))).toEqual({ mimeType: 'audio/wav', type: 'AUDIO' });
     expect(sniffEvidenceFile(enc('OggS\0\x02'))).toEqual({ mimeType: 'audio/ogg', type: 'AUDIO' });
@@ -63,6 +63,50 @@ describe('sniffEvidenceFile', () => {
     expect(sniffEvidenceFile(ebml, 'video/mp4')).toEqual({ mimeType: 'video/webm', type: 'VIDEO' });
     expect(sniffEvidenceFile(Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]))).toBeNull(); // EBML without a webm/matroska DocType
   });
+  describe('track headers decide sound versus picture', () => {
+    const enc = (s: string) => [...new TextEncoder().encode(s)];
+    const be32 = (n: number) => [(n >>> 24) & 0xff, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff];
+    const box = (type: string, ...payload: number[]) => [...be32(8 + payload.length), ...enc(type), ...payload];
+    const hdlr = (handler: string) => box('hdlr', 0, 0, 0, 0, ...enc('mhlr'), ...enc(handler), ...new Array(12).fill(0));
+    const moov = (...handlers: string[]) => box('moov', ...handlers.flatMap((h) => box('trak', ...box('mdia', ...hdlr(h)))));
+    const ftypBox = (major: string) => box('ftyp', ...enc(major), 0, 0, 0, 0, ...enc(major));
+    const iso = (...parts: number[][]) => Uint8Array.from(parts.flat());
+    // EBML element with a one-byte size (payload < 127 bytes).
+    const el = (id: number[], ...payload: number[]) => [...id, 0x80 | payload.length, ...payload];
+    const webm = (...trackTypes: number[]) => Uint8Array.from([
+      ...el([0x1a, 0x45, 0xdf, 0xa3], ...el([0x42, 0x82], ...enc('webm'))),
+      ...el([0x18, 0x53, 0x80, 0x67], ...el([0x16, 0x54, 0xae, 0x6b], ...trackTypes.flatMap((t) => el([0xae], ...el([0x83], t))))),
+    ]);
+
+    it('reads WebM TrackType: video wins, audio-only stays audio whatever is declared', () => {
+      expect(sniffEvidenceFile(webm(1, 2))).toEqual({ mimeType: 'video/webm', type: 'VIDEO' });
+      expect(sniffEvidenceFile(webm(2))).toEqual({ mimeType: 'audio/webm', type: 'AUDIO' });
+      expect(sniffEvidenceFile(webm(2), 'video/webm')).toEqual({ mimeType: 'audio/webm', type: 'AUDIO' });
+      expect(sniffEvidenceFile(webm(1), 'audio/webm')).toEqual({ mimeType: 'video/webm', type: 'VIDEO' });
+    });
+
+    it('reads MP4 hdlr: vide means video, soun only means audio', () => {
+      expect(sniffEvidenceFile(iso(ftypBox('isom'), moov('soun', 'vide')))).toEqual({ mimeType: 'video/mp4', type: 'VIDEO' });
+      expect(sniffEvidenceFile(iso(ftypBox('isom'), moov('soun')), 'video/mp4')).toEqual({ mimeType: 'audio/mp4', type: 'AUDIO' });
+      expect(sniffEvidenceFile(iso(ftypBox('isom'), moov('vide')), 'video/quicktime')).toEqual({ mimeType: 'video/quicktime', type: 'VIDEO' });
+    });
+
+    it('rejects AVIF/HEIC images and an ftyp size that does not fit', () => {
+      expect(sniffEvidenceFile(iso(ftypBox('avif')))).toBeNull();
+      expect(sniffEvidenceFile(iso(ftypBox('heic')))).toBeNull();
+      expect(sniffEvidenceFile(iso(ftypBox('isom')).map((v, i) => (i === 3 ? 0xf0 : v)))).toBeNull(); // size past the end
+      expect(sniffEvidenceFile(iso(ftypBox('isom')).map((v, i) => (i === 3 ? 18 : v)))).toBeNull(); // not a multiple of 4
+      expect(sniffEvidenceFile(iso(ftypBox('abcd')))).toBeNull(); // no media brand
+    });
+
+    it('accepts QuickTime without ftyp only when a movie header is present', () => {
+      expect(sniffEvidenceFile(iso(moov('vide')))).toEqual({ mimeType: 'video/quicktime', type: 'VIDEO' });
+      expect(sniffEvidenceFile(iso(box('mdat', 1, 2, 3, 4), moov('vide')))).toEqual({ mimeType: 'video/quicktime', type: 'VIDEO' });
+      expect(sniffEvidenceFile(iso(box('free', ...enc('<script>alert(1)</script>'))))).toBeNull();
+      expect(sniffEvidenceFile(iso([0, 0, 0, 4], enc('free')))).toBeNull(); // impossible first size
+    });
+  });
+
   it('rejects everything else, including RIFF that is not WEBP or WAVE, truncated headers, empty input, SVG/HTML/scripts/executables', () => {
     const enc = (s: string) => new TextEncoder().encode(s);
     expect(sniffEvidenceFile(b(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x41, 0x56, 0x49, 0x20))).toBeNull(); // RIFF AVI

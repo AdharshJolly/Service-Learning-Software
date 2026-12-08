@@ -1,65 +1,46 @@
-// Mirrors EVIDENCE_* in packages/validation (kept local so the browser bundle does not pull in zod).
-// UI pre-checks only: the API is authoritative and re-validates the file's real content and size.
-export type EvidenceKind = 'PHOTO' | 'DOCUMENT' | 'VIDEO' | 'AUDIO';
+// The evidence contract (kinds, caps, MIME types and aliases) comes from the shared zod-free module, so the
+// web pre-checks and the API accept the same declared types. UI pre-checks only: the API is authoritative and
+// re-validates the file's real content and size.
+import {
+  EVIDENCE_ALLOWED_MIME_TYPES,
+  EVIDENCE_EXTENSION_TYPES,
+  EVIDENCE_MAX_BYTES_BY_KIND,
+  EVIDENCE_MIME_KINDS,
+  isUndeclaredMimeType,
+  normalizeEvidenceMimeType,
+  type EvidenceKind,
+} from '@service-learning/validation/evidence';
+
+export {
+  EVIDENCE_ALLOWED_MIME_TYPES,
+  EVIDENCE_MAX_BYTES,
+  EVIDENCE_MAX_BYTES_BY_KIND,
+  EVIDENCE_MIME_KINDS,
+  normalizeEvidenceMimeType,
+} from '@service-learning/validation/evidence';
+export type { EvidenceKind, EvidenceMimeType } from '@service-learning/validation/evidence';
 
 const MB = 1024 * 1024;
-
-export const EVIDENCE_MAX_BYTES_BY_KIND: Record<EvidenceKind, number> = {
-  PHOTO: 5 * MB,
-  DOCUMENT: 5 * MB,
-  AUDIO: 15 * MB,
-  VIDEO: 50 * MB,
-};
-
-export const EVIDENCE_MAX_BYTES = EVIDENCE_MAX_BYTES_BY_KIND.VIDEO;
-
-export const EVIDENCE_MIME_KINDS = {
-  'image/jpeg': 'PHOTO',
-  'image/png': 'PHOTO',
-  'image/webp': 'PHOTO',
-  'application/pdf': 'DOCUMENT',
-  'video/webm': 'VIDEO',
-  'video/mp4': 'VIDEO',
-  'video/quicktime': 'VIDEO',
-  'audio/webm': 'AUDIO',
-  'audio/ogg': 'AUDIO',
-  'audio/mpeg': 'AUDIO',
-  'audio/mp4': 'AUDIO',
-  'audio/wav': 'AUDIO',
-} as const satisfies Record<string, EvidenceKind>;
-
-export type EvidenceMimeType = keyof typeof EVIDENCE_MIME_KINDS;
-
-export const EVIDENCE_ALLOWED_MIME_TYPES = Object.keys(EVIDENCE_MIME_KINDS) as EvidenceMimeType[];
-
-const MIME_ALIASES: Record<string, EvidenceMimeType> = {
-  'image/jpg': 'image/jpeg',
-  'audio/x-m4a': 'audio/mp4',
-  'audio/m4a': 'audio/mp4',
-  'audio/aac': 'audio/mp4',
-  'audio/mp3': 'audio/mpeg',
-  'audio/x-wav': 'audio/wav',
-  'audio/wave': 'audio/wav',
-  'video/x-m4v': 'video/mp4',
-  'application/ogg': 'audio/ogg',
-};
-
-/** Strips codec parameters and maps browser aliases to the canonical type, or null when unsupported. */
-export function normalizeEvidenceMimeType(declared: string | null | undefined): EvidenceMimeType | null {
-  if (!declared) return null;
-  const base = declared.split(';')[0]!.trim().toLowerCase();
-  if (base in EVIDENCE_MIME_KINDS) return base as EvidenceMimeType;
-  return MIME_ALIASES[base] ?? null;
-}
 
 export function evidenceKindOf(declared: string | null | undefined): EvidenceKind | null {
   const mime = normalizeEvidenceMimeType(declared);
   return mime ? EVIDENCE_MIME_KINDS[mime] : null;
 }
 
+/**
+ * The kind of a chosen file. A declared type decides; when the browser gives none (or the generic binary
+ * type), the extension is used. 'unknown' means neither tells us, so the server decides from the bytes.
+ */
+export function evidenceKindOfFile(file: Pick<File, 'name' | 'type'>): EvidenceKind | 'unknown' | null {
+  if (!isUndeclaredMimeType(file.type)) return evidenceKindOf(file.type);
+  const ext = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : '';
+  const mime = EVIDENCE_EXTENSION_TYPES[ext];
+  return mime ? EVIDENCE_MIME_KINDS[mime] : 'unknown';
+}
+
 export const EVIDENCE_ACCEPT_ATTRIBUTE = [
   ...EVIDENCE_ALLOWED_MIME_TYPES,
-  '.jpg', '.jpeg', '.png', '.webp', '.pdf', '.webm', '.mp4', '.mov', '.m4a', '.mp3', '.ogg', '.wav',
+  ...Object.keys(EVIDENCE_EXTENSION_TYPES).map((ext) => `.${ext}`),
 ].join(',');
 
 export function formatMegabytes(bytes: number): string {
