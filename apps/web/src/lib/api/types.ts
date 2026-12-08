@@ -7,8 +7,6 @@ export interface StudentProfile {
   userId: string;
   rollNumber: string;
   name: string;
-  programme: string | null;
-  department: string | null;
   section: string | null;
   /** The team this student is in; only the admin student list sends it (null when unplaced). */
   teamId?: string | null;

@@ -137,8 +137,20 @@ describe('TeamRequestsPage', () => {
     expect(mockApi.getTeamChangeRequests).toHaveBeenCalledWith('PENDING');
 
     await user.click(screen.getByRole('button', { name: 'Approve and move Asha Rao' }));
-    await waitFor(() => expect(mockApi.approveTeamChangeRequest).toHaveBeenCalledWith('r1'));
+    await waitFor(() => expect(mockApi.approveTeamChangeRequest).toHaveBeenCalledWith('r1', undefined));
     await waitFor(() => expect(mockApi.getTeamChangeRequests).toHaveBeenCalledTimes(2));
+  });
+
+  it('sends an optional note with the approval', async () => {
+    mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [makeRequest()], pendingCount: 1 });
+    mockApi.approveTeamChangeRequest.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TeamRequestsPage />);
+    await screen.findByTestId('request-r1');
+
+    await user.type(screen.getByLabelText('Note to faculty for Asha Rao (optional)'), '  Moved for lab timing  ');
+    await user.click(screen.getByRole('button', { name: 'Approve and move Asha Rao' }));
+    await waitFor(() => expect(mockApi.approveTeamChangeRequest).toHaveBeenCalledWith('r1', 'Moved for lab timing'));
   });
 
   it('rejects with a note, and can cancel the reject form', async () => {

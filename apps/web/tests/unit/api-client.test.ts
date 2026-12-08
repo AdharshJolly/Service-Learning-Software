@@ -134,6 +134,18 @@ describe('api client', () => {
     window.removeEventListener(SESSION_ENDED_EVENT, seen);
   });
 
+  it('pages through every team for pickers', async () => {
+    const page = (n: number, ids: string[]) => ({ body: { teams: ids.map((id) => ({ id })), total: 201, page: n, pageSize: 100 } });
+    queue.push(page(1, ['a']), page(2, ['b']), page(3, ['c']));
+    const teams = await api.getAllTeamOverview({ cycleId: 'cy' });
+    expect(teams.map((t) => t.id)).toEqual(['a', 'b', 'c']);
+    expect(calls.map((c) => c.url.replace('http://api.test', ''))).toEqual([
+      '/api/admin/teams?cycleId=cy&page=1&pageSize=100',
+      '/api/admin/teams?cycleId=cy&page=2&pageSize=100',
+      '/api/admin/teams?cycleId=cy&page=3&pageSize=100',
+    ]);
+  });
+
   it('builds query strings and encodes ids', async () => {
     await api.listNotifications({ limit: 5, cursor: 'c1' });
     await api.listNotifications();

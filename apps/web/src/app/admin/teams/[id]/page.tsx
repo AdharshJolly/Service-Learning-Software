@@ -121,8 +121,8 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
     setDlg({ kind: 'move', student });
     if (teams) return;
     const gen = teamsGen.current;
-    api.getTeamOverview({ pageSize: 100 })
-      .then((o) => { if (gen === teamsGen.current) setTeams(o.teams); })
+    api.getAllTeamOverview()
+      .then((all) => { if (gen === teamsGen.current) setTeams(all); })
       // Left unloaded (null) so opening Move again retries the request.
       .catch((e: unknown) => {
         if (gen !== teamsGen.current) return;
