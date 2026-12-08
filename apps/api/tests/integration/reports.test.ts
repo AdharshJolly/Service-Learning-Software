@@ -4,7 +4,7 @@ import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { schema, sql, eq } from '@service-learning/db';
 import { resetAndSeed, FX, withDb } from '../support/fixtures';
-import { call, login, mutate, type Session } from '../support/http';
+import { API_ORIGIN, APP_ORIGIN, call, login, mutate, type Session } from '../support/http';
 import { arrangeFieldWork, fileBytes, makeEvidence, makeVisit } from '../support/field-work';
 import { rows } from '../support/domain';
 import { pdfText, pptxText } from '../support/report-extract';
@@ -643,8 +643,8 @@ describe('schema versioning', () => {
 // A raw (non-JSON) POST body, as a hostile or broken client would send.
 async function app_postRaw(s: Session, raw: string) {
   const { app } = await import('../../src/app');
-  return app.request('https://api.service-learning.test/api/reports', {
-    method: 'POST', headers: { Origin: 'https://app.service-learning.test', Cookie: s.cookie, 'X-CSRF-Token': s.csrf, 'Content-Type': 'application/json' }, body: raw,
+  return app.request(`${API_ORIGIN}/api/reports`, {
+    method: 'POST', headers: { Origin: APP_ORIGIN, Cookie: s.cookie, 'X-CSRF-Token': s.csrf, 'Content-Type': 'application/json' }, body: raw,
   });
 }
 // (type re-export so ReportDto is referenced by the service contract tests above)

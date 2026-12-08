@@ -48,6 +48,9 @@ services:
   clamav:
     image: clamav/clamav:1.4
     profiles: ["scan", "full"]
+    environment:
+      # Video evidence can be 50 MB; clamd rejects larger streams and the API then refuses the upload.
+      CLAMD_CONF_StreamMaxLength: 64M
     ports:
       - "127.0.0.1:3310:3310"
     volumes:
@@ -67,6 +70,7 @@ services:
     profiles: ["https", "full"]
     environment:
       UPSTREAM_HOST: host.docker.internal
+      LOCAL_DOMAIN: ${LOCAL_DOMAIN:-sl.localhost}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

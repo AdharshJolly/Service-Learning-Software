@@ -2,15 +2,15 @@ import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { API as API_URL, APP as APP_URL, HOST_RESOLVER_RULES } from './e2e/support/origins';
 
 /**
  * Browser-level E2E / security tests for the two-origin deployment:
- *   Browser -> https://app.service-learning.test (Next.js) -> https://api.service-learning.test (Hono) -> PostgreSQL
+ *   Browser -> https://app.<LOCAL_DOMAIN> (Next.js) -> https://api.<LOCAL_DOMAIN> (Hono) -> PostgreSQL
+ * The origins come from e2e/support/origins.ts (LOCAL_DOMAIN, default sl.localhost).
  * Prerequisites (see docs/local-https.md, docs/testing.md): Postgres running, Caddy running with
  * infra/caddy/Caddyfile. Playwright starts the API (against the isolated *_test database) and Next.js.
  */
-const APP_URL = 'https://app.service-learning.test';
-const API_URL = 'https://api.service-learning.test';
 const TEST_DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/service_learning_test';
 
@@ -36,8 +36,8 @@ export default defineConfig({
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     launchOptions: {
-      // Resolve the .test hosts to loopback without needing a hosts-file entry (Chromium only).
-      args: ['--host-resolver-rules=MAP app.service-learning.test 127.0.0.1,MAP api.service-learning.test 127.0.0.1,MAP evil.service-learning.test 127.0.0.1'],
+      // Resolve the E2E hosts to loopback without needing a hosts-file entry (Chromium only).
+      args: [`--host-resolver-rules=${HOST_RESOLVER_RULES}`],
     },
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],

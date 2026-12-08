@@ -32,7 +32,19 @@ export interface ChartDatum {
   value: number;
 }
 
-export function BarChart({ data, label, height = 160 }: Readonly<{ data: ChartDatum[]; label: string; height?: number }>) {
+export function BarChart({
+  data,
+  label,
+  height = 160,
+  emptyText = 'No data yet',
+}: Readonly<{ data: ChartDatum[]; label: string; height?: number; emptyText?: string }>) {
+  if (data.every((d) => d.value === 0)) {
+    return (
+      <p className="flex items-center justify-center text-body text-foreground-muted" style={{ minHeight: height / 2 }}>
+        {emptyText}
+      </p>
+    );
+  }
   const max = Math.max(1, ...data.map((d) => d.value));
   const w = 100 / Math.max(6, data.length); // few bars stay slim instead of filling the card
   return (
@@ -45,7 +57,7 @@ export function BarChart({ data, label, height = 160 }: Readonly<{ data: ChartDa
       </svg>
       <div className="mt-2 flex text-caption text-foreground-muted" aria-hidden="true">
         {data.map((d) => (
-          <span key={d.label} className="truncate text-center" style={{ width: `${w}%` }}>{d.label}</span>
+          <span key={d.label} className="break-words px-0.5 text-center leading-tight" style={{ width: `${w}%` }}>{d.label}</span>
         ))}
       </div>
       <table className="sr-only">

@@ -23,11 +23,12 @@ const { mockApi, MockApiError, push } = vi.hoisted(() => {
       createProject: vi.fn(),
       updateProject: vi.fn(),
       updateProjectStatus: vi.fn(),
+      upsertCommunity: vi.fn(),
     },
   };
 });
 
-vi.mock('@/lib/api', () => ({ api: mockApi, ApiError: MockApiError }));
+vi.mock('@/lib/api', () => ({ api: mockApi, ApiError: MockApiError, notifyMeChanged: vi.fn() }));
 const stableRouter = { push };
 vi.mock('next/navigation', () => ({ useRouter: () => stableRouter }));
 vi.mock('next/link', () => ({
@@ -72,8 +73,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
   window.location.hash = '';
-  mockApi.getMe.mockResolvedValue({ user: { id: 'stu1', profile: { name: 'Asha Rao' } } });
-  mockApi.getTeams.mockResolvedValue({ teams: [{ id: 't1', name: 'Team Alpha' }] });
+  mockApi.getMe.mockResolvedValue({ user: { id: 'stu1', teamId: 't1', profile: { name: 'Asha Rao' } } });
 });
 
 describe('StudentProgressPage', () => {
@@ -83,13 +83,13 @@ describe('StudentProgressPage', () => {
   const field = (name: string) => document.querySelector(`[name="${name}"]`) as HTMLInputElement;
 
   it('reports a student with no team', async () => {
-    mockApi.getTeams.mockResolvedValue({ teams: [] });
+    mockApi.getMe.mockResolvedValue({ user: { id: 'stu1', teamId: null, profile: { name: 'Asha Rao' } } });
     render(<StudentProgressPage />);
     expect(await screen.findByText(/No assigned team found/)).toBeInTheDocument();
   });
 
   it('shows a load failure and retries', async () => {
-    mockApi.getTeams.mockRejectedValueOnce(new Error('boom'));
+    mockApi.getMe.mockRejectedValueOnce(new Error('boom'));
     progress([]);
     const user = userEvent.setup();
     render(<StudentProgressPage />);
@@ -225,13 +225,13 @@ describe('StudentDashboard', () => {
     status: 'IN_PROGRESS',
     ...over,
   });
-  function dashboard(proj: unknown, weeks: unknown[] = [], updates: unknown[] = []) {
-    mockApi.getTeam.mockResolvedValue({ team: { id: 't1', name: 'Team Alpha' }, project: proj });
+  function dashboard(proj: unknown, weeks: unknown[] = [], updates: unknown[] = [], community: unknown = null) {
+    mockApi.getTeam.mockResolvedValue({ team: { id: 't1', name: 'Team Alpha' }, project: proj, community });
     mockApi.getWeeklyUpdates.mockResolvedValue({ weeks, updates, reviews: [] });
   }
 
   it('shows an empty state when the student has no team', async () => {
-    mockApi.getTeams.mockResolvedValue({ teams: [] });
+    mockApi.getMe.mockResolvedValue({ user: { id: 'stu1', teamId: null, profile: { name: 'Asha Rao' } } });
     render(<StudentDashboard />);
     expect(await screen.findByText('No team yet')).toBeInTheDocument();
   });
@@ -244,7 +244,7 @@ describe('StudentDashboard', () => {
 
   it('shows an error and retries', async () => {
     mockApi.getMe.mockRejectedValueOnce(new Error('down'));
-    mockApi.getTeams.mockResolvedValue({ teams: [] });
+    mockApi.getMe.mockResolvedValue({ user: { id: 'stu1', teamId: null, profile: { name: 'Asha Rao' } } });
     const user = userEvent.setup();
     render(<StudentDashboard />);
     await user.click(await screen.findByRole('button', { name: /retry|try again/i }));
@@ -253,16 +253,21 @@ describe('StudentDashboard', () => {
 
   it('lets a team with no project propose one', async () => {
     dashboard(null);
-    mockApi.createProject.mockResolvedValue({});
+    mockApi.createProject.mockResolvedValue({ project: { id: 'p1' } });
+    mockApi.upsertCommunity.mockResolvedValue({});
     const user = userEvent.setup();
     render(<StudentDashboard />);
     expect(await screen.findByText('Propose a project')).toBeInTheDocument();
     expect(screen.getByText('Welcome back, Asha')).toBeInTheDocument();
     await user.type(document.querySelector('[name="title"]') as HTMLInputElement, 'My idea');
     await user.type(document.querySelector('[name="description"]') as HTMLTextAreaElement, 'Details');
+    await user.type(document.querySelector('[name="communityName"]') as HTMLInputElement, 'Helping Hands');
     await user.click(screen.getByRole('button', { name: 'Submit proposal' }));
     await waitFor(() =>
       expect(mockApi.createProject).toHaveBeenCalledWith({ teamId: 't1', title: 'My idea', description: 'Details' }),
+    );
+    await waitFor(() =>
+      expect(mockApi.upsertCommunity).toHaveBeenCalledWith('p1', { name: 'Helping Hands', location: '', contactInfo: '' }),
     );
   });
 
@@ -274,13 +279,15 @@ describe('StudentDashboard', () => {
     await screen.findByText('Propose a project');
     await user.type(document.querySelector('[name="title"]') as HTMLInputElement, 'X');
     await user.type(document.querySelector('[name="description"]') as HTMLTextAreaElement, 'Y');
+    await user.type(document.querySelector('[name="communityName"]') as HTMLInputElement, 'NGO');
     await user.click(screen.getByRole('button', { name: 'Submit proposal' }));
     expect(await screen.findByText('Title taken')).toBeInTheDocument();
   });
 
   it('resubmits a rejected proposal with the faculty feedback shown', async () => {
-    dashboard(project({ status: 'REJECTED', feedback: 'Too vague' }));
+    dashboard(project({ status: 'REJECTED', feedback: 'Too vague' }), [], [], { id: 'c1', name: 'Helping Hands', location: null, contactInfo: null });
     mockApi.updateProject.mockResolvedValue({});
+    mockApi.upsertCommunity.mockResolvedValue({});
     mockApi.updateProjectStatus.mockResolvedValue({});
     const user = userEvent.setup();
     render(<StudentDashboard />);
@@ -288,6 +295,8 @@ describe('StudentDashboard', () => {
     expect(screen.getByText('Too vague')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Resubmit proposal' }));
     await waitFor(() => expect(mockApi.updateProject).toHaveBeenCalledWith('p1', expect.any(Object)));
+    expect(mockApi.upsertCommunity).toHaveBeenCalledWith('p1', expect.objectContaining({ name: 'Helping Hands' }));
+    expect(mockApi.upsertCommunity).toHaveBeenCalledWith('p1', expect.objectContaining({ name: 'Helping Hands' }));
     expect(mockApi.updateProjectStatus).toHaveBeenCalledWith('p1', { status: 'PROPOSED' });
   });
 

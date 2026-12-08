@@ -49,6 +49,7 @@ test.describe('student workflow', () => {
     await uiLogin(page, USERS.studentA.email);
     await expect(page.getByText('Please narrow the scope')).toBeVisible();
     await page.getByLabel('Project Title').fill('Project A (revised)');
+    await page.getByLabel(/Community \/ NGO partner name/).fill('Community A');
     await page.getByRole('button', { name: /resubmit proposal/i }).click();
     await expect(page.getByRole('heading', { name: 'Project A (revised)' })).toBeVisible();
     await expect(page.getByText('Proposed', { exact: true }).first()).toBeVisible();

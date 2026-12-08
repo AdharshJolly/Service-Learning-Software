@@ -45,9 +45,10 @@ const withEvidence = (list: FieldVisit[], visitId: string, evidence: Evidence) =
   list.map((visit) => (visit.id === visitId ? { ...visit, evidence: [...visit.evidence, evidence] } : visit));
 
 async function fetchTeamAndVisits(): Promise<{ team: TeamDetail | null; visits: FieldVisit[] }> {
-  const { teams } = await api.getTeams();
-  if (!teams[0]) return { team: null, visits: [] };
-  const detail = await api.getTeam(teams[0].id);
+  // /me (cached per session) carries the team id, so no /api/teams lookup is needed.
+  const { user } = await api.getMe();
+  if (!user.teamId) return { team: null, visits: [] };
+  const detail = await api.getTeam(user.teamId);
   const visits = detail.project ? (await api.getFieldVisits(detail.project.id)).visits : [];
   return { team: detail, visits };
 }
@@ -163,12 +164,12 @@ export default function StudentVisitsPage() {
         <StatusBadge status={project.status} />
       </PageHeader>
 
-      <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid grid-cols-1 items-start gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div>
           <CommunityCard projectId={project.id} community={team.community} canEdit={flags.canEditCommunity} onSaved={load} />
         </div>
 
-        <div>
+        <div className="space-y-10">
           <Section title="Record a visit" description="Date, purpose and evidence">
             {recordPanel}
             {flags.canRecordVisits && <EvidenceNotice text={evidenceNotice} />}

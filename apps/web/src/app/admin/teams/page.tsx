@@ -54,12 +54,12 @@ function TeamRow({ team: t }: Readonly<{ team: TeamOverviewPage['teams'][number]
   const statusLabel = t.projectStatus ? (PROJECT_LABEL[t.projectStatus] ?? t.projectStatus) : 'No project';
   return (
     <TableRow data-testid={`team-row-${t.name}`}>
-      <TableCell>
+      <TableCell className="min-w-40">
         <Link href={`/admin/teams/${t.id}`} className="text-sm font-semibold text-foreground underline-offset-2 hover:underline">{t.name}</Link>
         <p className="mt-1 text-caption text-foreground-muted">{t.cycleName}</p>
       </TableCell>
-      <TableCell><FillBadges fill={t.fill} /></TableCell>
-      <TableCell><MemberList members={t.members} /></TableCell>
+      <TableCell className="min-w-32"><FillBadges fill={t.fill} /></TableCell>
+      <TableCell className="min-w-64"><MemberList members={t.members} /></TableCell>
       <TableCell>{t.faculty.length ? t.faculty.map((f) => f.name).join(', ') : <span className="text-sm text-foreground-muted">Not assigned</span>}</TableCell>
       <TableCell>
         <div className="flex flex-wrap items-center gap-1">
@@ -207,7 +207,7 @@ export default function AdminTeamsPage() {
           {total === 0 ? '0 teams' : `Showing ${from}–${to} of ${total.toLocaleString()} teams`}
         </p>
         <div className="flex items-center gap-3">
-          <Select aria-label="Rows per page" value={String(pageSize)} onChange={(e) => updateQuery({ pageSize: e.target.value })} className="w-28">
+          <Select aria-label="Rows per page" value={String(pageSize)} onChange={(e) => updateQuery({ pageSize: e.target.value })} className="w-32">
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} / page</option>)}
           </Select>
           <Button variant="outline" size="sm" disabled={result.page <= 1 || fetching} onClick={() => updateQuery({ page: String(result.page - 1) }, true)} aria-label="Previous page">

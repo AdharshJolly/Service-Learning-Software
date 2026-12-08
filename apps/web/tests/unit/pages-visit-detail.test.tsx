@@ -150,9 +150,10 @@ describe('StudentVisitDetailPage', () => {
     expect(screen.queryByRole('form', { name: 'Attach evidence' })).not.toBeInTheDocument();
   });
 
-  it('edits the visit, saves and reloads', async () => {
+  it('edits the visit and shows the saved values without refetching', async () => {
     setup();
-    mockApi.updateFieldVisit.mockResolvedValue({});
+    const base = detail().visit;
+    mockApi.updateFieldVisit.mockResolvedValue({ visit: { ...base, title: 'Follow-up', updatedAt: '2026-03-02T08:00:00.000Z', createdByName: undefined, evidence: undefined } });
     const user = userEvent.setup();
     render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
@@ -163,8 +164,13 @@ describe('StudentVisitDetailPage', () => {
     await waitFor(() => expect(mockApi.updateFieldVisit).toHaveBeenCalledTimes(1));
     expect(mockApi.updateFieldVisit.mock.calls[0][0]).toBe('v1');
     expect(mockApi.updateFieldVisit.mock.calls[0][1]).toMatchObject({ title: 'Follow-up' });
-    await waitFor(() => expect(mockApi.getFieldVisit).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('heading', { name: 'Follow-up', level: 1 })).toBeInTheDocument();
+    expect(screen.getByText(/last edited/)).toBeInTheDocument();
+    // The bare PATCH row carries no author or evidence: what was on screen is kept.
+    expect(screen.getByText(/Recorded .* by Asha Rao/)).toBeInTheDocument();
+    expect(screen.getByText('No evidence attached yet.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    expect(mockApi.getFieldVisit).toHaveBeenCalledTimes(1);
   });
 
   it('leaves edit mode on cancel without saving', async () => {
@@ -177,7 +183,7 @@ describe('StudentVisitDetailPage', () => {
     expect(mockApi.updateFieldVisit).not.toHaveBeenCalled();
   });
 
-  it('offers deletion only for evidence the student uploaded, then reloads', async () => {
+  it('offers deletion only for evidence the student uploaded, then drops it locally', async () => {
     setup(detail({}, { evidence: [evidence(), evidence({ id: 'e2', fileName: 'other.jpg', uploadedById: 'someone-else' })] }));
     mockApi.deleteEvidence.mockResolvedValue(undefined);
     const user = userEvent.setup();
@@ -186,7 +192,9 @@ describe('StudentVisitDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Delete other.jpg' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Confirm delete' }));
     await waitFor(() => expect(mockApi.deleteEvidence).toHaveBeenCalledWith('e1'));
-    await waitFor(() => expect(mockApi.getFieldVisit).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText('door.jpg')).not.toBeInTheDocument());
+    expect(screen.getByText('other.jpg')).toBeInTheDocument();
+    expect(mockApi.getFieldVisit).toHaveBeenCalledTimes(1);
   });
 
   it('focuses the evidence section when opened with its hash', async () => {

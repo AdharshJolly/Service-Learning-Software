@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { api, ApiError, SESSION_ENDED_EVENT } from '@/lib/api/client';
+import { api, ApiError, SESSION_ENDED_EVENT, notifyMeChanged, clearReferenceCache } from '@/lib/api/client';
 
 type Reply = { status?: number; body?: unknown; raw?: boolean };
 let calls: { url: string; init: RequestInit }[] = [];
@@ -18,6 +18,8 @@ function reply(r: Reply): Response {
 beforeEach(() => {
   calls = [];
   queue = [];
+  notifyMeChanged(); // drop the cached /api/me between tests
+  clearReferenceCache();
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     calls.push({ url, init });
     return reply(queue.shift() ?? { body: {} });
@@ -53,6 +55,61 @@ describe('api client', () => {
     await api.createTeam({} as never);
     expect(calls).toHaveLength(4);
     expect(calls[3].init.headers).toMatchObject({ 'X-CSRF-Token': 'b' });
+  });
+
+  it('shares one /api/me request between concurrent getMe callers and caches it', async () => {
+    notifyMeChanged();
+    calls = [];
+    queue.push({ body: { csrfToken: 'm', user: { id: 'u' } } });
+    const [a, b] = await Promise.all([api.getMe(), api.getMe()]);
+    await api.getMe();
+    expect(a).toBe(b);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('refetches /api/me after notifyMeChanged, a 401 or a failed request', async () => {
+    notifyMeChanged();
+    calls = [];
+    queue.push({ body: { csrfToken: 'a' } }, { body: { csrfToken: 'b' } });
+    await api.getMe();
+    notifyMeChanged();
+    await api.getMe();
+    expect(calls).toHaveLength(2);
+
+    queue.push({ status: 401, body: { error: 'no' } });
+    await api.getTeams().catch(() => undefined);
+    queue.push({ status: 500, body: { error: 'x' } }, { body: { csrfToken: 'c' } });
+    await api.getMe().catch(() => undefined);
+    await api.getMe();
+    expect(calls.filter((c) => c.url.endsWith('/api/me'))).toHaveLength(4);
+  });
+
+  it('caches cycles, faculty and students until a write succeeds', async () => {
+    await api.getMe(); // hold a CSRF token so the write below sends one request
+    calls = [];
+    queue.push({ body: { cycles: [1] } }, { body: { faculty: [] } });
+    const first = await api.getCycles();
+    await api.getCycles();
+    await Promise.all([api.getFaculty(), api.getFaculty()]);
+    expect(first).toEqual({ cycles: [1] });
+    expect(calls.map((c) => c.url)).toEqual(['http://api.test/api/cycles', 'http://api.test/api/faculty']);
+
+    queue.push({ body: { cycle: {} } }, { body: { cycles: [1, 2] } });
+    await api.createCycle({} as never);
+    expect(await api.getCycles()).toEqual({ cycles: [1, 2] });
+    expect(calls.filter((c) => c.url.endsWith('/api/cycles'))).toHaveLength(3);
+  });
+
+  it('does not cache a failed reference list and drops the cache when the session ends', async () => {
+    clearReferenceCache();
+    calls = [];
+    queue.push({ status: 500, body: { error: 'x' } }, { body: { students: [] } });
+    await api.getStudents().catch(() => undefined);
+    await api.getStudents();
+    queue.push({ status: 401, body: { error: 'no' } }, { body: { students: [] } });
+    await api.getTeams().catch(() => undefined);
+    await api.getStudents();
+    expect(calls.filter((c) => c.url.endsWith('/api/students'))).toHaveLength(3);
   });
 
   it('throws ApiError with message and code, and tolerates non-JSON bodies', async () => {

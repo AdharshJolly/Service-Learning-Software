@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, ApiError, type FieldVisitDetail } from '@/lib/api';
+import { api, ApiError, type FieldVisit, type FieldVisitDetail } from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Breadcrumbs } from '@/components/layout/breadcrumbs';
@@ -60,6 +60,10 @@ export default function StudentVisitDetailPage({ params }: Readonly<{ params: { 
 
   useEffect(() => { load(); }, [load]);
 
+  // Mutations patch local state from their own responses instead of refetching the whole visit.
+  const patchVisit = (change: (v: FieldVisit) => FieldVisit) =>
+    setData((d) => (d ? { ...d, visit: change(d.visit) } : d));
+
   const loadedVisitId = data?.visit.id;
   useEffect(() => {
     const focusEvidence = () => {
@@ -101,7 +105,12 @@ export default function StudentVisitDetailPage({ params }: Readonly<{ params: { 
         <CardContent className="pt-5">
           {editing ? (
             <VisitForm initial={visit} submitLabel="Save changes" onCancel={() => setEditing(false)}
-              onSubmit={async (body) => { await api.updateFieldVisit(visit.id, body); setEditing(false); await load(); }} />
+              onSubmit={async (body) => {
+                const { visit: saved } = await api.updateFieldVisit(visit.id, body);
+                // The PATCH returns the bare row: keep the author name and evidence already on screen.
+                patchVisit((v) => ({ ...v, title: saved.title, purpose: saved.purpose, outcome: saved.outcome, visitedAt: saved.visitedAt, updatedAt: saved.updatedAt }));
+                setEditing(false);
+              }} />
           ) : (
             <VisitSummary visit={visit} />
           )}
@@ -113,9 +122,12 @@ export default function StudentVisitDetailPage({ params }: Readonly<{ params: { 
         <EvidenceList
           evidence={visit.evidence}
           canDelete={(e) => canRecord && e.uploadedById === profileId}
-          onDelete={async (id) => { await api.deleteEvidence(id); await load(); }}
+          onDelete={async (id) => {
+            await api.deleteEvidence(id);
+            patchVisit((v) => ({ ...v, evidence: v.evidence.filter((e) => e.id !== id) }));
+          }}
         />
-        {canRecord && <EvidenceUploadForm visitId={visit.id} onUploaded={load} />}
+        {canRecord && <EvidenceUploadForm visitId={visit.id} onUploaded={(e) => patchVisit((v) => ({ ...v, evidence: [...v.evidence, e] }))} />}
       </section>
     </div>
   );

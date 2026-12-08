@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import type { Cycle, FacultyProfile, StudentProfile, TeamDetail, TeamOverviewRow } from '@/lib/api/types';
@@ -29,15 +29,15 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [detail, setDetail] = useState<TeamDetail | null>(null);
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [faculty, setFaculty] = useState<FacultyProfile[]>([]);
   const [students, setStudents] = useState<StudentProfile[]>([]);
-  const [assigned, setAssigned] = useState<Set<string>>(new Set());
-  const [teams, setTeams] = useState<TeamOverviewRow[]>([]);
-  const [fill, setFill] = useState<TeamOverviewRow['fill'] | null>(null);
+  // Other teams are only needed by the Move dialog, so they load when it opens (null = not loaded yet).
+  const [teams, setTeams] = useState<TeamOverviewRow[] | null>(null);
 
   const [teamName, setTeamName] = useState('');
   const [facultyId, setFacultyId] = useState('');
@@ -47,32 +47,37 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
   const [targetTeam, setTargetTeam] = useState('');
   const [nu, setNu] = useState({ name: '', email: '', registerNumber: '', className: '' });
 
+  // The team-specific data: the roster and the unassigned-student pool change with every action; cycles and faculty do not.
+  // Bumped whenever the team fills change, so an overview request started before that is dropped.
+  const teamsGen = useRef(0);
+  const applyTeam = useCallback((t: TeamDetail, s: { students: StudentProfile[] }) => {
+    setDetail(t);
+    setStudents(s.students);
+    teamsGen.current += 1;
+    setTeams(null); // team fills changed, so the Move dialog reloads them
+    setTeamName(t.team.name);
+    setFacultyId(t.faculty[0]?.id ?? '');
+    api.getSuggestedFaculty(params.id).then((r) => setSuggested(new Set(r.facultyIds))).catch(() => setSuggested(new Set()));
+  }, [params.id]);
+
   const load = useCallback(async () => {
     setError('');
     try {
-      const [t, c, f, s, overview] = await Promise.all([
+      const [t, c, f, s] = await Promise.all([
         api.getTeam(params.id),
         api.getCycles(),
         api.getFaculty(),
         api.getStudents(),
-        api.getTeamOverview({ pageSize: 100 }),
       ]);
-      setDetail(t);
       setCycles(c.cycles);
       setFaculty(f.faculty);
-      setStudents(s.students);
-      setTeams(overview.teams);
-      setAssigned(new Set(overview.teams.flatMap((x) => x.members.map((m) => m.studentId))));
-      setFill(overview.teams.find((x) => x.id === params.id)?.fill ?? null);
-      setTeamName(t.team.name);
-      setFacultyId(t.faculty[0]?.id ?? '');
-      api.getSuggestedFaculty(params.id).then((r) => setSuggested(new Set(r.facultyIds))).catch(() => setSuggested(new Set()));
+      applyTeam(t, s);
     } catch (e: unknown) {
       setError(msg(e, 'Failed to fetch data'));
     } finally {
       setLoading(false);
     }
-  }, [params.id]);
+  }, [params.id, applyTeam]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -80,15 +85,28 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
     setBusy(true);
     setActionError('');
     setNotice('');
+    setRefreshFailed(false);
     try {
       await fn();
-      if (close) setDlg(null);
-      setNotice(done);
-      await load();
     } catch (e: unknown) {
       setActionError(msg(e, 'Action failed'));
-    } finally {
       setBusy(false);
+      return;
+    }
+    if (close) setDlg(null);
+    setNotice(done);
+    await refresh();
+    setBusy(false);
+  };
+
+  /** Re-reads only what a mutation changes (the team and the student pool). A failure leaves a Reload, never a repeat of the saved change. */
+  const refresh = async () => {
+    try {
+      const [t, s] = await Promise.all([api.getTeam(params.id), api.getStudents()]);
+      applyTeam(t, s);
+      setRefreshFailed(false);
+    } catch {
+      setRefreshFailed(true);
     }
   };
 
@@ -96,9 +114,23 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
   if (error || !detail) return <ErrorState message={error || 'Team not found'} onRetry={load} />;
 
   const { team, members, project } = detail;
+  const fill = detail.fill ?? null;
   const cycle = cycles.find((c) => c.id === team.cycleId);
-  const unassigned = students.filter((s) => !assigned.has(s.id));
-  const otherTeams = teams.filter((t) => t.id !== team.id && !t.fill.full && !t.fill.overLimit && t.cycleStatus !== 'COMPLETED');
+  const unassigned = students.filter((s) => !s.teamId);
+  const openMove = (student: StudentProfile) => {
+    setDlg({ kind: 'move', student });
+    if (teams) return;
+    const gen = teamsGen.current;
+    api.getTeamOverview({ pageSize: 100 })
+      .then((o) => { if (gen === teamsGen.current) setTeams(o.teams); })
+      // Left unloaded (null) so opening Move again retries the request.
+      .catch((e: unknown) => {
+        if (gen !== teamsGen.current) return;
+        setTeams(null);
+        setActionError(msg(e, 'Could not load teams'));
+      });
+  };
+  const otherTeams = (teams ?? []).filter((t) => t.id !== team.id && !t.fill.full && !t.fill.overLimit && t.cycleStatus !== 'COMPLETED');
   const closeDlg = () => { setDlg(null); setActionError(''); setPickStudent(''); setTargetTeam(''); };
 
   return (
@@ -106,9 +138,15 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
       <PageHeader title={team.name} description={`${cycle?.name ?? 'Cycle'}. Only admins change the roster or the faculty.`} />
 
       {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
+      {refreshFailed && (
+        <InlineAlert tone="warning">
+          Saved, but the page could not refresh, so the list below may be out of date.{' '}
+          <Button variant="link" size="sm" className="h-auto p-0" disabled={busy} onClick={async () => { setBusy(true); await refresh(); setBusy(false); }}>Reload</Button>
+        </InlineAlert>
+      )}
       {actionError && !dlg && <InlineAlert tone="danger">{actionError}</InlineAlert>}
 
-      <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Section
           title="Members"
           description="Register number and class for each student"
@@ -132,7 +170,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
                   <TableHead>Name</TableHead>
                   <TableHead>Register number</TableHead>
                   <TableHead>Class</TableHead>
-                  <TableHead>Actions</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -145,13 +183,13 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
                     <TableCell className="tabular-nums">{m.rollNumber}</TableCell>
                     <TableCell>{m.section ?? ''}</TableCell>
                     <TableCell>
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap justify-end gap-1">
                         {team.leaderId !== m.id && (
                           <Button variant="ghost" size="sm" disabled={busy} onClick={() => run(() => api.updateTeam(team.id, { name: team.name, cycleId: team.cycleId, leaderId: m.id }), `${m.name} is now the leader.`, false)}>
                             Make leader
                           </Button>
                         )}
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDlg({ kind: 'move', student: m })}>Move</Button>
+                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => openMove(m)}>Move</Button>
                         <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDlg({ kind: 'remove', student: m })}>Remove</Button>
                       </div>
                     </TableCell>
@@ -199,9 +237,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
         </Section>
       </div>
 
-      <Section title="Report" description="Immutable PDF and presentation">
-        <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId: params.id }} />
-      </Section>
+      <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId: params.id }} />
 
       <Dialog open={dlg?.kind === 'add'} onOpenChange={(o) => !o && closeDlg()}>
         <DialogContent title="Add existing student" description="Only students without a team are listed.">
@@ -249,7 +285,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
         <DialogContent title={dlg?.kind === 'move' ? `Move ${dlg.student.name}` : 'Move student'} description="Only teams with room are listed.">
           <Field label="Target team">
             <Select value={targetTeam} onChange={(e) => setTargetTeam(e.target.value)}>
-              <option value="">Select a team...</option>
+              <option value="">{teams ? 'Select a team...' : 'Loading teams...'}</option>
               {otherTeams.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.fill.size} / {t.fill.max})</option>)}
             </Select>
           </Field>

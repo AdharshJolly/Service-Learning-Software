@@ -10,6 +10,8 @@ export interface StudentProfile {
   programme: string | null;
   department: string | null;
   section: string | null;
+  /** The team this student is in; only the admin student list sends it (null when unplaced). */
+  teamId?: string | null;
 }
 
 export interface FacultyProfile {
@@ -42,6 +44,10 @@ export interface SessionUser {
   email: string;
   role: Role;
   profile?: StudentProfile | FacultyProfile | null;
+  /** Students only: their team's project status, or null when there is no project yet. */
+  projectStatus?: ProjectStatus | null;
+  /** Students only: their team, so pages can skip the /api/teams lookup. */
+  teamId?: string | null;
 }
 
 export interface MeResponse {
@@ -101,6 +107,8 @@ export interface TeamDetail {
   availableTransitions?: ProjectStatus[];
   /** UI convenience only; the field-work routes enforce the same rules. */
   fieldWork?: FieldWorkFlags;
+  /** Size against the team limits. */
+  fill?: TeamOverviewRow['fill'];
 }
 
 /** A week of a project, counted from its start (rolling 7 days). `end` is when a submission starts counting as late. */
@@ -141,7 +149,7 @@ export interface FieldWorkFlags {
   canEditCommunity: boolean;
 }
 
-export type EvidenceType = 'PHOTO' | 'DOCUMENT';
+export type EvidenceType = 'PHOTO' | 'DOCUMENT' | 'VIDEO' | 'AUDIO';
 export type LocationSource = 'DEVICE' | 'MANUAL';
 
 /** Evidence metadata. Location and capture time are reported by the uploader and are not verified. */

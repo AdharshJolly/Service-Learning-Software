@@ -6,10 +6,22 @@ import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
 import { DateTimePicker } from '@/components/ui/date-picker';
-import { Camera, MapPin } from 'lucide-react';
+import { Camera, MapPin, Mic } from 'lucide-react';
 import { GeotagCamera } from './geotag-camera';
-import { EVIDENCE_ALLOWED_MIME_TYPES, EVIDENCE_MAX_BYTES } from '@/lib/api/limits';
+import { AudioRecorderPanel } from './media-recorder';
+import { EVIDENCE_ACCEPT_ATTRIBUTE, EVIDENCE_MAX_BYTES, EVIDENCE_MAX_BYTES_BY_KIND, evidenceKindOfFile, evidenceSizeProblem, formatMegabytes } from '@/lib/api/limits';
 import { api, type EvidenceItem, type LocationSource } from '@/lib/api';
+
+const UNSUPPORTED_TYPE_MESSAGE = 'Only photos (JPEG, PNG, WebP), PDF, video (MP4, MOV, WebM) or audio (WebM, Ogg, MP3, M4A, WAV) files are accepted.';
+
+/** Why a chosen file cannot be uploaded, or null when it passes the client-side checks. */
+function fileProblem(file: File): string | null {
+  const kind = evidenceKindOfFile(file);
+  if (!kind) return UNSUPPORTED_TYPE_MESSAGE;
+  // No type and no known extension: the server identifies it from its bytes and applies the right cap.
+  if (kind === 'unknown') return file.size > EVIDENCE_MAX_BYTES ? evidenceSizeProblem('VIDEO', file.size) : null;
+  return evidenceSizeProblem(kind, file.size);
+}
 
 /**
  * Evidence upload. The client-side checks are a convenience for fast feedback only: the API validates the
@@ -23,6 +35,8 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
 }>) {
   const [busy, setBusy] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [recorderOpen, setRecorderOpen] = useState(false);
+  const captureOpen = cameraOpen || recorderOpen;
   const [uploaded, setUploaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [missingCoordinate, setMissingCoordinate] = useState<'latitude' | 'longitude' | null>(null);
@@ -32,11 +46,27 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
   const [locating, setLocating] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const cameraButton = useRef<HTMLButtonElement>(null);
+  const audioButton = useRef<HTMLButtonElement>(null);
   const [capturedAt, setCapturedAt] = useState<string | null>(null);
 
   function closeCamera() {
     setCameraOpen(false);
     requestAnimationFrame(() => cameraButton.current?.focus());
+  }
+
+  function closeRecorder() {
+    setRecorderOpen(false);
+    requestAnimationFrame(() => audioButton.current?.focus());
+  }
+
+  function checkChosenFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    setError(file ? fileProblem(file) : null);
+  }
+
+  async function handleCaptured(evidence: EvidenceItem) {
+    await onUploaded(evidence);
+    setUploaded(true);
   }
 
   function useDeviceLocation() {
@@ -67,8 +97,8 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
     const fd = new FormData(e.currentTarget);
     const file = fd.get('file');
     if (!(file instanceof File) || file.size === 0) { setError('Choose a file to upload.'); return; }
-    if (file.size > EVIDENCE_MAX_BYTES) { setError(`File is larger than ${EVIDENCE_MAX_BYTES / 1024 / 1024} MB.`); return; }
-    if (!(EVIDENCE_ALLOWED_MIME_TYPES as readonly string[]).includes(file.type)) { setError('Only JPEG, PNG, WebP or PDF files are accepted.'); return; }
+    const problem = fileProblem(file);
+    if (problem) { setError(problem); return; }
     const hasLatitude = lat.trim() !== '';
     const hasLongitude = lng.trim() !== '';
     if (hasLatitude !== hasLongitude) {
@@ -102,18 +132,21 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
   return (
     <>
       {cameraOpen && (
-        <GeotagCamera visitId={visitId} onBack={closeCamera} onUploaded={async (evidence) => {
-          await onUploaded(evidence);
-          setUploaded(true);
-        }} />
+        <GeotagCamera visitId={visitId} onBack={closeCamera} onUploaded={handleCaptured} />
       )}
-      <form ref={formRef} hidden={cameraOpen} onSubmit={handle} className="space-y-4 rounded-lg border border-border bg-surface-sunken p-4" aria-label="Attach evidence">
-        <Button ref={cameraButton} type="button" variant="outline" disabled={busy || locating} onClick={() => setCameraOpen(true)}>
-          <Camera className="size-4" aria-hidden="true" />Add geotag photo
-        </Button>
+      {recorderOpen && <AudioRecorderPanel visitId={visitId} onBack={closeRecorder} onUploaded={handleCaptured} />}
+      <form ref={formRef} hidden={captureOpen} onSubmit={handle} className="space-y-4 rounded-lg border border-border bg-surface-sunken p-4" aria-label="Attach evidence">
+        <div className="flex flex-wrap gap-2">
+          <Button ref={cameraButton} type="button" variant="outline" disabled={busy || locating} onClick={() => setCameraOpen(true)}>
+            <Camera className="size-4" aria-hidden="true" />Add geotag photo
+          </Button>
+          <Button ref={audioButton} type="button" variant="outline" disabled={busy || locating} onClick={() => setRecorderOpen(true)}>
+            <Mic className="size-4" aria-hidden="true" />Record audio
+          </Button>
+        </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={`File (JPEG, PNG, WebP or PDF, up to ${EVIDENCE_MAX_BYTES / 1024 / 1024} MB)`}>
-            <Input name="file" type="file" required accept={EVIDENCE_ALLOWED_MIME_TYPES.join(',')} disabled={busy} />
+          <Field label={`File (photo or PDF up to ${formatMegabytes(EVIDENCE_MAX_BYTES_BY_KIND.PHOTO)}, audio up to ${formatMegabytes(EVIDENCE_MAX_BYTES_BY_KIND.AUDIO)}, video up to ${formatMegabytes(EVIDENCE_MAX_BYTES_BY_KIND.VIDEO)})`}>
+            <Input name="file" type="file" required accept={EVIDENCE_ACCEPT_ATTRIBUTE} disabled={busy} onChange={checkChosenFile} />
           </Field>
           <Field label="Caption" optional>
             <Input name="caption" maxLength={1000} disabled={busy} placeholder="What does this show?" />
@@ -134,7 +167,7 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
             </Field>
             <Button type="button" variant="outline" onClick={useDeviceLocation} disabled={locating}>{locating ? 'Locating...' : 'Use my location'}</Button>
           </div>
-          <p className="text-caption text-foreground-muted">Location is reported by your device or typed by you and is stored as such. It is not verified and does not prove where the photo was taken.</p>
+          <p className="text-caption text-foreground-muted">Location is reported by your device or typed by you and is stored as such. It is not verified and does not prove where the file was captured.</p>
         </fieldset>
 
         {error && <InlineAlert tone="danger">{error}</InlineAlert>}

@@ -85,7 +85,7 @@ bun run db:seed                                 # development data only
 bun run dev
 ```
 
-The app runs on two HTTPS origins, `app.service-learning.test` (web) and `api.service-learning.test` (API). One-time hosts-file and CA-trust setup: [docs/local-https.md](docs/local-https.md). Start the local proxy with `docker compose --profile https up -d caddy`.
+The app runs on two HTTPS origins, `app.sl.localhost` (web) and `api.sl.localhost` (API); set `LOCAL_DOMAIN` to use another domain. One-time CA-trust setup: [docs/local-https.md](docs/local-https.md). Start the local proxy with `docker compose --profile https up -d caddy`.
 
 <details>
 <summary><b>Development seed accounts</b> (never use outside local development)</summary>

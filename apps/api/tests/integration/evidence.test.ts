@@ -2,11 +2,14 @@ import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { sql } from '@service-learning/db';
-import { EVIDENCE_MAX_BYTES, EVIDENCE_MAX_PER_VISIT } from '@service-learning/validation';
+import { EVIDENCE_MAX_BYTES_BY_KIND, EVIDENCE_MAX_PER_VISIT } from '@service-learning/validation';
 import { resetAndSeed, FX, setProjectStatus, withDb } from '../support/fixtures';
 import { call, login, mutate, type Session } from '../support/http';
+import { TEST_EVIL_ORIGIN } from '../support/test-url';
 import { createStudent } from '../support/domain';
 import { arrangeFieldWork, code, evidenceCount, evidenceRow, fileBytes, makeEvidence, makeVisit, upload } from '../support/field-work';
+
+const PHOTO_MAX = EVIDENCE_MAX_BYTES_BY_KIND.PHOTO;
 
 let admin: Session, faculty1: Session, faculty2: Session, studentA: Session, studentB: Session;
 let visitA: string, visitB: string;
@@ -110,14 +113,14 @@ describe('upload: validation', () => {
 
   it('rejects oversized files (413 FILE_TOO_LARGE) and stores nothing', async () => {
     const before = await storedFiles();
-    const exactlyOver = fileBytes.png(EVIDENCE_MAX_BYTES - 8 + 1);
+    const exactlyOver = fileBytes.png(PHOTO_MAX - 8 + 1);
     await rejected(await upload(studentA, visitA, { bytes: exactlyOver }), 413, 'FILE_TOO_LARGE');
-    await rejected(await upload(studentA, visitA, { bytes: fileBytes.png(EVIDENCE_MAX_BYTES + 200_000) }), 413, 'FILE_TOO_LARGE');
+    await rejected(await upload(studentA, visitA, { bytes: fileBytes.png(PHOTO_MAX + 200_000) }), 413, 'FILE_TOO_LARGE');
     expect(await storedFiles()).toBe(before);
   });
 
   it('accepts a file of exactly the maximum size', async () => {
-    const res = await upload(studentA, visitA, { bytes: fileBytes.png(EVIDENCE_MAX_BYTES - 8) });
+    const res = await upload(studentA, visitA, { bytes: fileBytes.png(PHOTO_MAX - 8) });
     expect(res.status).toBe(200);
   });
 
@@ -170,7 +173,7 @@ describe('upload: authorization, relationships and request security', () => {
     expect(noCsrf.status).toBe(403);
     expect(await code(noCsrf)).toBe('CSRF_INVALID');
     expect((await upload(studentA, visitA, { csrf: 'x'.repeat(40) })).status).toBe(403);
-    expect((await upload(studentA, visitA, { origin: 'https://evil.service-learning.test' })).status).toBe(403);
+    expect((await upload(studentA, visitA, { origin: TEST_EVIL_ORIGIN })).status).toBe(403);
     expect(await evidenceCount(visitA)).toBe(0);
   });
 });

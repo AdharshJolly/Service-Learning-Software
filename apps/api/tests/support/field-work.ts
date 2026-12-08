@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { sql } from '@service-learning/db';
 import { app } from '../../src/app';
 import { FX, withDb, setProjectStatus } from './fixtures';
-import { APP_ORIGIN, mutate, type Session } from './http';
+import { API_ORIGIN, APP_ORIGIN, mutate, type Session } from './http';
 import { rows } from './domain';
 
 /** Milestone F test helpers (test database only). */
@@ -32,7 +32,7 @@ export interface UploadOpts {
 }
 
 /** multipart/form-data upload exactly as a browser sends it (cookie + CSRF header + Origin). */
-export function upload(s: Session | null, visitId: string, o: UploadOpts = {}) {
+export async function upload(s: Session | null, visitId: string, o: UploadOpts = {}) {
   const form = new FormData();
   if (!o.omitFile) {
     const bytes = o.bytes ?? fileBytes.png();
@@ -43,7 +43,13 @@ export function upload(s: Session | null, visitId: string, o: UploadOpts = {}) {
   if (s) headers.Cookie = s.cookie;
   const csrf = o.csrf === undefined ? s?.csrf : o.csrf;
   if (csrf) headers['X-CSRF-Token'] = csrf;
-  return app.request(`https://api.service-learning.test/api/field-visits/${visitId}/evidence`, { method: 'POST', headers, body: form });
+  // Encode the form the way a browser does, with its Content-Length, so the upload budget reserves the real size.
+  const url = `${API_ORIGIN}/api/field-visits/${visitId}/evidence`;
+  const encoded = new Request(url, { method: 'POST', body: form });
+  const body = await encoded.arrayBuffer();
+  headers['Content-Type'] = encoded.headers.get('content-type')!;
+  headers['Content-Length'] = String(body.byteLength);
+  return app.request(url, { method: 'POST', headers, body });
 }
 
 export const visitBody = (over: Record<string, unknown> = {}) => ({

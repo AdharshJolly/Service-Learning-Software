@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Bell, CheckCheck } from 'lucide-react';
-import type { NotificationItem, Role } from '@/lib/api';
+import { notifyMeChanged, type NotificationItem, type Role } from '@/lib/api';
 import { notificationStore } from '@/lib/notifications/runtime';
 import { notificationHref } from '@/lib/notifications/navigation';
 import { useNotifications } from '@/lib/notifications/use-notifications';
@@ -49,6 +49,14 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
   useEffect(() => {
     if (open) panelRef.current?.focus();
   }, [open]);
+
+  // A fresh notification (e.g. "proposal approved") may change what /api/me reports, so the shell re-reads it.
+  // Keyed on the store's arrival counter, not on the top item or on toasts: a recovered notification can sort below
+  // the current top, and one can arrive without a toast. One refresh per arriving batch, none for the first inbox load.
+  const { arrivals } = state;
+  useEffect(() => {
+    if (arrivals > 0) notifyMeChanged();
+  }, [arrivals]);
 
   const { unreadCount } = state;
   const badge = unreadCount > 99 ? '99+' : String(unreadCount);

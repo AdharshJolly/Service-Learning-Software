@@ -82,7 +82,7 @@ test.describe('reconnect backoff', () => {
 
 test.describe('helpers', () => {
   test('streamUrl maps http(s) to ws(s)', () => {
-    expect(streamUrl('https://api.service-learning.test')).toBe('wss://api.service-learning.test/api/notifications/stream');
+    expect(streamUrl('https://api.example.org')).toBe('wss://api.example.org/api/notifications/stream');
     expect(streamUrl('http://localhost:3001')).toBe('ws://localhost:3001/api/notifications/stream');
   });
 

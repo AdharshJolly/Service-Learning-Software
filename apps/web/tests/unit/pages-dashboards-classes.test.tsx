@@ -230,9 +230,9 @@ describe('AdminClassesPage', () => {
     mockApi.getCycles.mockResolvedValue({ cycles: [cycle()] });
     mockApi.getFaculty.mockResolvedValue({ faculty: [{ id: 'f1', name: 'Dr. Rao' }, { id: 'f2', name: 'Dr. Iyer' }, { id: 'f3', name: 'Dr. Nair' }] });
     mockApi.getClasses.mockResolvedValue({ classes: [classRow()] });
-    mockApi.createClassGroup.mockResolvedValue({});
+    mockApi.createClassGroup.mockResolvedValue({ group: { id: 'g2', name: 'G2' } });
     mockApi.deleteClassGroup.mockResolvedValue({});
-    mockApi.setStudentGroup.mockResolvedValue({});
+    mockApi.setStudentGroup.mockImplementation(async (studentId: string, groupId: string | null) => ({ studentId, groupId }));
     mockApi.setFacultyClassAssignments.mockResolvedValue({});
   };
 
@@ -268,6 +268,9 @@ describe('AdminClassesPage', () => {
     await user.click(screen.getByRole('button', { name: 'Add group' }));
     await waitFor(() => expect(mockApi.createClassGroup).toHaveBeenCalledWith({ cycleId: 'c1', className: '3BCA A', name: 'G2' }));
     expect(await screen.findByText('Created group G2.')).toBeInTheDocument();
+    // The new group is added locally; the class list is not fetched again.
+    expect(screen.getByLabelText('Delete group G2')).toBeInTheDocument();
+    expect(mockApi.getClasses).toHaveBeenCalledTimes(1);
   });
 
   it('deletes a group after confirmation', async () => {
@@ -281,6 +284,11 @@ describe('AdminClassesPage', () => {
     await user.click(screen.getByRole('button', { name: 'Delete group' }));
     await waitFor(() => expect(mockApi.deleteClassGroup).toHaveBeenCalledWith('g1'));
     expect(await screen.findByText('Deleted group G1.')).toBeInTheDocument();
+    // Removed locally with its faculty allotment (mirrors the FK cascade); no refetch.
+    expect(screen.queryByLabelText('Delete group G1')).not.toBeInTheDocument();
+    expect(screen.queryByText('Dr. Iyer, Group G1')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Group for Asha')).toHaveValue('');
+    expect(mockApi.getClasses).toHaveBeenCalledTimes(1);
   });
 
   it('allots a faculty to the whole class and to a group', async () => {
@@ -332,6 +340,9 @@ describe('AdminClassesPage', () => {
 
     await user.selectOptions(screen.getByLabelText('Group for Asha'), '');
     await waitFor(() => expect(mockApi.setStudentGroup).toHaveBeenCalledWith('s1', null));
+    await waitFor(() => expect(screen.getByLabelText('Group for Asha')).toHaveValue(''));
+    expect(screen.getByLabelText('Group for Ben')).toHaveValue('g1');
+    expect(mockApi.getClasses).toHaveBeenCalledTimes(1);
   });
 
   it('shows the API message when an action fails, and a fallback otherwise', async () => {
