@@ -29,6 +29,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const [detail, setDetail] = useState<TeamDetail | null>(null);
@@ -84,17 +85,28 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
     setBusy(true);
     setActionError('');
     setNotice('');
+    setRefreshFailed(false);
     try {
       await fn();
-      if (close) setDlg(null);
-      setNotice(done);
-      // Only the team and the student pool changed: skip the cycle and faculty lists.
-      const [t, s] = await Promise.all([api.getTeam(params.id), api.getStudents()]);
-      applyTeam(t, s);
     } catch (e: unknown) {
       setActionError(msg(e, 'Action failed'));
-    } finally {
       setBusy(false);
+      return;
+    }
+    if (close) setDlg(null);
+    setNotice(done);
+    await refresh();
+    setBusy(false);
+  };
+
+  /** Re-reads only what a mutation changes (the team and the student pool). A failure leaves a Reload, never a repeat of the saved change. */
+  const refresh = async () => {
+    try {
+      const [t, s] = await Promise.all([api.getTeam(params.id), api.getStudents()]);
+      applyTeam(t, s);
+      setRefreshFailed(false);
+    } catch {
+      setRefreshFailed(true);
     }
   };
 
@@ -126,6 +138,12 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
       <PageHeader title={team.name} description={`${cycle?.name ?? 'Cycle'}. Only admins change the roster or the faculty.`} />
 
       {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
+      {refreshFailed && (
+        <InlineAlert tone="warning">
+          Saved, but the page could not refresh, so the list below may be out of date.{' '}
+          <Button variant="link" size="sm" className="h-auto p-0" disabled={busy} onClick={async () => { setBusy(true); await refresh(); setBusy(false); }}>Reload</Button>
+        </InlineAlert>
+      )}
       {actionError && !dlg && <InlineAlert tone="danger">{actionError}</InlineAlert>}
 
       <div className="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
