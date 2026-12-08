@@ -9,15 +9,17 @@ import { DateTimePicker } from '@/components/ui/date-picker';
 import { Camera, MapPin, Mic } from 'lucide-react';
 import { GeotagCamera } from './geotag-camera';
 import { AudioRecorderPanel } from './media-recorder';
-import { EVIDENCE_ACCEPT_ATTRIBUTE, EVIDENCE_MAX_BYTES_BY_KIND, evidenceKindOf, evidenceSizeProblem, formatMegabytes } from '@/lib/api/limits';
+import { EVIDENCE_ACCEPT_ATTRIBUTE, EVIDENCE_MAX_BYTES, EVIDENCE_MAX_BYTES_BY_KIND, evidenceKindOfFile, evidenceSizeProblem, formatMegabytes } from '@/lib/api/limits';
 import { api, type EvidenceItem, type LocationSource } from '@/lib/api';
 
 const UNSUPPORTED_TYPE_MESSAGE = 'Only photos (JPEG, PNG, WebP), PDF, video (MP4, MOV, WebM) or audio (WebM, Ogg, MP3, M4A, WAV) files are accepted.';
 
 /** Why a chosen file cannot be uploaded, or null when it passes the client-side checks. */
 function fileProblem(file: File): string | null {
-  const kind = evidenceKindOf(file.type);
+  const kind = evidenceKindOfFile(file);
   if (!kind) return UNSUPPORTED_TYPE_MESSAGE;
+  // No type and no known extension: the server identifies it from its bytes and applies the right cap.
+  if (kind === 'unknown') return file.size > EVIDENCE_MAX_BYTES ? evidenceSizeProblem('VIDEO', file.size) : null;
   return evidenceSizeProblem(kind, file.size);
 }
 

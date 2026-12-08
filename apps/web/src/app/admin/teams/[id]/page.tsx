@@ -107,7 +107,8 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
     if (teams) return;
     api.getTeamOverview({ pageSize: 100 })
       .then((o) => setTeams(o.teams))
-      .catch((e: unknown) => { setTeams([]); setActionError(msg(e, 'Could not load teams')); });
+      // Left unloaded (null) so opening Move again retries the request.
+      .catch((e: unknown) => { setTeams(null); setActionError(msg(e, 'Could not load teams')); });
   };
   const otherTeams = (teams ?? []).filter((t) => t.id !== team.id && !t.fill.full && !t.fill.overLimit && t.cycleStatus !== 'COMPLETED');
   const closeDlg = () => { setDlg(null); setActionError(''); setPickStudent(''); setTargetTeam(''); };

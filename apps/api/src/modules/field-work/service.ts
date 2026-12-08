@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { schema, eq, and, isNull, sql } from '@service-learning/db';
 import {
-  EVIDENCE_MAX_PER_VISIT, EVIDENCE_MAX_BYTES_BY_KIND, normalizeEvidenceMimeType, upsertCommunitySchema, createFieldVisitSchema, updateFieldVisitSchema, evidenceMetadataSchema,
+  EVIDENCE_MAX_PER_VISIT, EVIDENCE_MAX_BYTES_BY_KIND, normalizeEvidenceMimeType, isUndeclaredMimeType, upsertCommunitySchema, createFieldVisitSchema, updateFieldVisitSchema, evidenceMetadataSchema,
 } from '@service-learning/validation';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
@@ -184,7 +184,7 @@ export async function authorizeEvidenceUpload(user: UserRow, visitId: string): P
 export type EvidenceUpload = {
   bytes: Uint8Array;
   fileName: string;
-  /** The client-declared MIME type (may be empty); it must agree with the sniffed content. */
+  /** The client-declared MIME type (may be empty or application/octet-stream); a real one must agree with the sniffed content. */
   declaredType: string;
   meta: EvidenceMetadataInput;
 };
@@ -201,7 +201,8 @@ export async function storeEvidence(
   if (!sniffed) {
     throw new HttpError(415, 'Unsupported file type. Allowed: photos (JPEG, PNG, WebP), PDF, video (WebM, MP4, MOV) and audio (WebM, Ogg, MP3, M4A, WAV)', 'UNSUPPORTED_FILE_TYPE');
   }
-  if (declaredType && normalizeEvidenceMimeType(declaredType) !== sniffed.mimeType) {
+  // An empty or generic binary type is "not declared": the sniffed type stands. A real declared type must agree.
+  if (!isUndeclaredMimeType(declaredType) && normalizeEvidenceMimeType(declaredType) !== sniffed.mimeType) {
     throw new HttpError(415, 'The file content does not match its declared type', 'UNSUPPORTED_FILE_TYPE');
   }
   const kindLimit = EVIDENCE_MAX_BYTES_BY_KIND[sniffed.type];
