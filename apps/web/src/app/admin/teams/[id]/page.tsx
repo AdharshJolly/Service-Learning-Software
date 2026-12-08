@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import type { Cycle, FacultyProfile, StudentProfile, TeamDetail, TeamOverviewRow } from '@/lib/api/types';
@@ -47,9 +47,12 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
   const [nu, setNu] = useState({ name: '', email: '', registerNumber: '', className: '' });
 
   // The team-specific data: the roster and the unassigned-student pool change with every action; cycles and faculty do not.
+  // Bumped whenever the team fills change, so an overview request started before that is dropped.
+  const teamsGen = useRef(0);
   const applyTeam = useCallback((t: TeamDetail, s: { students: StudentProfile[] }) => {
     setDetail(t);
     setStudents(s.students);
+    teamsGen.current += 1;
     setTeams(null); // team fills changed, so the Move dialog reloads them
     setTeamName(t.team.name);
     setFacultyId(t.faculty[0]?.id ?? '');
@@ -105,10 +108,15 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
   const openMove = (student: StudentProfile) => {
     setDlg({ kind: 'move', student });
     if (teams) return;
+    const gen = teamsGen.current;
     api.getTeamOverview({ pageSize: 100 })
-      .then((o) => setTeams(o.teams))
+      .then((o) => { if (gen === teamsGen.current) setTeams(o.teams); })
       // Left unloaded (null) so opening Move again retries the request.
-      .catch((e: unknown) => { setTeams(null); setActionError(msg(e, 'Could not load teams')); });
+      .catch((e: unknown) => {
+        if (gen !== teamsGen.current) return;
+        setTeams(null);
+        setActionError(msg(e, 'Could not load teams'));
+      });
   };
   const otherTeams = (teams ?? []).filter((t) => t.id !== team.id && !t.fill.full && !t.fill.overLimit && t.cycleStatus !== 'COMPLETED');
   const closeDlg = () => { setDlg(null); setActionError(''); setPickStudent(''); setTargetTeam(''); };

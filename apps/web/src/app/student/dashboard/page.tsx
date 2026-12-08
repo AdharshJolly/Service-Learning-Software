@@ -135,6 +135,8 @@ export default function StudentDashboard() {
   const [proposing, setProposing] = useState(false);
   const [proposeError, setProposeError] = useState<string | null>(null);
   const createdProjectRef = useRef<string | null>(null);
+  // True after a retryable failure where the project already exists: its title and description can no longer change.
+  const [projectSaved, setProjectSaved] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -165,6 +167,7 @@ export default function StudentDashboard() {
       const community = { name: text('communityName'), location: text('communityLocation'), contactInfo: text('communityContact') };
 
       await saveProposal(data, payload, community, createdProjectRef);
+      setProjectSaved(false);
       notifyMeChanged();
       // Only the project and its NGO partner changed: refresh the team detail, not /me and the weekly updates.
       const teamDetail = await api.getTeam(data?.team.id);
@@ -175,6 +178,7 @@ export default function StudentDashboard() {
         canEditCommunity: teamDetail.fieldWork?.canEditCommunity ?? false,
       });
     } catch (err: unknown) {
+      setProjectSaved(createdProjectRef.current !== null);
       setProposeError(messageOf(err, 'Could not submit the proposal'));
     } finally {
       setProposing(false);
@@ -278,13 +282,17 @@ export default function StudentDashboard() {
                 )}
                 <form onSubmit={handleCreateProject} className="space-y-5">
                   {proposeError && <InlineAlert tone="danger">{proposeError}</InlineAlert>}
-                  <Field label="Project title">
+                  <Field
+                    label="Project title"
+                    description={projectSaved ? 'Project saved. Only the community partner below still needs saving.' : undefined}
+                  >
                     <Input
                       name="title"
                       required
                       defaultValue={data.project?.title || ''}
                       placeholder="e.g. Digital Literacy for Senior Citizens"
                       disabled={proposing}
+                      readOnly={projectSaved}
                     />
                   </Field>
                   <Field label="Project description">
@@ -295,6 +303,7 @@ export default function StudentDashboard() {
                       rows={5}
                       placeholder="Describe the objective, methodology, and expected community impact..."
                       disabled={proposing}
+                      readOnly={projectSaved}
                     />
                   </Field>
                   <Field label="Community / NGO partner name">

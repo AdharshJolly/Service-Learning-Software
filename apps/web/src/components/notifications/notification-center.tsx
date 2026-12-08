@@ -51,23 +51,12 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
   }, [open]);
 
   // A fresh notification (e.g. "proposal approved") may change what /api/me reports, so the shell re-reads it.
-  // Keyed on the newest notification in the inbox, not on toasts (a notification can arrive without a new toast):
-  // one refresh per arriving batch, none for the first inbox load.
-  const newestId = state.items[0]?.id;
-  const ready = state.load === 'ready';
-  const baselineRef = useRef<{ primed: boolean; newest: string | undefined }>({ primed: false, newest: undefined });
+  // Keyed on the store's arrival counter, not on the top item or on toasts: a recovered notification can sort below
+  // the current top, and one can arrive without a toast. One refresh per arriving batch, none for the first inbox load.
+  const { arrivals } = state;
   useEffect(() => {
-    if (!ready) return;
-    const baseline = baselineRef.current;
-    if (!baseline.primed) {
-      baselineRef.current = { primed: true, newest: newestId };
-      return;
-    }
-    if (newestId && newestId !== baseline.newest) {
-      baselineRef.current = { primed: true, newest: newestId };
-      notifyMeChanged();
-    }
-  }, [newestId, ready]);
+    if (arrivals > 0) notifyMeChanged();
+  }, [arrivals]);
 
   const { unreadCount } = state;
   const badge = unreadCount > 99 ? '99+' : String(unreadCount);

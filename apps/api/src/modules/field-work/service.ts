@@ -8,7 +8,7 @@ import { HttpError } from '../../errors';
 import { isRelatedToTeam, loadProjectForActor } from '../../access';
 import type { UserRow } from '../../sessions';
 import { canRecordFieldWork, canWriteCommunity } from '../../domain/field-work';
-import { sniffEvidenceFile, safeDisplayFileName } from '../../domain/evidence-files';
+import { sniffEvidenceFile, safeDisplayFileName, declaredTypeMatches } from '../../domain/evidence-files';
 import { sanitizeImageMetadata } from '../../domain/metadata-sanitizer';
 import { enforceScan, getScanner, InfectedUploadError } from '../../malware';
 import { emitSecurityEvent } from '../../observability/security-events';
@@ -202,7 +202,8 @@ export async function storeEvidence(
     throw new HttpError(415, 'Unsupported file type. Allowed: photos (JPEG, PNG, WebP), PDF, video (WebM, MP4, MOV) and audio (WebM, Ogg, MP3, M4A, WAV)', 'UNSUPPORTED_FILE_TYPE');
   }
   // An empty or generic binary type is "not declared": the sniffed type stands. A real declared type must agree.
-  if (!isUndeclaredMimeType(declaredType) && normalizeEvidenceMimeType(declaredType) !== sniffed.mimeType) {
+  // Within WebM or MP4 the audio/video half of a declared type is only a label; the tracks decided the sniffed type.
+  if (!isUndeclaredMimeType(declaredType) && !declaredTypeMatches(normalizeEvidenceMimeType(declaredType), sniffed.mimeType)) {
     throw new HttpError(415, 'The file content does not match its declared type', 'UNSUPPORTED_FILE_TYPE');
   }
   const kindLimit = EVIDENCE_MAX_BYTES_BY_KIND[sniffed.type];

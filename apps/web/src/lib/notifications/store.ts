@@ -46,11 +46,16 @@ export interface NotificationsState {
   moreError: boolean;
   connection: ConnectionState;
   toasts: ToastState;
+  /**
+   * Bumped whenever notifications arrive after the first inbox load (live push or a recovery refresh), whatever their
+   * position in the list. Consumers key side effects on it rather than on `items[0]`.
+   */
+  arrivals: number;
 }
 
 const initialState = (): NotificationsState => ({
   items: [], unreadCount: 0, nextCursor: null, load: 'idle', loadingMore: false, moreError: false,
-  connection: 'closed', toasts: initialToastState(),
+  connection: 'closed', toasts: initialToastState(), arrivals: 0,
 });
 
 const descending = (a: string, b: string) => (a < b ? 1 : -1);
@@ -208,6 +213,7 @@ export class NotificationStore {
       items: mergeItems(this.state.items, [n]),
       unreadCount: this.state.unreadCount + (n.readAt === null ? 1 : 0),
       toasts: n.readAt === null ? enqueueToast(this.state.toasts, { id: n.id, title: n.title, body: n.body }) : this.state.toasts,
+      arrivals: this.state.arrivals + 1,
     });
   }
 
@@ -279,6 +285,7 @@ export class NotificationStore {
         unreadCount: count.unreadCount,
         load: 'ready',
         toasts,
+        arrivals: wasReady && fresh.length > 0 ? this.state.arrivals + 1 : this.state.arrivals,
       });
     } catch {
       if (gen === this.generation && this.state.load !== 'ready') this.set({ load: 'error' });

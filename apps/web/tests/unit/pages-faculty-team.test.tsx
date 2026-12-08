@@ -166,8 +166,8 @@ describe('FacultyTeamMonitoringPage', () => {
     );
     renderPage();
     expect(await screen.findByText('Needs more detail')).toBeInTheDocument();
-    expect(screen.getByText(/Created as PROPOSED/)).toBeInTheDocument();
-    expect(screen.getByText(/PROPOSED to REJECTED/)).toBeInTheDocument();
+    expect(screen.getByText(/Created as Proposed/i)).toBeInTheDocument();
+    expect(screen.getByText(/Proposed to Rejected/i)).toBeInTheDocument();
   });
 
   it('approves a project and reloads', async () => {

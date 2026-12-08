@@ -91,8 +91,9 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   const [projectStatus, setProjectStatus] = useState<string | null>(null);
   const bare = BARE_PATHS.has(pathname);
 
-  // One /api/me call when the app frame mounts (or after leaving a bare page such as login), not on every navigation.
-  // It carries the student's project status, which gates Progress and Field visits. Refreshed on ME_CHANGED_EVENT.
+  // /api/me carries the student's project status, which gates Progress and Field visits. It is re-read on every
+  // navigation (getMe caches for ME_TTL_MS, so this is cheap) so a status changed elsewhere shows up, and at once on
+  // ME_CHANGED_EVENT.
   useEffect(() => {
     if (bare) return;
     let cancelled = false;
@@ -119,7 +120,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
       cancelled = true;
       window.removeEventListener(ME_CHANGED_EVENT, load);
     };
-  }, [bare]);
+  }, [bare, pathname]);
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
