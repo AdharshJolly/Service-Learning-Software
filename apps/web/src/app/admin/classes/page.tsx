@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, type ClassRow, type Cycle, type FacultyProfile } from '@/lib/api';
 import { PageHeader } from '@/components/layout/page-header';
 import { Section } from '@/components/layout/section';
@@ -35,23 +35,33 @@ export default function AdminClassesPage() {
       .catch((e) => setError(msg(e, 'Failed to load.')));
   }, []);
 
+  // The cycle on screen now. A response for another cycle (the admin switched while it was in flight) is dropped.
+  const cycleRef = useRef(cycleId);
+  cycleRef.current = cycleId;
+
   const load = useCallback(async () => {
     if (!cycleId) return;
-    try { setClasses((await api.getClasses(cycleId)).classes); setError(''); }
-    catch (e) { setError(msg(e, 'Failed to load classes.')); }
+    try {
+      const res = await api.getClasses(cycleId);
+      if (cycleRef.current !== cycleId) return;
+      setClasses(res.classes); setError('');
+    }
+    catch (e) { if (cycleRef.current === cycleId) setError(msg(e, 'Failed to load classes.')); }
   }, [cycleId]);
   useEffect(() => { load(); }, [load]);
 
   /** Runs a mutation. With `apply`, patches the loaded classes from the response; without it, reloads (needed when the server makes ids). */
   async function act<T>(fn: () => Promise<T>, ok: string, apply?: (res: T, cur: ClassRow[]) => ClassRow[]) {
+    const startedFor = cycleId;
     setBusy(true); setNotice(''); setError('');
     try {
       const res = await fn();
+      if (cycleRef.current !== startedFor) return; // saved, but the page now shows another cycle: its own load is current
       setNotice(ok);
       if (apply) setClasses((cur) => (cur ? apply(res, cur) : cur));
       else await load();
     }
-    catch (e) { setError(msg(e, 'That did not work.')); }
+    catch (e) { if (cycleRef.current === startedFor) setError(msg(e, 'That did not work.')); }
     finally { setBusy(false); }
   }
 

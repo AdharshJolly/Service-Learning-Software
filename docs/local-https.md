@@ -8,7 +8,7 @@ Cookie, CORS, CSRF and Origin bugs only appear when the frontend and API are on 
 | https://api.sl.localhost | Hono API on `:3001` |
 | https://evil.sl.localhost | static page; **E2E only** — a sibling origin that is deliberately *not* allowlisted |
 
-Caddy (config: `infra/caddy/Caddyfile`) terminates TLS with `tls internal` (its own local CA). The hosts are `app.`, `api.` and `evil.` under `LOCAL_DOMAIN` (default `sl.localhost`). Set `LOCAL_DOMAIN` in your shell before starting Caddy, `bun run start:dev --https` or Playwright to use another domain; all three read it. `.localhost` is reserved and never resolves publicly, and the three hosts share the registrable domain `sl.localhost`, so they are same-site.
+Caddy (config: `infra/caddy/Caddyfile`) terminates TLS with `tls internal` (its own local CA). The hosts are `app.`, `api.` and `evil.` under `LOCAL_DOMAIN` (default `sl.localhost`). Set `LOCAL_DOMAIN` in your shell before starting Caddy, `bun run start:dev --https` or Playwright to use another domain; all three read it. The app's own env files do not: with a custom domain, either start through `bun run start:dev --https` (it sets both for you) or set `FRONTEND_URL=https://app.<LOCAL_DOMAIN>` in `apps/api/.env` and `NEXT_PUBLIC_API_URL=https://api.<LOCAL_DOMAIN>` in `apps/web/.env.local` (step 4), or the API rejects the frontend's origin. `.localhost` is reserved and never resolves publicly, and the three hosts share the registrable domain `sl.localhost`, so they are same-site.
 
 ## One-time setup
 

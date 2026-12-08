@@ -82,10 +82,14 @@ export function AudioRecorderPanel({ visitId, onBack, onUploaded }: Readonly<{
 
   // Release the microphone whenever the panel closes.
   const unmountedRef = useRef(false);
-  useEffect(() => () => {
-    unmountedRef.current = true;
-    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-    streamRef.current?.getTracks().forEach((track) => track.stop());
+  useEffect(() => {
+    // Strict Mode runs setup, cleanup, setup in development: reset the flag on every setup.
+    unmountedRef.current = false;
+    return () => {
+      unmountedRef.current = true;
+      if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+    };
   }, []);
 
   useEffect(() => {

@@ -208,6 +208,23 @@ export function sniffEvidenceFile(b: Uint8Array, declaredType?: string): Sniffed
   return null;
 }
 
+/** Containers that can hold sound or picture: the declared audio/video half is only a label. */
+const SAME_CONTAINER: EvidenceMimeType[][] = [
+  ['audio/webm', 'video/webm'],
+  ['audio/mp4', 'video/mp4'],
+];
+
+/**
+ * Whether a normalized declared type agrees with the sniffed one. A declared audio/video type in the same
+ * container (WebM, MP4/M4A) is accepted: multipart parsers and browsers relabel these (a recorded
+ * `audio/webm` can arrive as `video/webm`), and the tracks already decided the stored type and its size cap.
+ */
+export function declaredTypeMatches(declared: EvidenceMimeType | null, sniffed: EvidenceMimeType): boolean {
+  if (declared === sniffed) return true;
+  if (!declared) return false;
+  return SAME_CONTAINER.some((pair) => pair.includes(declared) && pair.includes(sniffed));
+}
+
 /**
  * The client file name is display metadata only (storage keys are server-generated). Strip any path,
  * control characters and separators so it is safe to echo in a header or UI; never empty.
