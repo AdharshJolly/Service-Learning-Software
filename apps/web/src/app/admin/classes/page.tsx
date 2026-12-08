@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, type ClassRow, type Cycle, type FacultyProfile } from '@/lib/api';
 import { PageHeader } from '@/components/layout/page-header';
 import { Section } from '@/components/layout/section';
@@ -35,19 +35,74 @@ export default function AdminClassesPage() {
       .catch((e) => setError(msg(e, 'Failed to load.')));
   }, []);
 
+  // The cycle on screen now. A response for another cycle (the admin switched while it was in flight) is dropped.
+  const cycleRef = useRef(cycleId);
+  cycleRef.current = cycleId;
+
+  // Each load takes a generation; a save bumps it so a load that started before the save cannot overwrite the patched rows.
+  const loadGen = useRef(0);
+  const loadPending = useRef(false);
+
   const load = useCallback(async () => {
     if (!cycleId) return;
-    try { setClasses((await api.getClasses(cycleId)).classes); setError(''); }
-    catch (e) { setError(msg(e, 'Failed to load classes.')); }
+    const gen = ++loadGen.current;
+    loadPending.current = true;
+    try {
+      const res = await api.getClasses(cycleId);
+      if (gen !== loadGen.current || cycleRef.current !== cycleId) return;
+      setClasses(res.classes); setError('');
+    }
+    catch (e) { if (gen === loadGen.current && cycleRef.current === cycleId) setError(msg(e, 'Failed to load classes.')); }
+    finally { if (gen === loadGen.current) loadPending.current = false; }
   }, [cycleId]);
   useEffect(() => { load(); }, [load]);
 
-  async function act(fn: () => Promise<unknown>, ok: string) {
+  /** Runs a mutation. With `apply`, patches the loaded classes from the response; without it, reloads (needed when the server makes ids). */
+  async function act<T>(fn: () => Promise<T>, ok: string, apply?: (res: T, cur: ClassRow[]) => ClassRow[]) {
+    const startedFor = cycleId;
     setBusy(true); setNotice(''); setError('');
-    try { await fn(); setNotice(ok); await load(); }
-    catch (e) { setError(msg(e, 'That did not work.')); }
+    try {
+      const res = await fn();
+      if (cycleRef.current !== startedFor) return; // saved, but the page now shows another cycle: its own load is current
+      setNotice(ok);
+      // A load still in flight was read before this save: drop it, and re-read afterwards so nothing is lost.
+      const hadPendingLoad = loadPending.current;
+      loadGen.current++;
+      if (apply) {
+        setClasses((cur) => (cur ? apply(res, cur) : cur));
+        if (hadPendingLoad) await load();
+      } else await load();
+    }
+    catch (e) { if (cycleRef.current === startedFor) setError(msg(e, 'That did not work.')); }
     finally { setBusy(false); }
   }
+
+  const addGroup = (className: string, name: string) =>
+    act(() => api.createClassGroup({ cycleId, className, name }), `Created group ${name}.`, ({ group }, cur) =>
+      cur.map((c) => (c.className === className ? { ...c, groups: [...c.groups, { id: group.id, name: group.name, studentCount: 0 }] } : c)));
+
+  /** Mirrors the FKs: the group's students lose the group (set null) and its faculty allotments go (cascade). */
+  const removeGroup = (id: string, name: string) =>
+    act(() => api.deleteClassGroup(id), `Deleted group ${name}.`, (_res, cur) =>
+      cur.map((c) => ({
+        ...c,
+        groups: c.groups.filter((g) => g.id !== id),
+        faculty: c.faculty.filter((f) => f.groupId !== id),
+        students: c.students.map((s) => (s.groupId === id ? { ...s, groupId: null } : s)),
+      })));
+
+  const placeStudent = (studentId: string, groupId: string | null, name: string) =>
+    act(() => api.setStudentGroup(studentId, groupId), `Updated ${name}.`, (res, cur) =>
+      cur.map((c) => {
+        const prev = c.students.find((s) => s.id === res.studentId);
+        if (!prev) return c;
+        const delta = (gid: string) => (gid === res.groupId ? 1 : 0) - (gid === prev.groupId ? 1 : 0);
+        return {
+          ...c,
+          groups: c.groups.map((g) => ({ ...g, studentCount: g.studentCount + delta(g.id) })),
+          students: c.students.map((s) => (s.id === res.studentId ? { ...s, groupId: res.groupId } : s)),
+        };
+      }));
 
   /** Current allotments of a faculty in this cycle, rebuilt from the loaded classes, then changed by `edit`. */
   const reassign = (facultyId: string, edit: (cur: { className: string; groupId: string | null }[]) => { className: string; groupId: string | null }[], ok: string) => {
@@ -62,7 +117,7 @@ export default function AdminClassesPage() {
   if (classes === null) return <LoadingState message="Loading classes..." />;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-8">
       <PageHeader title="Classes" description="Group students inside a class and decide which faculty handle each class or group.">
         <Select aria-label="Cycle" value={cycleId} onChange={(e) => setCycleId(e.target.value)} className="w-56">
           {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -73,8 +128,8 @@ export default function AdminClassesPage() {
 
       {classes.length === 0 ? (
         <EmptyState title="No classes yet" description="Classes appear once students with a class are placed in teams of this cycle. Create teams in bulk to add students." />
-      ) : classes.map((cls) => (
-        <Section key={cls.className} title={cls.className} description={`${cls.studentCount} students`}>
+      ) : classes.map((cls, i) => (
+        <Section key={cls.className} title={cls.className} description={`${cls.studentCount} ${cls.studentCount === 1 ? 'student' : 'students'}`} className={i > 0 ? 'border-t border-border pt-8' : undefined}>
           <div className="grid gap-x-12 gap-y-8 xl:grid-cols-2">
             <div className="space-y-8">
             <section aria-label={`Groups in ${cls.className}`} className="space-y-3">
@@ -91,7 +146,7 @@ export default function AdminClassesPage() {
               <form className="flex gap-2" onSubmit={(e) => {
                 e.preventDefault();
                 const name = (newGroup[cls.className] ?? '').trim();
-                if (name) void act(() => api.createClassGroup({ cycleId, className: cls.className, name }), `Created group ${name}.`).then(() => setNewGroup((s) => ({ ...s, [cls.className]: '' })));
+                if (name) void addGroup(cls.className, name).then(() => setNewGroup((s) => ({ ...s, [cls.className]: '' })));
               }}>
                 <Input aria-label={`New group in ${cls.className}`} placeholder="New group name" maxLength={100} value={newGroup[cls.className] ?? ''} onChange={(e) => setNewGroup((s) => ({ ...s, [cls.className]: e.target.value }))} />
                 <Button type="submit" variant="outline" disabled={busy}>Add group</Button>
@@ -133,7 +188,7 @@ export default function AdminClassesPage() {
                   <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                     <span>{s.name} <span className="text-foreground-muted">{s.rollNumber}, {s.teamName}</span></span>
                     <Select aria-label={`Group for ${s.name}`} value={s.groupId ?? ''} disabled={busy || cls.groups.length === 0} className="w-40"
-                      onChange={(e) => act(() => api.setStudentGroup(s.id, e.target.value || null), `Updated ${s.name}.`)}>
+                      onChange={(e) => placeStudent(s.id, e.target.value || null, s.name)}>
                       <option value="">No group</option>
                       {cls.groups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
                     </Select>
@@ -155,7 +210,7 @@ export default function AdminClassesPage() {
         onConfirm={async () => {
           const g = deleteGroup;
           if (!g) return;
-          await act(() => api.deleteClassGroup(g.id), `Deleted group ${g.name}.`);
+          await removeGroup(g.id, g.name);
           setDeleteGroup(null);
         }}
       />

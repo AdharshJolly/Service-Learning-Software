@@ -1,14 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { schema, eq, and, isNull, sql } from '@service-learning/db';
 import {
-  EVIDENCE_MAX_PER_VISIT, upsertCommunitySchema, createFieldVisitSchema, updateFieldVisitSchema, evidenceMetadataSchema,
+  EVIDENCE_MAX_PER_VISIT, EVIDENCE_MAX_BYTES_BY_KIND, normalizeEvidenceMimeType, isUndeclaredMimeType, upsertCommunitySchema, createFieldVisitSchema, updateFieldVisitSchema, evidenceMetadataSchema,
 } from '@service-learning/validation';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
 import { isRelatedToTeam, loadProjectForActor } from '../../access';
 import type { UserRow } from '../../sessions';
 import { canRecordFieldWork, canWriteCommunity } from '../../domain/field-work';
-import { sniffEvidenceFile, safeDisplayFileName } from '../../domain/evidence-files';
+import { sniffEvidenceFile, safeDisplayFileName, declaredTypeMatches } from '../../domain/evidence-files';
 import { sanitizeImageMetadata } from '../../domain/metadata-sanitizer';
 import { enforceScan, getScanner, InfectedUploadError } from '../../malware';
 import { emitSecurityEvent } from '../../observability/security-events';
@@ -184,7 +184,7 @@ export async function authorizeEvidenceUpload(user: UserRow, visitId: string): P
 export type EvidenceUpload = {
   bytes: Uint8Array;
   fileName: string;
-  /** The client-declared MIME type (may be empty); it must agree with the sniffed content. */
+  /** The client-declared MIME type (may be empty or application/octet-stream); a real one must agree with the sniffed content. */
   declaredType: string;
   meta: EvidenceMetadataInput;
 };
@@ -197,10 +197,18 @@ export async function storeEvidence(
 ) {
   const { visit, profileId } = target;
   const { bytes, fileName, declaredType, meta } = upload;
-  const sniffed = sniffEvidenceFile(bytes);
-  if (!sniffed) throw new HttpError(415, 'Unsupported file type. Allowed: JPEG, PNG, WebP, PDF', 'UNSUPPORTED_FILE_TYPE');
-  if (declaredType && declaredType !== sniffed.mimeType) {
+  const sniffed = sniffEvidenceFile(bytes, declaredType);
+  if (!sniffed) {
+    throw new HttpError(415, 'Unsupported file type. Allowed: photos (JPEG, PNG, WebP), PDF, video (WebM, MP4, MOV) and audio (WebM, Ogg, MP3, M4A, WAV)', 'UNSUPPORTED_FILE_TYPE');
+  }
+  // An empty or generic binary type is "not declared": the sniffed type stands. A real declared type must agree.
+  // Within WebM or MP4 the audio/video half of a declared type is only a label; the tracks decided the sniffed type.
+  if (!isUndeclaredMimeType(declaredType) && !declaredTypeMatches(normalizeEvidenceMimeType(declaredType), sniffed.mimeType)) {
     throw new HttpError(415, 'The file content does not match its declared type', 'UNSUPPORTED_FILE_TYPE');
+  }
+  const kindLimit = EVIDENCE_MAX_BYTES_BY_KIND[sniffed.type];
+  if (bytes.length > kindLimit) {
+    throw new HttpError(413, `${sniffed.type.charAt(0)}${sniffed.type.slice(1).toLowerCase()} files can be at most ${kindLimit / 1024 / 1024} MB`, 'FILE_TOO_LARGE');
   }
 
   // Scan the bytes exactly as received (stricter than scanning a stripped copy), then strip image

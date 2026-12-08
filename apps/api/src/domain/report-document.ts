@@ -9,6 +9,8 @@ import type { ProjectStatus } from './project-workflow';
 import type { FacultyReportSnapshot, ReportSnapshot, TeamReportSnapshot, WeeklyPeriodV1 } from './reporting';
 import { REPORT_RENDERER_VERSION } from './reporting';
 
+const EVIDENCE_TYPE_LABEL = { PHOTO: 'Photo', DOCUMENT: 'Document', VIDEO: 'Video', AUDIO: 'Audio' } as const;
+
 export type KV = [label: string, value: string];
 
 export type Block =
@@ -230,7 +232,7 @@ function evidenceSection(visits: TeamPayload['fieldWork']['visits']): Section {
       ? [{ type: 'records', items: evidence.map(({ e, visit }) => ({
           title: e.fileName,
           fields: [
-            ['Type', `${e.type === 'PHOTO' ? 'Photo' : 'Document'} (${e.mimeType}, ${fmtSize(e.sizeBytes)})`] as KV,
+            ['Type', `${EVIDENCE_TYPE_LABEL[e.type]} (${e.mimeType}, ${fmtSize(e.sizeBytes)})`] as KV,
             ['Field visit', visit] as KV,
             ['Uploaded', fmtDate(e.uploadedAt)] as KV,
             ['Captured', e.capturedAt ? fmtDateTime(e.capturedAt) : NOT_PROVIDED] as KV,
