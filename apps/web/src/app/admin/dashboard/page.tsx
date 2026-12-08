@@ -65,7 +65,17 @@ export default function AdminDashboard() {
     <div className="space-y-8">
       <PageHeader title="Dashboard" />
 
-      <div className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
+      <StatGrid
+        label="Summary"
+        items={[
+          { label: 'Cycles', value: cycles.length, icon: CalendarRange, hint: `${cycles.filter((c) => c.status === 'ACTIVE').length} active` },
+          { label: 'Teams', value: teams.length, icon: Users, hint: 'Across all cycles' },
+          { label: 'Students', value: data?.students ?? 0, icon: GraduationCap, hint: 'Enrolled accounts' },
+          { label: 'Faculty', value: data?.faculty ?? 0, icon: UserCheck, hint: 'Mentor accounts' },
+        ]}
+      />
+
+      <div className="grid grid-cols-1 gap-8 2xl:grid-cols-2">
         <Section
           title="Cycles"
           description="Create a cycle each term. Weekly reports start on their own once a project is In progress."
@@ -138,16 +148,6 @@ export default function AdminDashboard() {
           )}
         </Section>
       </div>
-
-      <StatGrid
-        label="Summary"
-        items={[
-          { label: 'Cycles', value: cycles.length, icon: CalendarRange, hint: `${cycles.filter((c) => c.status === 'ACTIVE').length} active` },
-          { label: 'Teams', value: teams.length, icon: Users, hint: 'Across all cycles' },
-          { label: 'Students', value: data?.students ?? 0, icon: GraduationCap, hint: 'Enrolled accounts' },
-          { label: 'Faculty', value: data?.faculty ?? 0, icon: UserCheck, hint: 'Mentor accounts' },
-        ]}
-      />
 
       {cycles.length > 0 && (
         <Section title="Teams per cycle" description="How many teams each cycle holds">

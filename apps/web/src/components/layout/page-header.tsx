@@ -20,21 +20,36 @@ export function PageHeader({ title, description, children, className, ...props }
   const desktop = useIsDesktop();
   const inBar = desktop && slot !== null;
 
-  const heading = <h1 className="text-h1 text-foreground">{title}</h1>;
+  const descriptionText = description ? <p className="max-w-prose text-body-sm text-foreground-muted">{description}</p> : null;
 
-  if (inBar && !description && !children) return createPortal(<h1 className="truncate text-h1 text-foreground">{title}</h1>, slot);
+  if (inBar) {
+    // Title and description sit together in the top bar, level with the account pill; actions stay in the page.
+    const titleBlock = createPortal(
+      <div className="min-w-0 space-y-0.5">
+        <h1 className="truncate text-h1 text-foreground">{title}</h1>
+        {descriptionText}
+      </div>,
+      slot
+    );
+    if (!children) return titleBlock;
+    return (
+      <>
+        {titleBlock}
+        <div className={cn('mb-6 flex flex-wrap items-center justify-end gap-2', className)} {...props}>
+          {children}
+        </div>
+      </>
+    );
+  }
 
   return (
-    <>
-      {inBar && createPortal(<h1 className="truncate text-h1 text-foreground">{title}</h1>, slot)}
-      <div className={cn('mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end', className)} {...props}>
-        <div className="min-w-0 space-y-1">
-          {!inBar && heading}
-          {description && <p className="max-w-prose text-body-sm text-foreground-muted">{description}</p>}
-        </div>
-        {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    <div className={cn('mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end', className)} {...props}>
+      <div className="min-w-0 space-y-1">
+        <h1 className="text-h1 text-foreground">{title}</h1>
+        {descriptionText}
       </div>
-    </>
+      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+    </div>
   );
 }
 

@@ -95,7 +95,7 @@ export default function AdminClassesPage() {
   if (classes === null) return <LoadingState message="Loading classes..." />;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-8">
       <PageHeader title="Classes" description="Group students inside a class and decide which faculty handle each class or group.">
         <Select aria-label="Cycle" value={cycleId} onChange={(e) => setCycleId(e.target.value)} className="w-56">
           {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -106,8 +106,8 @@ export default function AdminClassesPage() {
 
       {classes.length === 0 ? (
         <EmptyState title="No classes yet" description="Classes appear once students with a class are placed in teams of this cycle. Create teams in bulk to add students." />
-      ) : classes.map((cls) => (
-        <Section key={cls.className} title={cls.className} description={`${cls.studentCount} students`}>
+      ) : classes.map((cls, i) => (
+        <Section key={cls.className} title={cls.className} description={`${cls.studentCount} ${cls.studentCount === 1 ? 'student' : 'students'}`} className={i > 0 ? 'border-t border-border pt-8' : undefined}>
           <div className="grid gap-x-12 gap-y-8 xl:grid-cols-2">
             <div className="space-y-8">
             <section aria-label={`Groups in ${cls.className}`} className="space-y-3">

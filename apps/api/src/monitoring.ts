@@ -12,6 +12,12 @@ import { weeksFor } from './domain/weeks';
 import type { Env } from './shared/env';
 import type { ValidationHook } from './shared/validation-hook';
 
+/** Sentence-case label for a project status enum in activity text, e.g. IN_PROGRESS -> "In progress". */
+const projectStatusLabel = (s: string): string => {
+  const words = s.toLowerCase().replace(/_/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
 /**
  * Faculty monitoring read model (Milestone G; docs/faculty-monitoring.md, ADR 17).
  * ONE read-only endpoint that composes what faculty need about one team. Authorization is the same as everywhere:
@@ -75,7 +81,7 @@ export function registerMonitoringRoutes(app: Hono<Env>, { authMiddleware, roleM
       const activity: { type: string; at: Date; label: string }[] = [
         ...updates.filter((u) => u.submittedAt && u.status !== 'DRAFT').map((u) => ({ type: 'WEEKLY_UPDATE_SUBMITTED', at: u.submittedAt!, label: `Weekly update submitted (Week ${u.weekNumber})` })),
         ...reviews.map((r) => ({ type: 'WEEKLY_UPDATE_REVIEWED', at: r.reviewedAt, label: `Weekly update reviewed by ${r.reviewerName}` })),
-        ...history.map((h) => ({ type: 'PROJECT_STATUS_CHANGED', at: h.createdAt, label: h.fromStatus ? `Project moved from ${h.fromStatus} to ${h.toStatus}` : `Project created as ${h.toStatus}` })),
+        ...history.map((h) => ({ type: 'PROJECT_STATUS_CHANGED', at: h.createdAt, label: h.fromStatus ? `Project moved from ${projectStatusLabel(h.fromStatus)} to ${projectStatusLabel(h.toStatus)}` : `Project created as ${projectStatusLabel(h.toStatus)}` })),
         ...recentVisits.map((v) => ({ type: 'FIELD_VISIT_RECORDED', at: v.createdAt, label: `Field visit recorded: ${v.title}` })),
         ...evidenceEvents.map((e) => ({ type: 'EVIDENCE_UPLOADED', at: e.createdAt, label: `Evidence uploaded to "${e.visitTitle}": ${e.fileName}` })),
       ].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, RECENT_ACTIVITY);

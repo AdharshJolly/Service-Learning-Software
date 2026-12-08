@@ -51,7 +51,7 @@ const PickerTrigger = React.forwardRef<HTMLButtonElement, TriggerProps & React.B
       aria-haspopup="dialog"
       aria-expanded={expanded}
       aria-describedby={describedBy}
-      className={cn(controlBase, controlBorder(invalid), 'flex w-full items-center justify-between gap-2 text-left max-sm:h-11', className)}
+      className={cn(controlBase, controlBorder(invalid), 'flex h-9 w-full items-center justify-between gap-2 text-left max-sm:h-11', className)}
       {...rest}
     >
       <span className={cn('tabular truncate', !display && 'text-foreground-muted')}>{display || placeholder}</span>
