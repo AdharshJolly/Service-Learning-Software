@@ -6,7 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { LogOut, Menu, X } from 'lucide-react';
-import { api, ME_CHANGED_EVENT, type Role } from '@/lib/api';
+import { api, ApiError, ME_CHANGED_EVENT, type Role } from '@/lib/api';
 import { NAV, isActive, visibleNav, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -96,17 +96,23 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   useEffect(() => {
     if (bare) return;
     let cancelled = false;
-    const load = () =>
+    let seq = 0;
+    const load = () => {
+      // Only the latest load writes state: an older answer that settles last must not win.
+      const mine = ++seq;
+      const current = () => !cancelled && mine === seq;
       api
         .getMe()
         .then(({ user }) => {
-          if (cancelled) return;
+          if (!current()) return;
           setUser(user);
           setProjectStatus(user.projectStatus ?? null);
         })
-        .catch(() => {
-          if (!cancelled) setUser(null);
+        .catch((err: unknown) => {
+          // A network blip keeps the last known user; only an ended session clears it.
+          if (current() && err instanceof ApiError && err.status === 401) setUser(null);
         });
+    };
     load();
     window.addEventListener(ME_CHANGED_EVENT, load);
     return () => {

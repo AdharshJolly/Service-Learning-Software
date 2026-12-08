@@ -5,6 +5,8 @@ const apiProxyTarget = process.env.API_PROXY_TARGET?.replace(/\/$/, '');
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // The shared evidence contract ships as TypeScript source, so Next compiles it with the app.
+  transpilePackages: ['@service-learning/validation'],
   async rewrites() {
     return apiProxyTarget ? [{ source: '/api/:path*', destination: `${apiProxyTarget}/api/:path*` }] : [];
   },

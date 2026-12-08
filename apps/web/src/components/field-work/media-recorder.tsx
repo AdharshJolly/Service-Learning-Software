@@ -81,7 +81,9 @@ export function AudioRecorderPanel({ visitId, onBack, onUploaded }: Readonly<{
   }
 
   // Release the microphone whenever the panel closes.
+  const unmountedRef = useRef(false);
   useEffect(() => () => {
+    unmountedRef.current = true;
     if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
     streamRef.current?.getTracks().forEach((track) => track.stop());
   }, []);
@@ -113,12 +115,18 @@ export function AudioRecorderPanel({ visitId, onBack, onUploaded }: Readonly<{
     setStarting(true);
     setError(null);
     try {
-      streamRef.current = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      // The panel may have closed while the permission prompt was open: release the microphone at once.
+      if (unmountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      streamRef.current = stream;
       setStreamReady(true);
     } catch {
-      setError('Could not open the microphone. Allow access in your browser and try again.');
+      if (!unmountedRef.current) setError('Could not open the microphone. Allow access in your browser and try again.');
     } finally {
-      setStarting(false);
+      if (!unmountedRef.current) setStarting(false);
     }
   }
 
@@ -161,8 +169,15 @@ export function AudioRecorderPanel({ visitId, onBack, onUploaded }: Readonly<{
     startedAtRef.current = { iso: now.toISOString(), ms: now.getTime() };
     setElapsed(0);
     setError(null);
+    try {
+      recorder.start(1000);
+    } catch {
+      // The stream can end (device unplugged, permission revoked) between opening and starting.
+      stopStream();
+      setError('Could not start recording. Allow microphone access and try again.');
+      return;
+    }
     recorderRef.current = recorder;
-    recorder.start(1000);
     setRecording(true);
   }
 

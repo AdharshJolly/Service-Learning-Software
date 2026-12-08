@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError, notifyMeChanged } from '@/lib/api';
 import Link from 'next/link';
@@ -93,16 +93,29 @@ async function fetchDashboardData(): Promise<DashboardData> {
 type ProposalPayload = { title: string; description: string };
 type CommunityPayload = { name: string; location: string; contactInfo: string };
 
-async function saveProposal(data: DashboardData | null, payload: ProposalPayload, community: CommunityPayload) {
+/**
+ * `created` remembers a project created by an earlier attempt whose NGO step failed, so a retry saves only the
+ * NGO partner instead of creating a second project (the API refuses that with a conflict).
+ */
+async function saveProposal(
+  data: DashboardData | null,
+  payload: ProposalPayload,
+  community: CommunityPayload,
+  created: { current: string | null },
+) {
   if (data?.project?.status === 'REJECTED') {
     // Edit the rejected project and its NGO partner while still editable, then resubmit through the workflow transition.
     await api.updateProject(data.project.id, payload);
     await api.upsertCommunity(data.project.id, community);
     await api.updateProjectStatus(data.project.id, { status: 'PROPOSED' });
-  } else {
-    const { project } = await api.createProject({ teamId: data?.team.id, ...payload });
-    await api.upsertCommunity(project.id, community);
+    return;
   }
+  if (!created.current) {
+    const { project } = await api.createProject({ teamId: data?.team.id, ...payload });
+    created.current = project.id;
+  }
+  await api.upsertCommunity(created.current, community);
+  created.current = null;
 }
 
 const needsProposalFor = (project: DashboardData['project']) => !project || project.status === 'REJECTED';
@@ -121,6 +134,7 @@ export default function StudentDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [proposing, setProposing] = useState(false);
   const [proposeError, setProposeError] = useState<string | null>(null);
+  const createdProjectRef = useRef<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -150,7 +164,7 @@ export default function StudentDashboard() {
       const payload = { title: text('title'), description: text('description') };
       const community = { name: text('communityName'), location: text('communityLocation'), contactInfo: text('communityContact') };
 
-      await saveProposal(data, payload, community);
+      await saveProposal(data, payload, community, createdProjectRef);
       notifyMeChanged();
       // Only the project and its NGO partner changed: refresh the team detail, not /me and the weekly updates.
       const teamDetail = await api.getTeam(data?.team.id);

@@ -28,6 +28,9 @@ export function notifyMeChanged() {
  * session or the answer can change (login, logout, 401, CSRF_INVALID, notifyMeChanged).
  */
 let mePromise: Promise<MeResponse> | null = null;
+/** When the shared answer settled; it is re-fetched after ME_TTL_MS. Null while a request is in flight. */
+let meSettledAt: number | null = null;
+const ME_TTL_MS = 30_000;
 
 /**
  * Short-lived cache for admin reference lists (cycles, faculty, students) that several admin
@@ -169,9 +172,14 @@ export const api = {
     return request<{ updated: number; unreadCount: number }>('POST', '/api/notifications/read-all');
   },
   getMe(): Promise<MeResponse> {
+    // Callers in flight share one request; a settled answer is reused only briefly, so server-side changes
+    // (an approval made by someone else, a role change) show up without a reload.
+    if (mePromise && meSettledAt !== null && Date.now() - meSettledAt > ME_TTL_MS) mePromise = null;
     if (!mePromise) {
+      meSettledAt = null;
       const p = send<MeResponse>('GET', '/api/me').then((res) => {
         csrfToken = res.csrfToken;
+        if (mePromise === p) meSettledAt = Date.now();
         return res;
       });
       // A failed answer is never cached; the next caller asks again.

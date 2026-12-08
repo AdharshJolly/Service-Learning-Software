@@ -4,6 +4,7 @@ import {
   EVIDENCE_MAX_BYTES,
   EVIDENCE_MAX_BYTES_BY_KIND,
   evidenceKindOf,
+  evidenceKindOfFile,
   evidenceSizeProblem,
   formatMegabytes,
   normalizeEvidenceMimeType,
@@ -40,6 +41,33 @@ describe('evidence type limits', () => {
     expect(formatMegabytes(EVIDENCE_MAX_BYTES_BY_KIND.AUDIO)).toBe('15 MB');
     expect(EVIDENCE_ACCEPT_ATTRIBUTE).toContain('.mov');
     expect(EVIDENCE_ACCEPT_ATTRIBUTE).toContain('audio/wav');
+  });
+});
+
+describe('evidence kind of a chosen file', () => {
+  it('uses the declared type when the browser gives one', () => {
+    expect(evidenceKindOfFile({ name: 'clip.bin', type: 'video/mp4' })).toBe('VIDEO');
+    expect(evidenceKindOfFile({ name: 'notes.pdf', type: 'application/pdf' })).toBe('DOCUMENT');
+  });
+
+  it('falls back to the extension when the type is empty or generic', () => {
+    expect(evidenceKindOfFile({ name: 'Visit.MP4', type: '' })).toBe('VIDEO');
+    expect(evidenceKindOfFile({ name: 'interview.m4a', type: 'application/octet-stream' })).toBe('AUDIO');
+  });
+
+  it('leaves an unknown extension with no type to the server', () => {
+    expect(evidenceKindOfFile({ name: 'recording', type: '' })).toBe('unknown');
+    expect(evidenceKindOfFile({ name: 'data.xyz', type: '' })).toBe('unknown');
+  });
+
+  it('rejects an unsupported declared type', () => {
+    expect(evidenceKindOfFile({ name: 'app.exe', type: 'application/x-msdownload' })).toBeNull();
+  });
+
+  it('lists file extensions in the accept attribute', () => {
+    expect(EVIDENCE_ACCEPT_ATTRIBUTE).toContain('.mp4');
+    expect(EVIDENCE_ACCEPT_ATTRIBUTE).toContain('.m4a');
+    expect(EVIDENCE_ACCEPT_ATTRIBUTE).toContain('video/mp4');
   });
 });
 

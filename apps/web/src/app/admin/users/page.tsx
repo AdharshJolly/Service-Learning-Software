@@ -84,10 +84,11 @@ export default function AdminUsersPage() {
   const [deactivating, setDeactivating] = useState<AdminUser | null>(null);
   const [linkResult, setLinkResult] = useState<{ who: string; res: AccountLinkResult } | null>(null);
   const requestSeq = useRef(0);
-
+  const loadingRef = useRef(false);
 
   const load = useCallback(async () => {
     const seq = ++requestSeq.current;
+    loadingRef.current = true;
     setFetching(true);
     setError('');
     try {
@@ -99,9 +100,18 @@ export default function AdminUsersPage() {
       if (seq !== requestSeq.current) return;
       setError(e instanceof ApiError ? e.message : 'Failed to load accounts.');
     } finally {
-      if (seq === requestSeq.current) setFetching(false);
+      if (seq === requestSeq.current) {
+        loadingRef.current = false;
+        setFetching(false);
+      }
     }
   }, [debouncedSearch, role, status, page, pageSize, updateQuery]);
+
+  // A status change finishes later; it must use the filter and load of that moment, not of the click.
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const statusRef = useRef(status);
+  statusRef.current = status;
 
   useEffect(() => { load(); }, [load]);
 
@@ -110,18 +120,11 @@ export default function AdminUsersPage() {
     setNotice('');
     try {
       await api.setUserStatus(user.id, { status: next });
-      if (status && status !== next) {
-        // The row no longer matches the status filter: drop it now instead of waiting for a reload.
-        const remaining = (result?.users.length ?? 0) - 1;
-        if (remaining <= 0 && page > 1) {
-          await load(); // this page is now empty; the server moves us to the last page that has rows
-        } else {
-          setResult((cur) => {
-            if (!cur) return cur;
-            const total = Math.max(0, cur.total - 1);
-            return { ...cur, users: cur.users.filter((u) => u.id !== user.id), total, totalPages: Math.max(1, Math.ceil(total / cur.pageSize)) };
-          });
-        }
+      const filter = statusRef.current;
+      if ((filter && filter !== next) || loadingRef.current) {
+        // The row left the filtered list (counts and page boundaries change), or an older list
+        // request is still in flight and would overwrite the change: ask the server for the page.
+        await loadRef.current();
       } else {
         setResult((cur) => cur && { ...cur, users: cur.users.map((u) => (u.id === user.id ? { ...u, status: next } : u)) });
       }

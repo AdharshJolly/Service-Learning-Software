@@ -32,7 +32,7 @@ const INFRA_DIRS = ['storage/', 'malware/', 'observability/'];
 function layerOf(rel: string): Layer {
   if (rel === 'app.ts' || rel === 'index.ts') return 'composition';
   if (rel.endsWith('/routes.ts') || TRANSPORT_TOPLEVEL.has(rel) || rel === 'notifications/ws.ts') return 'transport';
-  if (rel === 'rate-limit/middleware.ts' || rel === 'observability/request-context.ts') return 'middleware';
+  if (rel === 'rate-limit/middleware.ts' || rel === 'rate-limit/inflight.ts' || rel === 'observability/request-context.ts') return 'middleware';
   if (/^modules\/[^/]+\/service\.ts$/.test(rel) || rel === 'reporting/service.ts' || rel === 'notifications/inbox.ts') return 'application';
   if (rel.startsWith('domain/')) return 'domain';
   if (rel.startsWith('queries/')) return 'query';
