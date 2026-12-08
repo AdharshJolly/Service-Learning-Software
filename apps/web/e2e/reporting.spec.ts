@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { APP, IDS, USERS, apiFetch, apiLogin, resetAccountState, testSql, uiLogin } from './support/fixtures';
+import { API, APP, IDS, USERS, apiFetch, apiLogin, resetAccountState, testSql, uiLogin } from './support/fixtures';
 import type { Page } from '@playwright/test';
 
 /**
@@ -190,7 +190,7 @@ test.describe('reporting', () => {
         out[f] = Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
       }
       return out;
-    }, { API: 'https://api.service-learning.test', id: oldReport.id });
+    }, { API, id: oldReport.id });
     for (const a of oldReport.artifacts) expect(hashes[a.format]).toBe(a.contentSha256);
 
     const meta = await apiFetch(page, `/api/reports/${oldReport.id}`);

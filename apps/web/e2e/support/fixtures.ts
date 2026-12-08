@@ -1,5 +1,6 @@
 import postgres from 'postgres';
 import { expect, type Page } from '@playwright/test';
+import { API, EVIL } from './origins';
 
 /**
  * Keep in sync with apps/api/tests/support/fixtures.ts (deterministic, test-only data).
@@ -21,8 +22,7 @@ export const IDS = {
   updateA: id(131), updateB: id(132),
 };
 
-export const APP = 'https://app.service-learning.test';
-export const API = 'https://api.service-learning.test';
+export { APP, API, EVIL } from './origins';
 export const COOKIE = '__Host-sl_session';
 
 const TEST_DATABASE_URL =
@@ -79,8 +79,6 @@ export interface NetResult {
   headers: Record<string, string>; // ALL response headers as seen on the wire (not subject to CORS filtering)
   readable: boolean; // false when the browser blocked the page from reading the response
 }
-
-export const EVIL = 'https://evil.service-learning.test';
 
 /**
  * Navigate `page` to a real page on a *different, same-site* origin that is not on the API's

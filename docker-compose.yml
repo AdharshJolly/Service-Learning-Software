@@ -70,6 +70,7 @@ services:
     profiles: ["https", "full"]
     environment:
       UPSTREAM_HOST: host.docker.internal
+      LOCAL_DOMAIN: ${LOCAL_DOMAIN:-sl.localhost}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:

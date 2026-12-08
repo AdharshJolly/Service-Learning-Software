@@ -5,6 +5,7 @@ import { sql } from '@service-learning/db';
 import { EVIDENCE_MAX_BYTES_BY_KIND, EVIDENCE_MAX_PER_VISIT } from '@service-learning/validation';
 import { resetAndSeed, FX, setProjectStatus, withDb } from '../support/fixtures';
 import { call, login, mutate, type Session } from '../support/http';
+import { TEST_EVIL_ORIGIN } from '../support/test-url';
 import { createStudent } from '../support/domain';
 import { arrangeFieldWork, code, evidenceCount, evidenceRow, fileBytes, makeEvidence, makeVisit, upload } from '../support/field-work';
 
@@ -172,7 +173,7 @@ describe('upload: authorization, relationships and request security', () => {
     expect(noCsrf.status).toBe(403);
     expect(await code(noCsrf)).toBe('CSRF_INVALID');
     expect((await upload(studentA, visitA, { csrf: 'x'.repeat(40) })).status).toBe(403);
-    expect((await upload(studentA, visitA, { origin: 'https://evil.service-learning.test' })).status).toBe(403);
+    expect((await upload(studentA, visitA, { origin: TEST_EVIL_ORIGIN })).status).toBe(403);
     expect(await evidenceCount(visitA)).toBe(0);
   });
 });
