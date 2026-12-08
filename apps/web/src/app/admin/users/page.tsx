@@ -41,24 +41,24 @@ function UserRow({ user: u, busy, onLink, onDeactivate, onReactivate }: Readonly
         <p className="text-sm font-semibold text-foreground">{who}</p>
         {u.name && <p className="mt-1 text-caption text-foreground-muted">{u.email}</p>}
       </TableCell>
-      <TableCell>{u.role}</TableCell>
+      <TableCell>{u.role.charAt(0) + u.role.slice(1).toLowerCase()}</TableCell>
       <TableCell>
         <StatusBadge status={active ? 'ACTIVE' : 'INACTIVE'} showIcon={false} />
         <span className="sr-only">{u.status}</span>
         {u.invited && <Badge variant="warning" className="ml-2">Invited</Badge>}
       </TableCell>
-      <TableCell className="space-x-2 text-right">
+      <TableCell className="space-x-1 text-right">
         {active && (
-          <Button variant="outline" size="sm" disabled={busy} aria-label={`${u.invited ? 'Resend invite to' : 'Reset password for'} ${who}`} onClick={() => onLink(u, u.invited ? 'invite' : 'reset')}>
+          <Button variant="ghost" size="sm" disabled={busy} aria-label={`${u.invited ? 'Resend invite to' : 'Reset password for'} ${who}`} onClick={() => onLink(u, u.invited ? 'invite' : 'reset')}>
             {u.invited ? 'Resend invite' : 'Reset password'}
           </Button>
         )}
         {active ? (
-          <Button variant="outline" size="sm" disabled={busy} aria-label={`Deactivate ${who}`} onClick={() => onDeactivate(u)}>
+          <Button variant="ghost" size="sm" disabled={busy} aria-label={`Deactivate ${who}`} onClick={() => onDeactivate(u)}>
             Deactivate
           </Button>
         ) : (
-          <Button variant="outline" size="sm" disabled={busy} aria-label={`Reactivate ${who}`} onClick={() => onReactivate(u)}>
+          <Button variant="ghost" size="sm" disabled={busy} aria-label={`Reactivate ${who}`} onClick={() => onReactivate(u)}>
             Reactivate
           </Button>
         )}
@@ -236,7 +236,7 @@ export default function AdminUsersPage() {
           {total === 0 ? '0 accounts' : `Showing ${from}–${to} of ${total.toLocaleString()} accounts`}
         </p>
         <div className="flex items-center gap-3">
-          <Select aria-label="Rows per page" value={String(pageSize)} onChange={(e) => updateQuery({ pageSize: e.target.value })} className="w-28">
+          <Select aria-label="Rows per page" value={String(pageSize)} onChange={(e) => updateQuery({ pageSize: e.target.value })} className="w-32">
             {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} / page</option>)}
           </Select>
           <Button variant="outline" size="sm" disabled={result.page <= 1 || fetching} onClick={() => updateQuery({ page: String(result.page - 1) }, true)} aria-label="Previous page">

@@ -120,7 +120,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
       {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
       {actionError && !dlg && <InlineAlert tone="danger">{actionError}</InlineAlert>}
 
-      <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Section
           title="Members"
           description="Register number and class for each student"
@@ -144,7 +144,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
                   <TableHead>Name</TableHead>
                   <TableHead>Register number</TableHead>
                   <TableHead>Class</TableHead>
-                  <TableHead>Actions</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -157,7 +157,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
                     <TableCell className="tabular-nums">{m.rollNumber}</TableCell>
                     <TableCell>{m.section ?? ''}</TableCell>
                     <TableCell>
-                      <div className="flex flex-wrap gap-1">
+                      <div className="flex flex-wrap justify-end gap-1">
                         {team.leaderId !== m.id && (
                           <Button variant="ghost" size="sm" disabled={busy} onClick={() => run(() => api.updateTeam(team.id, { name: team.name, cycleId: team.cycleId, leaderId: m.id }), `${m.name} is now the leader.`, false)}>
                             Make leader
@@ -211,9 +211,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
         </Section>
       </div>
 
-      <Section title="Report" description="Immutable PDF and presentation">
-        <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId: params.id }} />
-      </Section>
+      <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId: params.id }} />
 
       <Dialog open={dlg?.kind === 'add'} onOpenChange={(o) => !o && closeDlg()}>
         <DialogContent title="Add existing student" description="Only students without a team are listed.">

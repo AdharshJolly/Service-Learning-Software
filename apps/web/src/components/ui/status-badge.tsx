@@ -20,7 +20,7 @@ export const STATUS_REGISTRY: Record<StatusType, StatusEntry> = {
   PENDING: { label: 'Pending', tone: 'warning', icon: Clock },
   SUBMITTED: { label: 'Submitted', tone: 'success', icon: Send },
   IN_PROGRESS: { label: 'In progress', tone: 'brand', icon: CircleDot },
-  ACTIVE: { label: 'Active', tone: 'brand', icon: CircleDot },
+  ACTIVE: { label: 'Active', tone: 'success', icon: CircleDot },
   OPEN: { label: 'Open', tone: 'brand', icon: CircleDot },
   NEEDS_REVISION: { label: 'Needs revision', tone: 'warning', icon: AlertTriangle },
   APPROVED: { label: 'Approved', tone: 'success', icon: CheckCircle2 },

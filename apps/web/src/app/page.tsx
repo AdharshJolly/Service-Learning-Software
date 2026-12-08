@@ -33,7 +33,7 @@ export default function Home() {
       <section className="relative flex flex-1 flex-col overflow-hidden bg-[linear-gradient(135deg,hsl(222_62%_14%),hsl(217_70%_30%)_60%,hsl(222_62%_20%))] text-white">
         <header className="flex items-center justify-between px-6 py-5 lg:px-12">
           <Image src="/images/christ-logo-white.png" alt="CHRIST (Deemed to be University)" width={300} height={100} priority className="h-auto w-40" />
-          <ThemeToggle />
+          <ThemeToggle className="text-white hover:bg-white/10 hover:text-white" />
         </header>
 
         <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-6 py-16 lg:px-12">

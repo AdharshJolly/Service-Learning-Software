@@ -7,7 +7,7 @@ import Image from 'next/image';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { LogOut, Menu, X } from 'lucide-react';
 import { api, ApiError, ME_CHANGED_EVENT, type Role } from '@/lib/api';
-import { NAV, isActive, visibleNav, type NavItem } from '@/lib/nav';
+import { isActive, visibleNav, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationCenter } from '@/components/notifications/notification-center';
@@ -154,10 +154,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   }
 
   const role = user?.role as Role | undefined;
-  const navItems = role ? NAV[role] ?? [] : [];
   const railItems = visibleNav(role, projectStatus);
-  const navLabel = navItems.find((i) => isActive(i, pathname))?.label ?? 'Service Learning Portal';
-  const pageTitle = pathname.startsWith('/faculty/teams/') ? 'Team' : navLabel;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -206,7 +203,8 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
                 </DialogPrimitive.Content>
               </DialogPrimitive.Portal>
             </DialogPrimitive.Root>
-            <span className="font-display text-base font-semibold">{pageTitle}</span>
+            {/* Product name, not the page name: the page's own h1 sits right below and would repeat it. */}
+            <span className="font-display text-base font-semibold">Service Learning</span>
           </div>
 
           <div ref={setTitleSlot} className="hidden min-w-0 flex-1 lg:block" />
@@ -219,7 +217,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
                 <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-sm font-semibold uppercase text-primary-foreground">
                   {user.email.charAt(0)}
                 </span>
-                <div className="hidden leading-tight md:block">
+                <div className="hidden pr-3 leading-tight md:block">
                   <p className="max-w-[14rem] truncate text-sm font-medium">{user.email}</p>
                   <p className="text-caption text-foreground-muted">{role ? ROLE_LABEL[role] : ''}</p>
                 </div>
