@@ -39,14 +39,21 @@ export default function AdminClassesPage() {
   const cycleRef = useRef(cycleId);
   cycleRef.current = cycleId;
 
+  // Each load takes a generation; a save bumps it so a load that started before the save cannot overwrite the patched rows.
+  const loadGen = useRef(0);
+  const loadPending = useRef(false);
+
   const load = useCallback(async () => {
     if (!cycleId) return;
+    const gen = ++loadGen.current;
+    loadPending.current = true;
     try {
       const res = await api.getClasses(cycleId);
-      if (cycleRef.current !== cycleId) return;
+      if (gen !== loadGen.current || cycleRef.current !== cycleId) return;
       setClasses(res.classes); setError('');
     }
-    catch (e) { if (cycleRef.current === cycleId) setError(msg(e, 'Failed to load classes.')); }
+    catch (e) { if (gen === loadGen.current && cycleRef.current === cycleId) setError(msg(e, 'Failed to load classes.')); }
+    finally { if (gen === loadGen.current) loadPending.current = false; }
   }, [cycleId]);
   useEffect(() => { load(); }, [load]);
 
@@ -58,8 +65,13 @@ export default function AdminClassesPage() {
       const res = await fn();
       if (cycleRef.current !== startedFor) return; // saved, but the page now shows another cycle: its own load is current
       setNotice(ok);
-      if (apply) setClasses((cur) => (cur ? apply(res, cur) : cur));
-      else await load();
+      // A load still in flight was read before this save: drop it, and re-read afterwards so nothing is lost.
+      const hadPendingLoad = loadPending.current;
+      loadGen.current++;
+      if (apply) {
+        setClasses((cur) => (cur ? apply(res, cur) : cur));
+        if (hadPendingLoad) await load();
+      } else await load();
     }
     catch (e) { if (cycleRef.current === startedFor) setError(msg(e, 'That did not work.')); }
     finally { setBusy(false); }
