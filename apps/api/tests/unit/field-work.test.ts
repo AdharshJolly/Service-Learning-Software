@@ -3,7 +3,7 @@ import { mkdtemp, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { canRecordFieldWork, canWriteCommunity } from '../../src/domain/field-work';
-import { sniffEvidenceFile, safeDisplayFileName } from '../../src/domain/evidence-files';
+import { sniffEvidenceFile, safeDisplayFileName, declaredTypeMatches } from '../../src/domain/evidence-files';
 import { LocalDiskStorage, isSafeStorageKey, newStorageKey } from '../../src/storage';
 import { PROJECT_STATUSES } from '../../src/domain/project-workflow';
 
@@ -62,6 +62,16 @@ describe('sniffEvidenceFile', () => {
     // A declared type from another container falls back to the container default; the service then rejects the mismatch.
     expect(sniffEvidenceFile(ebml, 'video/mp4')).toEqual({ mimeType: 'video/webm', type: 'VIDEO' });
     expect(sniffEvidenceFile(Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0, 0, 0, 0]))).toBeNull(); // EBML without a webm/matroska DocType
+  });
+  it('accepts an audio/video relabel within WebM or MP4, and nothing across containers', () => {
+    expect(declaredTypeMatches('video/webm', 'audio/webm')).toBe(true);
+    expect(declaredTypeMatches('audio/webm', 'video/webm')).toBe(true);
+    expect(declaredTypeMatches('video/mp4', 'audio/mp4')).toBe(true);
+    expect(declaredTypeMatches('audio/mp4', 'audio/mp4')).toBe(true);
+    expect(declaredTypeMatches('video/mp4', 'video/webm')).toBe(false);
+    expect(declaredTypeMatches('audio/webm', 'audio/mp4')).toBe(false);
+    expect(declaredTypeMatches('image/jpeg', 'image/png')).toBe(false);
+    expect(declaredTypeMatches(null, 'audio/webm')).toBe(false);
   });
   describe('track headers decide sound versus picture', () => {
     const enc = (s: string) => [...new TextEncoder().encode(s)];
