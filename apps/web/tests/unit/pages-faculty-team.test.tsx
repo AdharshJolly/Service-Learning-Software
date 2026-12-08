@@ -20,7 +20,11 @@ const { mockApi, MockApiError, push } = vi.hoisted(() => {
 vi.mock('@/lib/api', () => ({ api: mockApi, ApiError: MockApiError }));
 const stableRouter = { push };
 vi.mock('next/navigation', () => ({ useRouter: () => stableRouter }));
-vi.mock('@/components/teams/change-requests-panel', () => ({ ChangeRequestsPanel: () => <div data-testid="cr-panel" /> }));
+vi.mock('@/components/teams/change-requests-panel', () => ({
+  ChangeRequestsPanel: ({ preselect }: { preselect: { studentId: string; nonce: number } | null }) => (
+    <div data-testid="cr-panel">{preselect ? `${preselect.studentId}#${preselect.nonce}` : 'none'}</div>
+  ),
+}));
 vi.mock('@/components/reports/report-panel', () => ({ ReportPanel: () => <div data-testid="report-panel" /> }));
 
 import FacultyTeamMonitoringPage from '@/app/faculty/teams/[id]/page';
@@ -103,6 +107,18 @@ describe('FacultyTeamMonitoringPage', () => {
     expect(screen.getByText('No weeks yet')).toBeInTheDocument();
     expect(screen.getByText('No field visits')).toBeInTheDocument();
     expect(screen.getByText('No activity yet.')).toBeInTheDocument();
+  });
+
+  it('hands a roster member to the change-request panel, once per click', async () => {
+    mockApi.getTeamMonitoring.mockResolvedValue(monitoring());
+    const user = userEvent.setup();
+    renderPage();
+    const button = await screen.findByRole('button', { name: 'Request team change for Asha' });
+    expect(screen.getByTestId('cr-panel')).toHaveTextContent('none');
+    await user.click(button);
+    expect(screen.getByTestId('cr-panel')).toHaveTextContent('m1#1');
+    await user.click(button);
+    expect(screen.getByTestId('cr-panel')).toHaveTextContent('m1#2');
   });
 
   it('shows the no-cycle, no-member, no-faculty and no-project variants', async () => {
