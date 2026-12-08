@@ -2,7 +2,8 @@
 /**
  * One-command local startup.
  *   bun run start:dev            plain http://localhost:3000 (no Caddy, no hosts file)
- *   bun run start:dev --https    starts Caddy and switches env to https://app.service-learning.test
+ *   bun run start:dev --https    starts Caddy and switches env to https://app.<LOCAL_DOMAIN>
+ *                                (LOCAL_DOMAIN env var, default sl.localhost)
  *   (env vars are rewritten automatically, so the flag alone toggles modes; Caddy is left running
  *    when you go back to plain mode: `bun run stop:dev` stops it)
  *   bun run start:dev --tunnel=<url>  VS Code dev tunnel: forward ONLY port 3000, pass its public URL; /api is proxied
@@ -42,8 +43,9 @@ for (const [target, example] of [
     console.log(`created ${target} from ${example}`);
   }
 }
-const expectedWeb = tunnel ?? (https ? 'https://app.service-learning.test' : 'http://localhost:3000');
-const expectedApi = tunnel ? 'same-origin' : https ? 'https://api.service-learning.test' : 'http://localhost:3001';
+const localDomain = process.env.LOCAL_DOMAIN ?? 'sl.localhost';
+const expectedWeb = tunnel ?? (https ? `https://app.${localDomain}` : 'http://localhost:3000');
+const expectedApi = tunnel ? 'same-origin' : https ? `https://api.${localDomain}` : 'http://localhost:3001';
 // Mode switch: rewrite the two origin vars so one flag toggles localhost <-> Caddy.
 const setVar = (file: string, key: string, value: string) => {
   const text = readFileSync(file, 'utf8');
