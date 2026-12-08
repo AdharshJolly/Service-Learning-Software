@@ -17,7 +17,9 @@ import { ChangeRequestsPanel } from '@/components/teams/change-requests-panel';
 import { ReportPanel } from '@/components/reports/report-panel';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
-import { StatusBadge, StatusType } from '@/components/ui/status-badge';
+import { StatusBadge, StatusType, STATUS_REGISTRY } from '@/components/ui/status-badge';
+
+const statusLabel = (s: string) => STATUS_REGISTRY[s as StatusType]?.label ?? s;
 
 const fmtDate = (d: string) => formatDateOnly(d);
 const fmtDateTime = (d: string) => formatDateTimeLocal(d);
@@ -130,7 +132,7 @@ function StatusHistory({ history }: Readonly<{ history: MonitoringProject['histo
       <p className={term}>Status history</p>
       <ul className="mt-2 space-y-1 text-caption text-foreground-muted">
         {history.map((h) => (
-          <li key={`${h.createdAt}|${h.fromStatus ?? ''}|${h.toStatus}`}>{fmtDate(h.createdAt)}, {h.fromStatus ? `${h.fromStatus} to ${h.toStatus}` : `Created as ${h.toStatus}`}</li>
+          <li key={`${h.createdAt}|${h.fromStatus ?? ''}|${h.toStatus}`}>{fmtDate(h.createdAt)}, {h.fromStatus ? `${statusLabel(h.fromStatus)} to ${statusLabel(h.toStatus)}` : `Created as ${statusLabel(h.toStatus)}`}</li>
         ))}
       </ul>
     </div>

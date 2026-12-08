@@ -164,12 +164,12 @@ export default function StudentVisitsPage() {
         <StatusBadge status={project.status} />
       </PageHeader>
 
-      <div className="grid grid-cols-1 gap-x-12 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid grid-cols-1 items-start gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div>
           <CommunityCard projectId={project.id} community={team.community} canEdit={flags.canEditCommunity} onSaved={load} />
         </div>
 
-        <div>
+        <div className="space-y-10">
           <Section title="Record a visit" description="Date, purpose and evidence">
             {recordPanel}
             {flags.canRecordVisits && <EvidenceNotice text={evidenceNotice} />}

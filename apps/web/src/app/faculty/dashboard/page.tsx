@@ -64,6 +64,36 @@ export default function FacultyDashboard() {
     <div className="space-y-8">
       <PageHeader title="Faculty dashboard" />
 
+      <div data-testid="overview-summary">
+        <StatGrid
+          label="Summary"
+          items={[
+            { testId: 'stat-total-teams', label: 'Total teams', value: summary.totalTeams, hint: 'Assigned to you', icon: Users },
+            {
+              testId: 'stat-active-projects',
+              icon: FolderKanban,
+              label: 'Active projects',
+              value: summary.activeProjects,
+              hint: summary.teamsWithoutActiveProject > 0 ? `${summary.teamsWithoutActiveProject} without an active project` : 'All teams are underway',
+            },
+            {
+              testId: 'stat-pending-reviews',
+              icon: ClipboardCheck,
+              label: 'Pending reviews',
+              value: summary.pendingReviews,
+              hint: summary.pendingReviews === 1 ? 'Weekly update awaiting your feedback' : 'Weekly updates awaiting your feedback',
+            },
+            {
+              testId: 'stat-needs-attention',
+              icon: AlertTriangle,
+              label: 'Needs attention',
+              value: summary.teamsNeedingAttention,
+              hint: summary.teamsNeedingAttention === 1 ? 'Team requires action' : 'Teams require action',
+            },
+          ]}
+        />
+      </div>
+
       {teams.length === 0 ? (
         <Section title="Your teams" description="Teams assigned to you this cycle">
           <EmptyState
@@ -154,36 +184,6 @@ export default function FacultyDashboard() {
           </Section>
         </>
       )}
-
-      <div data-testid="overview-summary">
-        <StatGrid
-          label="Summary"
-          items={[
-            { testId: 'stat-total-teams', label: 'Total teams', value: summary.totalTeams, hint: 'Assigned to you', icon: Users },
-            {
-              testId: 'stat-active-projects',
-              icon: FolderKanban,
-              label: 'Active projects',
-              value: summary.activeProjects,
-              hint: summary.teamsWithoutActiveProject > 0 ? `${summary.teamsWithoutActiveProject} without an active project` : 'All teams are underway',
-            },
-            {
-              testId: 'stat-pending-reviews',
-              icon: ClipboardCheck,
-              label: 'Pending reviews',
-              value: summary.pendingReviews,
-              hint: summary.pendingReviews === 1 ? 'Weekly update awaiting your feedback' : 'Weekly updates awaiting your feedback',
-            },
-            {
-              testId: 'stat-needs-attention',
-              icon: AlertTriangle,
-              label: 'Needs attention',
-              value: summary.teamsNeedingAttention,
-              hint: summary.teamsNeedingAttention === 1 ? 'Team requires action' : 'Teams require action',
-            },
-          ]}
-        />
-      </div>
 
       {teams.length > 0 && (
           <Section title="Weekly review status" description="Weekly updates across all your teams">

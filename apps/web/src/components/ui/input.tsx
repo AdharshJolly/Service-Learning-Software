@@ -8,7 +8,8 @@ export const controlBase =
   'w-full rounded-md border bg-surface px-3 text-sm text-foreground transition-colors duration-fast ease-standard ' +
   'placeholder:text-foreground-muted/70 hover:border-foreground-muted ' +
   'disabled:cursor-not-allowed disabled:border-border disabled:bg-disabled disabled:text-disabled-foreground disabled:hover:border-border ' +
-  'read-only:border-border read-only:bg-surface-sunken';
+  // Attribute, not :read-only: that pseudo-class also matches every <button> (e.g. the date picker trigger).
+  '[&[readonly]]:border-border [&[readonly]]:bg-surface-sunken';
 
 export function controlBorder(invalid?: boolean) {
   return invalid ? 'border-danger-border ring-1 ring-danger-border' : 'border-border-strong';
