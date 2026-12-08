@@ -163,6 +163,34 @@ describe('admin users page', () => {
     expect(mockApi.getUsers).toHaveBeenCalledTimes(1);
   });
 
+  it('drops a row that no longer matches the status filter', async () => {
+    const u = userEvent.setup();
+    setQuery('status=ACTIVE');
+    mockApi.getUsers.mockResolvedValue(usersPage([user(), user({ id: 'u2', email: 'bob@x.edu', name: 'Bob' })], { total: 2 }));
+    mockApi.setUserStatus.mockResolvedValue({});
+    render(<AdminUsersPage />);
+    await u.click(await screen.findByRole('button', { name: 'Deactivate Asha' }));
+    await u.click(await screen.findByRole('button', { name: 'Deactivate account' }));
+    expect(await screen.findByText('asha@x.edu is now deactivated.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId('user-row-asha@x.edu')).not.toBeInTheDocument());
+    expect(screen.getByTestId('user-row-bob@x.edu')).toBeInTheDocument();
+    expect(screen.getByText(/of 1 account/)).toBeInTheDocument();
+    expect(mockApi.getUsers).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads when the filtered page empties on a later page', async () => {
+    const u = userEvent.setup();
+    setQuery('status=ACTIVE&page=2');
+    mockApi.getUsers.mockResolvedValueOnce(usersPage([user()], { page: 2, total: 26, totalPages: 2 }));
+    mockApi.getUsers.mockResolvedValue(usersPage([user({ id: 'u2', email: 'bob@x.edu', name: 'Bob' })], { page: 1, total: 25, totalPages: 1 }));
+    mockApi.setUserStatus.mockResolvedValue({});
+    render(<AdminUsersPage />);
+    await u.click(await screen.findByRole('button', { name: 'Deactivate Asha' }));
+    await u.click(await screen.findByRole('button', { name: 'Deactivate account' }));
+    expect(await screen.findByTestId('user-row-bob@x.edu')).toBeInTheDocument();
+    expect(mockApi.getUsers).toHaveBeenCalledTimes(2);
+  });
+
   it('reactivates an account and reports API errors', async () => {
     const u = userEvent.setup();
     mockApi.getUsers.mockResolvedValue(usersPage([user({ status: 'INACTIVE' })]));

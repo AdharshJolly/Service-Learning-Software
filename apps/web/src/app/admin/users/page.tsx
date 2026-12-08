@@ -110,8 +110,21 @@ export default function AdminUsersPage() {
     setNotice('');
     try {
       await api.setUserStatus(user.id, { status: next });
-      // Patch the row in place; it stays visible under a status filter so the change is seen.
-      setResult((cur) => cur && { ...cur, users: cur.users.map((u) => (u.id === user.id ? { ...u, status: next } : u)) });
+      if (status && status !== next) {
+        // The row no longer matches the status filter: drop it now instead of waiting for a reload.
+        const remaining = (result?.users.length ?? 0) - 1;
+        if (remaining <= 0 && page > 1) {
+          await load(); // this page is now empty; the server moves us to the last page that has rows
+        } else {
+          setResult((cur) => {
+            if (!cur) return cur;
+            const total = Math.max(0, cur.total - 1);
+            return { ...cur, users: cur.users.filter((u) => u.id !== user.id), total, totalPages: Math.max(1, Math.ceil(total / cur.pageSize)) };
+          });
+        }
+      } else {
+        setResult((cur) => cur && { ...cur, users: cur.users.map((u) => (u.id === user.id ? { ...u, status: next } : u)) });
+      }
       setNotice(`${user.email} is now ${next === 'ACTIVE' ? 'active' : 'deactivated'}.`);
     } catch (e: unknown) {
       setNotice(e instanceof ApiError ? e.message : 'Could not change the account state.');
