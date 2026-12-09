@@ -35,6 +35,7 @@ export function ChangeRequestsPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [loaded, setLoaded] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const targetRef = useRef<HTMLSelectElement>(null);
 
@@ -45,6 +46,8 @@ export function ChangeRequestsPanel({
       setTargets(t.teams);
     } catch (e: unknown) {
       setError(e instanceof ApiError ? e.message : 'Could not load change requests.');
+    } finally {
+      setLoaded(true);
     }
   }, [teamId]);
 
@@ -55,8 +58,9 @@ export function ChangeRequestsPanel({
 
   // A roster "Request team change" click: fill in the student, bring the form into view and move focus to the next field.
   const preselectNonce = preselect?.nonce;
+  // Wait until the requests have loaded, or a student with a pending request would look eligible.
   useEffect(() => {
-    if (!preselect) return;
+    if (!preselect || !loaded) return;
     const member = members.find((m) => m.id === preselect.studentId);
     if (!member) return;
     if (pendingFor.has(member.id)) {
@@ -67,9 +71,9 @@ export function ChangeRequestsPanel({
     }
     rootRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     targetRef.current?.focus();
-    // Runs once per click; pendingFor and members are read at that moment on purpose.
+    // Runs once per click (or once the first load finishes); pendingFor and members are read at that moment on purpose.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preselectNonce]);
+  }, [preselectNonce, loaded]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

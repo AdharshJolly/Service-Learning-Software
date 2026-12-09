@@ -130,12 +130,15 @@ describe('AccountLinkNotice', () => {
     expect(screen.getByRole('button', { name: 'Copy reset link' })).toBeInTheDocument();
   });
 
-  it('stays on the copy label when the clipboard refuses', async () => {
+  it('reveals the link read-only when the clipboard refuses', async () => {
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
     render(<AccountLinkNotice who="Asha" emailSent={false} link="http://x/l" />);
     expect(screen.getByText(/No mail provider is configured/)).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('http://x/l')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Copy invite link' }));
     expect(screen.getByRole('button', { name: 'Copy invite link' })).toBeInTheDocument();
+    expect(await screen.findByText(/Could not copy automatically/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('http://x/l')).toHaveAttribute('readonly');
   });
 });

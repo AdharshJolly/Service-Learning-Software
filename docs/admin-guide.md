@@ -67,4 +67,6 @@ Faculty cannot change rosters. They request a move; you decide in Admin > Reques
 
 ## 6. Audit
 
-Every account, membership, team leader, settings and request change is recorded in the audit log. Entries cannot be edited or deleted.
+Account, membership, settings and request changes are recorded in the audit log, as are changes to a team's leader made from the team page. Entries cannot be edited or deleted.
+
+Not every change writes an entry. Replacing a whole roster from the team edit form writes none. Removing or moving the current leader records the membership change but not a separate leader change.

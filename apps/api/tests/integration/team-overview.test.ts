@@ -85,10 +85,14 @@ describe('PATCH /api/teams/:id leaderId', () => {
       sql`SELECT actor_user_id, metadata->>'fromLeaderId' AS from_id, metadata->>'toLeaderId' AS to_id
           FROM audit_events WHERE action = 'TEAM_LEADER_CHANGED' AND team_id = ${FX.teamA} ORDER BY created_at`);
     const before = (await audits()).length;
-    await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { ...base, leaderId: leader });
-    await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { ...base, leaderId: leader }); // unchanged
-    await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { ...base, leaderId: null });
-    const after = (await audits()).slice(before);    expect(after).toHaveLength(2);
+    const statuses = [
+      (await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { ...base, leaderId: leader })).status,
+      (await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { ...base, leaderId: leader })).status, // unchanged
+      (await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { ...base, leaderId: null })).status,
+    ];
+    expect(statuses).toEqual([200, 200, 200]);
+    const after = (await audits()).slice(before);
+    expect(after).toHaveLength(2);
     expect(after[0]!.actor_user_id).toBe(FX.users.admin.id);
     expect(after[0]!.to_id).toBe(leader);
     expect(after[1]).toMatchObject({ from_id: leader, to_id: null });
