@@ -46,6 +46,12 @@ case "${MAIL_PROVIDER:-}" in
   webhook) need MAIL_WEBHOOK_URL MAIL_WEBHOOK_SECRET ;;
   *) echo "MAIL_PROVIDER must be log, smtp or webhook (got '${MAIL_PROVIDER}')." >&2; exit 1 ;;
 esac
+# .env holds each value single-quoted on one line, so reject quotes and newlines here, before .env is opened.
+for v in MAIL_PROVIDER MAIL_FROM SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS MAIL_WEBHOOK_URL MAIL_WEBHOOK_SECRET; do
+  case "${!v:-}" in
+    *"'"* | *$'\n'*) echo "$v must not contain a single quote or newline." >&2; exit 1 ;;
+  esac
+done
 
 # Keep the last working .env so a rollback restores it exactly, mail settings included.
 umask 077

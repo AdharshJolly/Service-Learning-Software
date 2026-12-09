@@ -25,7 +25,7 @@ Admin > Teams > Create teams (bulk). One row per student:
 | Group | no | A group inside the class |
 | Faculty email, Faculty name | no | Assigns a supervising faculty member to the team |
 
-1. Paste or upload the rows and click **Preview**. Nothing is saved.
+1. Copy the rows from your spreadsheet, paste them into the grid, and click **Preview**. Nothing is saved.
 2. Fix any rows marked as errors.
 3. Click **Create**.
 

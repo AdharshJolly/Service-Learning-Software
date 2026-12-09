@@ -39,6 +39,7 @@ export function CreateUserDialog({ open, onOpenChange, onCreated }: Readonly<{ o
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (role === 'STUDENT' && (teamsError || !form.teamId)) { setError('Choose a team first.'); return; }
     setBusy(true); setError('');
     const base = { email: form.email.trim(), name: form.name.trim() };
     try {
@@ -105,7 +106,7 @@ export function CreateUserDialog({ open, onOpenChange, onCreated }: Readonly<{ o
             {error && <InlineAlert tone="danger">{error}</InlineAlert>}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>Cancel</Button>
-              <Button type="submit" loading={busy}>Create and send invite</Button>
+              <Button type="submit" loading={busy} disabled={role === 'STUDENT' && teamsError}>Create and send invite</Button>
             </DialogFooter>
           </form>
         )}
