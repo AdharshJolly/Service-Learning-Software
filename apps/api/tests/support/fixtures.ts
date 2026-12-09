@@ -98,7 +98,13 @@ export async function withDb<T>(fn: (db: ReturnType<typeof createDb>['db']) => P
   const url = process.env.TEST_DATABASE_URL!;
   assertTestDatabase(url);
   const { db, close } = createDb(url, { max: 1 });
-  try { return await fn(db); } finally { await close(); }
+  try {
+    return await fn(db);
+  } catch (e) {
+    // drizzle >= 0.44 wraps driver errors (DrizzleQueryError); tests assert on the Postgres error itself (code, constraint_name).
+    const cause = (e as { cause?: unknown } | null)?.cause;
+    throw cause && typeof (cause as { code?: unknown }).code === 'string' ? cause : e;
+  } finally { await close(); }
 }
 
 export const setProjectStatus = (projectId: string, status: 'PROPOSED' | 'APPROVED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED') =>
