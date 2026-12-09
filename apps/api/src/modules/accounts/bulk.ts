@@ -304,6 +304,6 @@ async function sendOneInvite(
     return;
   }
   p.target.invite = { sent: true, link };
-  await db.transaction((tx) => recordAudit(tx, { actorUserId: o.actorUserId, action: 'USER_INVITE_SENT', targetUserId: p.userId })).catch((e) => logger.error('audit write failed', { error: String(e) }));
+  await db.transaction((tx) => recordAudit(tx, { actorUserId: o.actorUserId, action: 'USER_INVITE_SENT', targetUserId: p.userId })).catch((e) => logger.error('audit write failed', { error: e }));
   if (o.delayMs) await new Promise((r) => setTimeout(r, o.delayMs));
 }
