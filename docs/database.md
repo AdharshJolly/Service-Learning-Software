@@ -114,7 +114,7 @@ Migrations are SQL files in `packages/db/drizzle/` and **are tracked in Git** (n
 - Authorization lookups are indexed: `team_members(student_id)` (unique, see above), `faculty_assignments(faculty_id)` (the composite primary keys already cover lookups by team).
 - Foreign Keys enforce relational integrity. Cross-table relationships a foreign key cannot express (a team with a project/updates may not change cycle) are verified in the API inside the writing transaction, with row locks (see [project-workflow.md](project-workflow.md)); they are **not** database constraints.
 - `weekly_updates (team_id, week_number)` is unique: one update per team per week; first-save races resolve through `ON CONFLICT DO NOTHING`.
-- `users.status` (`ACTIVE`/`INACTIVE`) is the account state; users are never deleted. Deactivation also stamps `sessions.revoked_at` for the user's live sessions.
+- `users.status` (`ACTIVE`/`INACTIVE`) is the account state. An account is deleted (`DELETE /api/users/:id`) only when no row references it; the foreign keys decide, and any reference gives 409 `HAS_HISTORY` with everything rolled back, so deactivate instead. `teams.archived_at` / `archived_by` mark an archived team (hidden from lists, closed to new members); `DELETE /api/teams/:id` follows the same rule. The three `audit_events` foreign keys were dropped in migration 0017 so audit rows outlive the rows they describe. Deactivation also stamps `sessions.revoked_at` for the user's live sessions.
 - Unique constraints on `roll_number`, `employee_id`, and `email`.
 - Indexes on `role`, `team_id`, `project_id` for quick lookups.
 - Cascading deletes restricted where audit trails must be preserved (e.g., softly detach users instead of hard delete).
