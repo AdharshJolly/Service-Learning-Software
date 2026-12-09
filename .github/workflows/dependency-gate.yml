@@ -1,0 +1,23 @@
+name: Dependency gate
+# Blocks a pull request that adds a new dependency until a maintainer approves it with the
+# `dependency-approved` label. Required status: `new-dependencies`. Branch protection must also
+# require code-owner review (see .github/CODEOWNERS) so the label cannot be the only control.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+permissions:
+  contents: read
+jobs:
+  new-dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          # A new push never inherits an earlier approval: the label is ignored on `synchronize`
+          # (and removed by dependency-approval-reset.yml), so the maintainer re-approves the new head.
+          DEPENDENCY_APPROVED: ${{ github.event.action != 'synchronize' && contains(github.event.pull_request.labels.*.name, 'dependency-approved') }}
+        run: bun scripts/check-new-dependencies.mjs
