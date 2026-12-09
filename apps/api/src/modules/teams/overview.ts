@@ -1,13 +1,15 @@
-import { schema, eq, and, inArray, sql, desc } from '@service-learning/db';
+import { schema, eq, and, inArray, sql, desc, isNull, isNotNull } from '@service-learning/db';
 import { db } from '../../db';
 import { describeFill, readTeamSizeSettings } from '../accounts/settings';
 
-export type TeamOverviewQuery = { q?: string; cycleId?: string; page: number; pageSize: number };
+export type TeamOverviewQuery = { q?: string; cycleId?: string; archived?: 'exclude' | 'include' | 'only'; page: number; pageSize: number };
 
-/** Admin overview: one page of teams with members, faculty, project and cycle status, and size against the limits. */
-export async function listTeamOverview({ q, cycleId, page, pageSize }: TeamOverviewQuery) {
+/** Admin overview: one page of teams with members, faculty, project and cycle status, and size against the limits. Archived teams are hidden unless asked for. */
+export async function listTeamOverview({ q, cycleId, archived = 'exclude', page, pageSize }: TeamOverviewQuery) {
   const t = schema.teams;
   const conditions = [];
+  if (archived === 'exclude') conditions.push(isNull(t.archivedAt));
+  if (archived === 'only') conditions.push(isNotNull(t.archivedAt));
   if (cycleId) conditions.push(eq(t.cycleId, cycleId));
   if (q) {
     const like = `%${q.replace(/[\\%_]/g, (m) => '\\' + m)}%`;
@@ -49,7 +51,7 @@ export async function listTeamOverview({ q, cycleId, page, pageSize }: TeamOverv
     const mine = members.filter((m) => m.teamId === team.id);
     return {
       id: team.id, name: team.name, cycleId: cycle.id, cycleName: cycle.name, cycleStatus: cycle.status,
-      leaderId: team.leaderId,
+      leaderId: team.leaderId, archivedAt: team.archivedAt,
       members: mine.map((m) => ({ studentId: m.studentId, name: m.name, registerNumber: m.registerNumber, className: m.className, isLeader: m.studentId === team.leaderId })),
       faculty: faculty.filter((f) => f.teamId === team.id).map((f) => ({ facultyId: f.facultyId, name: f.name })),
       projectStatus: projects.find((p) => p.teamId === team.id)?.status ?? null,

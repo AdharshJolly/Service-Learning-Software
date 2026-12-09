@@ -14,6 +14,7 @@ const { mockApi, MockApiError, stableRouter, searchState } = vi.hoisted(() => {
     mockApi: {
       getUsers: vi.fn(),
       setUserStatus: vi.fn(),
+      deleteUser: vi.fn(),
       resendInvite: vi.fn(),
       resetUserPassword: vi.fn(),
       createUser: vi.fn(),
@@ -203,6 +204,42 @@ describe('admin users page', () => {
     finishStale(usersPage([user()]));
     expect(await screen.findByText('asha@x.edu is now deactivated.')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Reactivate Asha' })).toBeInTheDocument();
+  });
+
+  it('deletes an account after confirmation and drops the row', async () => {
+    const u = userEvent.setup();
+    mockApi.getUsers.mockResolvedValueOnce(usersPage([user()]));
+    mockApi.getUsers.mockResolvedValue(usersPage([], { total: 0 }));
+    mockApi.deleteUser.mockResolvedValue({ id: 'u1', deleted: true });
+    render(<AdminUsersPage />);
+    await u.click(await screen.findByRole('button', { name: 'Delete Asha' }));
+    expect(await screen.findByText('Delete Asha?')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Delete account' }));
+    await waitFor(() => expect(mockApi.deleteUser).toHaveBeenCalledWith('u1'));
+    expect(await screen.findByText('asha@x.edu was deleted.')).toBeInTheDocument();
+    expect(screen.queryByTestId('user-row-asha@x.edu')).not.toBeInTheDocument();
+  });
+
+  it('keeps the dialog open and shows the reason when an account has history', async () => {
+    const u = userEvent.setup();
+    mockApi.getUsers.mockResolvedValue(usersPage([user()]));
+    mockApi.deleteUser.mockRejectedValue(new MockApiError(409, 'This account has recorded work; deactivate it instead'));
+    render(<AdminUsersPage />);
+    await u.click(await screen.findByRole('button', { name: 'Delete Asha' }));
+    await u.click(await screen.findByRole('button', { name: 'Delete account' }));
+    expect(await screen.findByText('This account has recorded work; deactivate it instead')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete account' })).toBeInTheDocument();
+    expect(screen.getByTestId('user-row-asha@x.edu')).toBeInTheDocument();
+  });
+
+  it('uses a generic message when deleting fails unexpectedly', async () => {
+    const u = userEvent.setup();
+    mockApi.getUsers.mockResolvedValue(usersPage([user()]));
+    mockApi.deleteUser.mockRejectedValue(new Error('x'));
+    render(<AdminUsersPage />);
+    await u.click(await screen.findByRole('button', { name: 'Delete Asha' }));
+    await u.click(await screen.findByRole('button', { name: 'Delete account' }));
+    expect(await screen.findByText('Could not delete the account.')).toBeInTheDocument();
   });
 
   it('reactivates an account and reports API errors', async () => {
@@ -455,6 +492,44 @@ describe('admin teams page', () => {
     expect(await screen.findByText('Down')).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: /retry|try again/i }));
     expect(await screen.findByTestId('team-row-Alpha')).toBeInTheDocument();
+  });
+
+  it('hides archived teams by default and asks for them through the archive filter', async () => {
+    const u = userEvent.setup();
+    mockApi.getTeamOverview.mockResolvedValue(teamsPage([team()]));
+    render(<AdminTeamsPage />);
+    await screen.findByTestId('team-row-Alpha');
+    expect(mockApi.getTeamOverview).toHaveBeenLastCalledWith(expect.objectContaining({ archived: undefined }));
+    await u.selectOptions(screen.getByLabelText('Filter by archive state'), 'only');
+    expect(urlParam('archived')).toBe('only');
+  });
+
+  it('sends the archive filter from the URL to the overview request', async () => {
+    setQuery('archived=only');
+    mockApi.getTeamOverview.mockResolvedValue(teamsPage([team({ archivedAt: '2026-12-01T00:00:00.000Z' })]));
+    render(<AdminTeamsPage />);
+    await screen.findByTestId('team-row-Alpha');
+    expect(mockApi.getTeamOverview).toHaveBeenLastCalledWith(expect.objectContaining({ archived: 'only' }));
+  });
+
+  it('ignores an unknown archive filter value', async () => {
+    setQuery('archived=bogus');
+    mockApi.getTeamOverview.mockResolvedValue(teamsPage([team()]));
+    render(<AdminTeamsPage />);
+    await screen.findByTestId('team-row-Alpha');
+    expect(mockApi.getTeamOverview).toHaveBeenCalledWith(expect.objectContaining({ archived: undefined }));
+  });
+
+  it('marks archived teams with a badge', async () => {
+    setQuery('archived=include');
+    mockApi.getTeamOverview.mockResolvedValue(teamsPage([
+      team({ archivedAt: '2026-12-01T00:00:00.000Z' }),
+      team({ id: 't2', name: 'Beta' }),
+    ], { total: 2 }));
+    render(<AdminTeamsPage />);
+    const row = await screen.findByTestId('team-row-Alpha');
+    expect(within(row).getByText('Archived')).toBeInTheDocument();
+    expect(within(screen.getByTestId('team-row-Beta')).queryByText('Archived')).not.toBeInTheDocument();
   });
 
   it('uses a generic message for unknown errors', async () => {

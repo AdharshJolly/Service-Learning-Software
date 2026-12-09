@@ -30,6 +30,8 @@ Server-side sessions. The browser holds an opaque random token in a cookie; the 
 
 **Account deactivation** (`PATCH /api/users/:id/status`, ADMIN): sets the user `INACTIVE` and revokes all of the user's sessions in one transaction, so the next request with an old cookie is `401` and login is refused; reactivation requires a fresh login.
 
+**Account delete** (`DELETE /api/users/:id`, ADMIN): allowed only for an account nothing references (no history); an admin cannot delete themselves (409 `CANNOT_DELETE_SELF`), so at least one admin always remains. Sessions are revoked and team `leaderId` cleared in the same transaction, and an audit row keeps a snapshot (name, email, role). **Team archive / restore / delete** (`POST /api/teams/:id/archive`, `POST /api/teams/:id/restore`, `DELETE /api/teams/:id`, ADMIN): archive hides the team and rejects roster changes with 409 `TEAM_ARCHIVED`; delete returns 409 `HAS_HISTORY` when a project, report, update or request exists.
+
 **Every request**: read cookie → hash → look up session → must be not revoked, not expired → load the **current** user row → must be `ACTIVE` → request context. Role/status/deletion changes in the database apply on the very next request; nothing about identity or role is read from the client. `Authorization: Bearer` is **not** accepted (there is no documented non-browser consumer; one mechanism only).
 
 **Logout** (`POST /api/auth/logout`): revoke the session row (`revoked_at`), then clear the cookie. A copied token stops working immediately.

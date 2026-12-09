@@ -26,12 +26,13 @@ const STATUSES = ['ACTIVE', 'INACTIVE'];
 /** A filter value from the URL, or '' when it is not one of the allowed options. */
 const allowedOrEmpty = (value: string | null, allowed: readonly string[]) => (value !== null && allowed.includes(value) ? value : '');
 
-function UserRow({ user: u, busy, onLink, onDeactivate, onReactivate }: Readonly<{
+function UserRow({ user: u, busy, onLink, onDeactivate, onReactivate, onDelete }: Readonly<{
   user: AdminUser;
   busy: boolean;
   onLink: (user: AdminUser, kind: 'invite' | 'reset') => void;
   onDeactivate: (user: AdminUser) => void;
   onReactivate: (user: AdminUser) => void;
+  onDelete: (user: AdminUser) => void;
 }>) {
   const active = u.status === 'ACTIVE';
   const who = u.name ?? u.email;
@@ -62,6 +63,9 @@ function UserRow({ user: u, busy, onLink, onDeactivate, onReactivate }: Readonly
             Reactivate
           </Button>
         )}
+        <Button variant="ghost" size="sm" disabled={busy} aria-label={`Delete ${who}`} onClick={() => onDelete(u)}>
+          Delete
+        </Button>
       </TableCell>
     </TableRow>
   );
@@ -82,6 +86,8 @@ export default function AdminUsersPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [deactivating, setDeactivating] = useState<AdminUser | null>(null);
+  const [deleting, setDeleting] = useState<AdminUser | null>(null);
+  const [deleteError, setDeleteError] = useState('');
   const [linkResult, setLinkResult] = useState<{ who: string; kind: 'invite' | 'reset'; res: AccountLinkResult } | null>(null);
   const requestSeq = useRef(0);
   const loadingRef = useRef(false);
@@ -136,6 +142,23 @@ export default function AdminUsersPage() {
     }
   }
 
+  async function removeUser() {
+    const user = deleting;
+    if (!user) return;
+    setBusyId(user.id);
+    setDeleteError('');
+    try {
+      await api.deleteUser(user.id);
+      setDeleting(null);
+      setNotice(`${user.email} was deleted.`);
+      await loadRef.current();
+    } catch (e: unknown) {
+      setDeleteError(e instanceof ApiError ? e.message : 'Could not delete the account.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function sendLink(user: AdminUser, kind: 'invite' | 'reset') {
     setBusyId(user.id);
     setNotice('');
@@ -162,7 +185,7 @@ export default function AdminUsersPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Accounts" description="Deactivation signs the user out immediately and keeps all of their records.">
+      <PageHeader title="Accounts" description="Deactivation signs the user out immediately and keeps all of their records. Delete works only for accounts with no recorded work.">
         <Button onClick={() => setCreateOpen(true)}>Create user</Button>
       </PageHeader>
       <CreateUserDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} />
@@ -223,7 +246,7 @@ export default function AdminUsersPage() {
                 </TableHeader>
                 <TableBody>
                   {users.map((u) => (
-                    <UserRow key={u.id} user={u} busy={busyId === u.id} onLink={sendLink} onDeactivate={setDeactivating} onReactivate={(user) => change(user, 'ACTIVE')} />
+                    <UserRow key={u.id} user={u} busy={busyId === u.id} onLink={sendLink} onDeactivate={setDeactivating} onReactivate={(user) => change(user, 'ACTIVE')} onDelete={(user) => { setDeleteError(''); setDeleting(user); }} />
                   ))}
                 </TableBody>
               </Table>
@@ -251,7 +274,7 @@ export default function AdminUsersPage() {
 
       <ConfirmDialog
         open={deactivating !== null}
-        onOpenChange={(o) => { if (!o) setDeactivating(null); }}
+        onOpenChange={(o) => { if (!o && busyId === null) setDeactivating(null); }}
         title={`Deactivate ${deactivating?.name ?? deactivating?.email ?? 'account'}?`}
         description="They are signed out and cannot sign in until you reactivate the account."
         confirmLabel="Deactivate account"
@@ -264,6 +287,20 @@ export default function AdminUsersPage() {
           setDeactivating(null);
         }}
       />
+
+      <ConfirmDialog
+        open={deleting !== null}
+        // A request in flight owns the dialog; closing it would let that result land on another account's dialog.
+        onOpenChange={(o) => { if (!o && busyId === null) { setDeleting(null); setDeleteError(''); } }}
+        title={`Delete ${deleting?.name ?? deleting?.email ?? 'account'}?`}
+        description="This permanently removes the account. It only works for accounts with no recorded work; otherwise deactivate it instead."
+        confirmLabel="Delete account"
+        destructive
+        loading={busyId !== null}
+        error={deleteError || undefined}
+        onConfirm={removeUser}
+      />
+
     </div>
   );
 }
