@@ -110,6 +110,7 @@ export const bulkSetupSchema = z.object({
 export const teamOverviewQuerySchema = z.object({
   q: z.string().trim().max(100).optional(),
   cycleId: z.string().uuid().optional(),
+  archived: z.enum(['exclude', 'include', 'only']).default('exclude'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
