@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, type MonitoringWeeklyRow, type TeamMonitoring, type WeeklyProgress } from '@/lib/api';
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Textarea } from '@/components/ui/textarea';
@@ -418,7 +418,8 @@ function RecentActivitySection({ activity }: Readonly<{ activity: TeamMonitoring
   );
 }
 
-export default function FacultyTeamMonitoringPage({ params }: Readonly<{ params: { id: string } }>) {
+export default function FacultyTeamMonitoringPage() {
+  const params = useParams<{ id: string }>();
   const router = useRouter();
   const teamId = params.id;
   const [data, setData] = useState<TeamMonitoring | null>(null);
