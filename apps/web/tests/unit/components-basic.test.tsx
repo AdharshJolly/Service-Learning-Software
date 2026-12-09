@@ -113,23 +113,32 @@ describe('AccountLinkNotice', () => {
     expect(screen.getByText('Email sent to Asha.')).toBeInTheDocument();
   });
 
-  it('shows the link and copies it when no email went out', async () => {
+  it('offers a copy button, never the raw link, when no email went out', async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
     render(<AccountLinkNotice who="Asha" emailSent={false} emailError="SMTP down" link="http://x/l" />);
     expect(screen.getByText(/SMTP down/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Account link')).toHaveValue('http://x/l');
-    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(screen.queryByText('http://x/l')).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue('http://x/l')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Copy invite link' }));
     expect(writeText).toHaveBeenCalledWith('http://x/l');
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
   });
 
-  it('stays on Copy when the clipboard refuses', async () => {
+  it('labels a reset link as such', () => {
+    render(<AccountLinkNotice who="Asha" emailSent={false} link="http://x/l" kind="reset" />);
+    expect(screen.getByRole('button', { name: 'Copy reset link' })).toBeInTheDocument();
+  });
+
+  it('reveals the link read-only when the clipboard refuses', async () => {
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
     render(<AccountLinkNotice who="Asha" emailSent={false} link="http://x/l" />);
     expect(screen.getByText(/No mail provider is configured/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Copy' }));
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('http://x/l')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Copy invite link' }));
+    expect(screen.getByRole('button', { name: 'Copy invite link' })).toBeInTheDocument();
+    expect(await screen.findByText(/Could not copy automatically/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('http://x/l')).toHaveAttribute('readonly');
   });
 });
