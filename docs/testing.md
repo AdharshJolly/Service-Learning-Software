@@ -53,10 +53,12 @@ Milestone K adds API integration tests `notifications` (each of the 13 events, r
 
 Account management adds API integration tests `account-creation` (create each role, duplicate email/register number/employee ID, full or unknown team with no orphan rows, roster add/move/remove with audit, `/api/me` admin profile), `account-links` (invite and reset tokens: single use, expiry, session revocation, invited users cannot log in), `account-activation`, `bulk-setup` (dry run writes nothing, create/reuse/conflict rows, a bad row skips its whole team and its faculty, capacity inside one batch), `team-overview` (filters, pagination, escaped LIKE wildcards, leader), `team-change-requests` (only supervising faculty, one pending per student, approve moves and audits, full target stays pending, reject, cancel, notifications) and `classes-settings` (size-limit validation, groups, many-to-many faculty allotment). `operational-hardening` also checks the rate limit on the public accept-invite and reset-password routes. `route-inventory` must list every new route. Migration `0012` is exercised by the migration test. Unit tests `team-capacity` (`assertTeamHasRoom`, `describeFill`) and `mailer` (log, SMTP and webhook providers, failures never throw) need no database.
 
-Two Playwright specs cover the account flows end to end:
+Three Playwright specs cover the account and team flows end to end:
 
 - `e2e/account-onboarding.spec.ts`: the admin bulk-creates a team through the API, the new student opens the invite link from the response (the log mailer, no real email), sets a password and lands on the dashboard; the link cannot be reused and the new password logs in.
 - `e2e/team-change-requests.spec.ts`: the faculty member requests a move from the team page, the admin approves with a note, and the test checks the new membership, the stored request and decision note, the `TEAM_MEMBER_MOVED` audit row, and the note shown back to the faculty member.
+
+- `e2e/team-account-lifecycle.spec.ts`: the admin archives, filters, restores and deletes an empty team; an archived team is hidden from the dashboard and its edit controls are disabled; a team with history cannot be deleted and one with a project in progress cannot be archived; an account with no history is deleted, while one with history and the admin's own account are refused. It creates its own throwaway rows and restores shared fixtures.
 
 `audit_events` and `notifications` reject deletes, so e2e specs never clean them up. They use unique names per run and rely on the per-run re-seed instead.
 
