@@ -200,7 +200,11 @@ export const api = {
   updateTeam: (id: string, body: UpdateTeamInput) =>
     request<{ team: Team }>('PATCH', `/api/teams/${encodeURIComponent(id)}`, body),
 
-  getTeamOverview: (opts: { q?: string; cycleId?: string; page?: number; pageSize?: number } = {}) => {
+  archiveTeam: (id: string) => request<{ id: string; archivedAt: string }>('POST', `/api/teams/${encodeURIComponent(id)}/archive`, {}),
+  restoreTeam: (id: string) => request<{ id: string; archivedAt: null }>('POST', `/api/teams/${encodeURIComponent(id)}/restore`, {}),
+  /** Only works for a team with no recorded work; otherwise 409 HAS_HISTORY. */
+  deleteTeam: (id: string) => request<{ id: string; deleted: true }>('DELETE', `/api/teams/${encodeURIComponent(id)}`),
+  getTeamOverview: (opts: { q?: string; cycleId?: string; page?: number; pageSize?: number; archived?: 'exclude' | 'include' | 'only' } = {}) => {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(opts)) if (v !== undefined && v !== '') qs.set(k, String(v));
     const q = qs.toString();
@@ -208,7 +212,7 @@ export const api = {
     return request<TeamOverviewPage>('GET', `/api/admin/teams${suffix}`);
   },
   /** Every team, fetched 100 at a time (the server's page-size cap). For pickers. */
-  getAllTeamOverview: async (opts: { q?: string; cycleId?: string } = {}) => {
+  getAllTeamOverview: async (opts: { q?: string; cycleId?: string; archived?: 'exclude' | 'include' | 'only' } = {}) => {
     const first = await api.getTeamOverview({ ...opts, page: 1, pageSize: 100 });
     const pages = Math.ceil(first.total / first.pageSize);
     const teams = [...first.teams];
@@ -264,6 +268,8 @@ export const api = {
     const q = qs.toString();
     return request<AdminUserPage>('GET', `/api/users${q ? `?${q}` : ''}`);
   },
+  /** Only works for an account with no recorded work; otherwise 409 HAS_HISTORY (deactivate instead). */
+  deleteUser: (id: string) => request<{ id: string; deleted: true }>('DELETE', `/api/users/${encodeURIComponent(id)}`),
   setUserStatus: (id: string, body: UpdateUserStatusInput) =>
     request<{ user: { id: string; status: 'ACTIVE' | 'INACTIVE' }; revokedSessions: number }>('PATCH', `/api/users/${encodeURIComponent(id)}/status`, body),
 

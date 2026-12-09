@@ -74,6 +74,8 @@ export interface Team {
   name: string;
   leaderId: string | null;
   createdAt: string;
+  /** Set when an admin archived the team; archived teams are read-only and hidden from lists. */
+  archivedAt?: string | null;
 }
 
 export type ProjectStatus = 'PROPOSED' | 'APPROVED' | 'IN_PROGRESS' | 'COMPLETED' | 'REJECTED';
@@ -343,6 +345,7 @@ export interface TeamOverviewRow {
   projectStatus: ProjectStatus | null;
   fill: TeamFill;
   pendingRequest: boolean;
+  archivedAt?: string | null;
 }
 export interface TeamOverviewPage {
   teams: TeamOverviewRow[];
