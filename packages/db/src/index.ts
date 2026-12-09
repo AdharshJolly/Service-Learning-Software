@@ -1,6 +1,7 @@
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
+import { sql as drizzleSql, type SQL } from 'drizzle-orm';
 import * as schema from './schema';
 
 /**
@@ -40,3 +41,9 @@ export { schema };
 
 // Re-export drizzle-orm helpers so all workspace consumers use the same module
 export { eq, and, or, inArray, sql, ne, gt, lt, isNull, desc, asc, count, ilike } from 'drizzle-orm';
+
+/**
+ * Value for a jsonb column. Drizzle's jsonb mapper stringifies the value and postgres-js then encodes that string again,
+ * so a plain value lands as a JSON *string*. Casting through text stores the real object/number.
+ */
+export const toJsonb = (value: unknown): SQL => drizzleSql`${JSON.stringify(value ?? null)}::text::jsonb`;
