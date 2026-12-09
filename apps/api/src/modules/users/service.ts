@@ -6,6 +6,8 @@ import type { UserRow } from '../../sessions';
 import type { SessionEvents } from '../../shared/session-events';
 import { notificationHub } from '../../notifications/hub';
 import { logger } from '../../observability/logger';
+import { isForeignKeyViolation } from '../../db-errors';
+import { recordAudit } from '../accounts/audit';
 
 /**
  * User use cases. Relocated verbatim from the route handlers (Milestone L4.4): the admin-lock transaction, the
@@ -56,7 +58,7 @@ export async function listUsers({ q, role, status, page, pageSize }: ListUsersQu
   };
 }
 
-/** Account lifecycle: ACTIVE <-> INACTIVE only; users are never deleted so history stays attributable. */
+/** Account archive: ACTIVE <-> INACTIVE. Accounts with recorded work are archived this way, not deleted (see deleteUser). */
 export async function updateUserStatus(actor: UserRow, targetId: string, body: UpdateUserStatusInput, requestId: string | undefined, events: SessionEvents) {
   const { status } = body;
 
@@ -92,4 +94,51 @@ export async function updateUserStatus(actor: UserRow, targetId: string, body: U
   if (result.revokedSessions > 0) events.sessionRevoked({ requestId, userId: targetId, detail: { reason: 'user_status', actor: actor.id, count: result.revokedSessions } });
   logger.info('audit', { event: 'user.status', actor: actor.id, target: targetId, status: status, revokedSessions: result.revokedSessions });
   return result;
+}
+
+/**
+ * Permanently deletes an account that has no history (ADR 26). Profiles, sessions and account tokens cascade; any other
+ * row that still references the user (reports, updates, requests, notifications, ...) makes the database refuse, which is
+ * reported as 409 HAS_HISTORY so the admin deactivates instead. You cannot delete yourself, so the platform always keeps
+ * the admin who is acting. Writes an audit row with a snapshot of who was deleted.
+ */
+export async function deleteUser(actor: UserRow, targetId: string, requestId: string | undefined, events: SessionEvents) {
+  try {
+    const result = await db.transaction(async (tx) => {
+      // Same admin lock as updateUserStatus: concurrent account changes serialize.
+      const admins = await tx.select({ id: schema.users.id }).from(schema.users)
+        .where(and(eq(schema.users.role, 'ADMIN'), eq(schema.users.status, 'ACTIVE')))
+        .orderBy(schema.users.id)
+        .for('update');
+      if (!admins.some((a) => a.id === actor.id)) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
+      if (targetId === actor.id) throw new HttpError(409, 'You cannot delete your own account', 'CANNOT_DELETE_SELF');
+
+      const [target] = await tx.select().from(schema.users).where(eq(schema.users.id, targetId)).for('update');
+      if (!target) throw new HttpError(404, 'User not found', 'NOT_FOUND');
+
+      const [student] = await tx.select({ id: schema.studentProfiles.id, name: schema.studentProfiles.name }).from(schema.studentProfiles).where(eq(schema.studentProfiles.userId, targetId));
+      const [faculty] = await tx.select({ name: schema.facultyProfiles.name }).from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, targetId));
+      const [admin] = await tx.select({ name: schema.adminProfiles.name }).from(schema.adminProfiles).where(eq(schema.adminProfiles.userId, targetId));
+      // A student who leads a team: clear the leader first so the team is left without one rather than blocking the delete.
+      if (student) await tx.update(schema.teams).set({ leaderId: null }).where(eq(schema.teams.leaderId, student.id));
+
+      const revoked = await tx.select({ id: schema.sessions.id }).from(schema.sessions)
+        .where(and(eq(schema.sessions.userId, targetId), isNull(schema.sessions.revokedAt)));
+      await tx.delete(schema.users).where(eq(schema.users.id, targetId));
+      await recordAudit(tx, {
+        actorUserId: actor.id, action: 'USER_DELETED', targetUserId: targetId,
+        metadata: { email: target.email, role: target.role, name: student?.name ?? faculty?.name ?? admin?.name ?? null },
+      });
+      return { id: targetId, deleted: true as const, revokedSessions: revoked.length };
+    });
+    notificationHub.disconnectUser(targetId, 'account deleted');
+    if (result.revokedSessions > 0) events.sessionRevoked({ requestId, userId: targetId, detail: { reason: 'user_deleted', actor: actor.id, count: result.revokedSessions } });
+    logger.info('audit', { event: 'user.deleted', actor: actor.id, target: targetId });
+    return { id: result.id, deleted: result.deleted };
+  } catch (e) {
+    if (isForeignKeyViolation(e)) {
+      throw new HttpError(409, 'This account has recorded work (reports, updates, requests or similar), so it cannot be deleted. Deactivate it instead.', 'HAS_HISTORY');
+    }
+    throw e;
+  }
 }
