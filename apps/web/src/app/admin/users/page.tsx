@@ -274,7 +274,7 @@ export default function AdminUsersPage() {
 
       <ConfirmDialog
         open={deactivating !== null}
-        onOpenChange={(o) => { if (!o) setDeactivating(null); }}
+        onOpenChange={(o) => { if (!o && busyId === null) setDeactivating(null); }}
         title={`Deactivate ${deactivating?.name ?? deactivating?.email ?? 'account'}?`}
         description="They are signed out and cannot sign in until you reactivate the account."
         confirmLabel="Deactivate account"
@@ -290,7 +290,8 @@ export default function AdminUsersPage() {
 
       <ConfirmDialog
         open={deleting !== null}
-        onOpenChange={(o) => { if (!o) { setDeleting(null); setDeleteError(''); } }}
+        // A request in flight owns the dialog; closing it would let that result land on another account's dialog.
+        onOpenChange={(o) => { if (!o && busyId === null) { setDeleting(null); setDeleteError(''); } }}
         title={`Delete ${deleting?.name ?? deleting?.email ?? 'account'}?`}
         description="This permanently removes the account. It only works for accounts with no recorded work; otherwise deactivate it instead."
         confirmLabel="Delete account"

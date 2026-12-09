@@ -70,6 +70,7 @@ export async function moveMemberTx(tx: Tx, actorUserId: string, fromTeamId: stri
   const from = locked.find((t) => t.id === fromTeamId);
   const to = locked.find((t) => t.id === toTeamId);
   if (!from || !to) throw new HttpError(404, 'Team not found', 'TEAM_NOT_FOUND');
+  if (from.archivedAt) throw new HttpError(409, 'The source team is archived; restore it before moving members out', 'TEAM_ARCHIVED');
   if (to.archivedAt) throw new HttpError(409, 'The destination team is archived; restore it before moving members in', 'TEAM_ARCHIVED');
   const [cycle] = await tx.select({ status: schema.serviceLearningCycles.status }).from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, to.cycleId));
   if (cycle?.status === 'COMPLETED') throw new HttpError(409, 'This cycle is completed; its teams cannot gain members', 'CYCLE_COMPLETED');

@@ -91,7 +91,16 @@ test('an archived team is hidden from the faculty overview and refuses roster ch
   const sql = testSql();
   try { await sql`UPDATE teams SET archived_at = now() WHERE id = ${id}`; } finally { await sql.end(); }
   await loginAdmin(page);
+  // Show the team while active first, so the absence check below proves something.
+  const sqlActive = testSql();
+  try { await sqlActive`UPDATE teams SET archived_at = NULL WHERE id = ${id}`; } finally { await sqlActive.end(); }
   await page.goto('/admin/dashboard');
+  await expect(page.getByRole('heading', { name: 'Recent teams' })).toBeVisible();
+  await expect(page.getByText(EMPTY_TEAM)).toBeVisible();
+  const sqlArchive = testSql();
+  try { await sqlArchive`UPDATE teams SET archived_at = now() WHERE id = ${id}`; } finally { await sqlArchive.end(); }
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Recent teams' })).toBeVisible();
   await expect(page.getByText(EMPTY_TEAM)).toHaveCount(0);
   await page.goto(`/admin/teams/${id}`);
   await expect(page.getByRole('button', { name: 'Create new student' })).toBeDisabled();
@@ -105,9 +114,10 @@ test('a team with history cannot be deleted, and one with a project in progress 
   await page.goto(`/admin/teams/${IDS.teamA}`);
   await page.getByRole('button', { name: 'Delete team' }).click();
   const dlg = page.getByRole('dialog');
+  const refused = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().endsWith(`/api/teams/${IDS.teamA}`));
   await dlg.getByRole('button', { name: 'Delete team' }).click();
+  expect((await refused).status()).toBe(409);
   await expect(dlg).toContainText(/archive/i);
-  await expect(dlg).toBeVisible();
   expect(await teamRow(IDS.teamA)).not.toBeNull();
   await page.keyboard.press('Escape');
 
@@ -116,8 +126,10 @@ test('a team with history cannot be deleted, and one with a project in progress 
   try { await startProjects(sql); } finally { await sql.end(); }
   await page.goto(`/admin/teams/${IDS.teamA}`);
   await page.getByRole('button', { name: 'Archive team' }).click();
+  const archiveRefused = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().endsWith(`/api/teams/${IDS.teamA}/archive`));
   await page.getByRole('dialog').getByRole('button', { name: 'Archive team' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  expect((await archiveRefused).status()).toBe(409);
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
   expect((await teamRow(IDS.teamA))?.archived_at).toBeNull();
 });
 
@@ -148,16 +160,20 @@ test('admin deletes an account with no history; accounts with history and self a
   // Student A has a weekly update: refused, account kept.
   await search.fill(USERS.studentA.email);
   await page.getByTestId(`user-row-${USERS.studentA.email}`).getByRole('button', { name: /^Delete/ }).click();
+  const studentRefused = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().includes('/api/users/'));
   await page.getByRole('dialog').getByRole('button', { name: 'Delete account' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  expect((await studentRefused).status()).toBe(409);
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
   expect(await userCount(USERS.studentA.email)).toBe(1);
   await page.keyboard.press('Escape');
 
   // Self delete is refused.
   await search.fill(USERS.admin.email);
   await page.getByTestId(`user-row-${USERS.admin.email}`).getByRole('button', { name: /^Delete/ }).click();
+  const selfRefused = page.waitForResponse((r) => r.request().method() === 'DELETE' && r.url().includes('/api/users/'));
   await page.getByRole('dialog').getByRole('button', { name: 'Delete account' }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  expect((await selfRefused).status()).toBeGreaterThanOrEqual(400);
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
   expect(await userCount(USERS.admin.email)).toBe(1);
 });
 
