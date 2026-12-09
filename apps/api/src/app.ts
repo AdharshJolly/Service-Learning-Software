@@ -1,5 +1,6 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { pgError } from './db-errors';
 import { cors } from 'hono/cors';
 import { getCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
@@ -52,7 +53,7 @@ const UNIQUE_VIOLATIONS = new Map<string, DbErrorBody>([
 
 /** Postgres constraint violations from postgres-js: map to stable, non-leaky client errors. */
 function mapDbError(err: unknown): { status: 400 | 409; body: DbErrorBody } | null {
-  const { code: pgCode, constraint_name: constraint } = err as { code?: string; constraint_name?: string };
+  const { code: pgCode, constraint_name: constraint } = pgError(err);
   if (pgCode === '23505') return { status: 409, body: (constraint && UNIQUE_VIOLATIONS.get(constraint)) || { error: 'Resource already exists', code: 'CONFLICT' } };
   if (pgCode === '23503') return { status: 400, body: { error: 'Referenced resource does not exist', code: 'REFERENCE_NOT_FOUND' } };
   if (pgCode === '22P02') return { status: 400, body: { error: 'Invalid identifier', code: 'VALIDATION_FAILED' } };

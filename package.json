@@ -6,7 +6,7 @@
     "cross-env": "^10.1.0"
   },
   "overrides": {
-    "drizzle-orm": "0.30.10"
+    "drizzle-orm": "0.45.4"
   },
   "private": true,
   "scripts": {
