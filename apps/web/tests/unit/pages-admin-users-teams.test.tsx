@@ -232,7 +232,8 @@ describe('admin users page', () => {
     mockApi.resetUserPassword.mockResolvedValue({ emailSent: false, link: 'http://app/reset/abc', purpose: 'RESET' });
     render(<AdminUsersPage />);
     await u.click(await screen.findByRole('button', { name: 'Reset password for Asha' }));
-    expect(await screen.findByDisplayValue('http://app/reset/abc')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Copy reset link' })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('http://app/reset/abc')).not.toBeInTheDocument();
     expect(screen.getByText(/No mail provider is configured/)).toBeInTheDocument();
   });
 
