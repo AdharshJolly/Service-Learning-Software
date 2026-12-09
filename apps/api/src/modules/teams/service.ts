@@ -1,4 +1,4 @@
-import { schema, eq, and, inArray, ne } from '@service-learning/db';
+import { schema, eq, and, inArray, ne, isNull } from '@service-learning/db';
 import type { CreateTeamInput, UpdateTeamInput, createCycleSchema } from '@service-learning/validation';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
@@ -51,7 +51,7 @@ export async function listTeams(user: UserRow) {
       .where(eq(schema.facultyProfiles.userId, user.id));
     const teamIds = assigned.map(a => a.teamId);
     if (teamIds.length === 0) return { teams: [] };
-    const teams = await db.select().from(schema.teams).where(inArray(schema.teams.id, teamIds));
+    const teams = await db.select().from(schema.teams).where(and(inArray(schema.teams.id, teamIds), isNull(schema.teams.archivedAt)));
     return { teams };
   } else if (user.role === 'STUDENT') {
     const membership = await db.select({ teamId: schema.teamMembers.teamId })
@@ -60,10 +60,10 @@ export async function listTeams(user: UserRow) {
       .where(eq(schema.studentProfiles.userId, user.id));
     const teamIds = membership.map(m => m.teamId);
     if (teamIds.length === 0) return { teams: [] };
-    const teams = await db.select().from(schema.teams).where(inArray(schema.teams.id, teamIds));
+    const teams = await db.select().from(schema.teams).where(and(inArray(schema.teams.id, teamIds), isNull(schema.teams.archivedAt)));
     return { teams };
   }
-  const teams = await db.select().from(schema.teams);
+  const teams = await db.select().from(schema.teams).where(isNull(schema.teams.archivedAt));
   return { teams };
 }
 
@@ -178,6 +178,7 @@ export async function updateTeam(teamId: string, body: UpdateTeamInput, actorUse
     // dependent-record check below cannot go stale before the cycle changes.
     const [current] = await tx.select().from(schema.teams).where(eq(schema.teams.id, teamId)).for('update');
     if (!current) throw new HttpError(404, 'Team not found');
+    if (current.archivedAt) throw new HttpError(409, 'This team is archived; restore it before editing', 'TEAM_ARCHIVED');
     if (cycleId !== current.cycleId) await assertCycleUnlocked(tx, teamId);
 
     const [updatedTeam] = await tx.update(schema.teams)

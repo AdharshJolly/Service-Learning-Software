@@ -16,6 +16,7 @@ type TeamRow = typeof schema.teams.$inferSelect;
 export async function lockTeamForAdd(tx: Tx, teamId: string): Promise<TeamRow> {
   const [team] = await tx.select().from(schema.teams).where(eq(schema.teams.id, teamId)).for('update');
   if (!team) throw new HttpError(404, 'Team not found', 'TEAM_NOT_FOUND');
+  if (team.archivedAt) throw new HttpError(409, 'This team is archived; restore it before adding members', 'TEAM_ARCHIVED');
   const [cycle] = await tx.select({ status: schema.serviceLearningCycles.status }).from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, team.cycleId));
   if (cycle?.status === 'COMPLETED') throw new HttpError(409, 'This cycle is completed; its teams cannot gain members', 'CYCLE_COMPLETED');
   return team;
@@ -69,6 +70,7 @@ export async function moveMemberTx(tx: Tx, actorUserId: string, fromTeamId: stri
   const from = locked.find((t) => t.id === fromTeamId);
   const to = locked.find((t) => t.id === toTeamId);
   if (!from || !to) throw new HttpError(404, 'Team not found', 'TEAM_NOT_FOUND');
+  if (to.archivedAt) throw new HttpError(409, 'The destination team is archived; restore it before moving members in', 'TEAM_ARCHIVED');
   const [cycle] = await tx.select({ status: schema.serviceLearningCycles.status }).from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, to.cycleId));
   if (cycle?.status === 'COMPLETED') throw new HttpError(409, 'This cycle is completed; its teams cannot gain members', 'CYCLE_COMPLETED');
   const student = await loadStudent(tx, studentId);

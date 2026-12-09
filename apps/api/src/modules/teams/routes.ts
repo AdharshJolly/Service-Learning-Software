@@ -12,6 +12,7 @@ import {
 } from './service';
 import { listTeamOverview } from './overview';
 import { addTeamMember, removeTeamMember, moveTeamMember } from './members';
+import { archiveTeam, restoreTeam, deleteTeam } from './lifecycle';
 
 type Deps = {
   authMiddleware: MiddlewareHandler<Env>;
@@ -76,7 +77,16 @@ export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
     const body = c.req.valid('json');
     return c.json(await updateTeam(teamId, body, (c.get('user') as UserRow).id));
   });
-  app.post('/api/teams/:id/members', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), zValidator('json', addTeamMemberSchema, validationHook), async (c) => {
+  app.post('/api/teams/:id/archive', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+    return c.json(await archiveTeam((c.get('user') as UserRow).id, c.req.valid('param').id));
+  });
+  app.post('/api/teams/:id/restore', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+    return c.json(await restoreTeam((c.get('user') as UserRow).id, c.req.valid('param').id));
+  });
+  app.delete('/api/teams/:id', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+    return c.json(await deleteTeam((c.get('user') as UserRow).id, c.req.valid('param').id));
+  });
+  app.post('/api/teams/:id/members',authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), zValidator('json', addTeamMemberSchema, validationHook), async (c) => {
     return c.json(await addTeamMember((c.get('user') as UserRow).id, c.req.valid('param').id, c.req.valid('json').studentId), 201);
   });
   app.delete('/api/teams/:id/members/:studentId', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', teamMemberParamSchema, validationHook), async (c) => {

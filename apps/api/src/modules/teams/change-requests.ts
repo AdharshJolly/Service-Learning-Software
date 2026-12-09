@@ -1,4 +1,4 @@
-import { schema, eq, and, desc, inArray, sql } from '@service-learning/db';
+import { schema, eq, and, desc, inArray, sql, isNull } from '@service-learning/db';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
 import { recordAudit } from '../accounts/audit';
@@ -38,6 +38,7 @@ export async function createRequest(facultyUserId: string, input: { studentId: s
       if (membership.teamId === input.toTeamId) throw new HttpError(400, 'Choose a different team', 'SAME_TEAM');
       const [target] = await tx.select().from(schema.teams).where(eq(schema.teams.id, input.toTeamId));
       if (!target) throw new HttpError(404, 'Team not found', 'TEAM_NOT_FOUND');
+      if (target.archivedAt) throw new HttpError(409, 'That team is archived and cannot take new members', 'TEAM_ARCHIVED');
       const [pending] = await tx.select({ id: schema.teamChangeRequests.id }).from(schema.teamChangeRequests)
         .where(and(eq(schema.teamChangeRequests.studentId, input.studentId), eq(schema.teamChangeRequests.status, 'PENDING')));
       if (pending) throw new HttpError(409, PENDING_CONFLICT, 'REQUEST_ALREADY_PENDING');
@@ -92,7 +93,7 @@ export async function listChangeTargets(facultyUserId: string, fromTeamId: strin
   const [from] = await db.select({ cycleId: schema.teams.cycleId }).from(schema.teams).where(eq(schema.teams.id, fromTeamId));
   if (!from) throw new HttpError(404, 'Team not found', 'TEAM_NOT_FOUND');
   const teams = await db.select({ id: schema.teams.id, name: schema.teams.name }).from(schema.teams)
-    .where(and(eq(schema.teams.cycleId, from.cycleId), sql`${schema.teams.id} <> ${fromTeamId}`)).orderBy(schema.teams.name);
+    .where(and(eq(schema.teams.cycleId, from.cycleId), sql`${schema.teams.id} <> ${fromTeamId}`, isNull(schema.teams.archivedAt))).orderBy(schema.teams.name);
   const sizes = teams.length
     ? await db.select({ teamId: schema.teamMembers.teamId, n: sql<number>`count(*)::int` }).from(schema.teamMembers).where(inArray(schema.teamMembers.teamId, teams.map((t) => t.id))).groupBy(schema.teamMembers.teamId)
     : [];
