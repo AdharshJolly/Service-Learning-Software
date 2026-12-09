@@ -112,6 +112,7 @@ async function runTeamTransaction(team: BulkSetupInput['teams'][number], env: Bu
     const settings = await readTeamSizeSettings(tx);
     const teamId = await findOrCreateTeam(tx, env.cycleId, team.name, out);
     const row = await lockTeamForAdd(tx, teamId);
+    if (row.archivedAt) throw new HttpError(409, `Team "${team.name}" is archived; restore it before adding people`, 'TEAM_ARCHIVED');
 
     if (team.faculty) await attachFaculty(tx, teamId, team.faculty, out, teamPending, env.actorUserId, env.ttlMs);
     const ctx: TeamCtx = { tx, teamRow: row, teamName: team.name, env, out, teamPending };
