@@ -38,7 +38,7 @@ The following schemas were added to support Weekly Progress Tracking:
 - `reports` / `report_artifacts` (Milestone I, migration 0008): immutable report snapshots (jsonb payload, schema/renderer version, scope, who/when, per-user idempotency key) and one stored file per format (metadata + server-generated storage key; bytes are not in PostgreSQL). `UPDATE`/`DELETE` are refused by trigger. See [reporting.md](reporting.md).
 - `faculty_reviews`: Submitted by faculty to provide remarks on a `weekly_update`. Includes the faculty's `remarks` and status outcome (`REVIEWED` or `NEEDS_REVISION`).
 
-Cascading deletes (`onDelete: 'cascade'`) are restricted to profile entities (`student_profiles`, `faculty_profiles`). Core domain entities (`projects`, `teams`, `communities`, `weekly_updates`) do not cascade on delete to preserve audit history.
+Cascading deletes (`onDelete: 'cascade'`) are restricted to profile entities (`student_profiles`, `faculty_profiles`). Core domain entities (`projects`, `teams`, `communities`, `weekly_updates`) do not cascade on delete to preserve audit history. The one exception is a team and its own empty rows: deleting a team with no history removes it and its roster in one transaction, while any other reference gives 409 `HAS_HISTORY`.
 
 ## Sessions
 `sessions` (migration `0004`): `id`, `user_id` (FK, cascade), `token_hash` (SHA-256 hex, unique), `created_at`, `expires_at`, `last_seen_at`, `revoked_at`. Indexes on `token_hash` (unique), `user_id`, `expires_at`. The raw token is never stored.

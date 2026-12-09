@@ -36,6 +36,8 @@ export async function createRequest(facultyUserId: string, input: { studentId: s
         .where(and(eq(schema.facultyAssignments.teamId, membership.teamId), eq(schema.facultyAssignments.facultyId, facultyId)));
       if (!supervises) throw new HttpError(403, 'You do not supervise this student\'s team', 'FORBIDDEN');
       if (membership.teamId === input.toTeamId) throw new HttpError(400, 'Choose a different team', 'SAME_TEAM');
+      const [source] = await tx.select({ archivedAt: schema.teams.archivedAt }).from(schema.teams).where(eq(schema.teams.id, membership.teamId));
+      if (source?.archivedAt) throw new HttpError(409, 'This student\'s team is archived; restore it before requesting a change', 'TEAM_ARCHIVED');
       const [target] = await tx.select().from(schema.teams).where(eq(schema.teams.id, input.toTeamId));
       if (!target) throw new HttpError(404, 'Team not found', 'TEAM_NOT_FOUND');
       if (target.archivedAt) throw new HttpError(409, 'That team is archived and cannot take new members', 'TEAM_ARCHIVED');
