@@ -137,8 +137,20 @@ describe('TeamRequestsPage', () => {
     expect(mockApi.getTeamChangeRequests).toHaveBeenCalledWith('PENDING');
 
     await user.click(screen.getByRole('button', { name: 'Approve and move Asha Rao' }));
-    await waitFor(() => expect(mockApi.approveTeamChangeRequest).toHaveBeenCalledWith('r1'));
+    await waitFor(() => expect(mockApi.approveTeamChangeRequest).toHaveBeenCalledWith('r1', undefined));
     await waitFor(() => expect(mockApi.getTeamChangeRequests).toHaveBeenCalledTimes(2));
+  });
+
+  it('sends an optional note with the approval', async () => {
+    mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [makeRequest()], pendingCount: 1 });
+    mockApi.approveTeamChangeRequest.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<TeamRequestsPage />);
+    await screen.findByTestId('request-r1');
+
+    await user.type(screen.getByLabelText('Note to faculty for Asha Rao (optional)'), '  Moved for lab timing  ');
+    await user.click(screen.getByRole('button', { name: 'Approve and move Asha Rao' }));
+    await waitFor(() => expect(mockApi.approveTeamChangeRequest).toHaveBeenCalledWith('r1', 'Moved for lab timing'));
   });
 
   it('rejects with a note, and can cancel the reject form', async () => {
@@ -255,7 +267,35 @@ describe('ChangeRequestsPanel', () => {
     await waitFor(() => expect((screen.getByLabelText('Reason') as HTMLTextAreaElement).value).toBe(''));
   });
 
-  it('lists own requests, hides students with a pending one, and cancels', async () => {
+  it('preselects a roster member, and warns when that member already has a pending request', async () => {
+    mockApi.getMyTeamChangeRequests.mockResolvedValue({ requests: [makeRequest({ id: 'a' })] });
+    mockApi.getChangeTargets.mockResolvedValue({ teams: [{ id: 't2', name: 'Beta', fill }] });
+    const { rerender } = render(<ChangeRequestsPanel teamId="t1" members={members} />);
+    await screen.findByTestId('my-requests');
+
+    rerender(<ChangeRequestsPanel teamId="t1" members={members} preselect={{ studentId: 's2', nonce: 1 }} />);
+    await waitFor(() => expect((screen.getByLabelText('Student') as HTMLSelectElement).value).toBe('s2'));
+    expect(document.activeElement).toBe(screen.getByLabelText('Move to'));
+
+    rerender(<ChangeRequestsPanel teamId="t1" members={members} preselect={{ studentId: 's1', nonce: 2 }} />);
+    expect(await screen.findByText(/Asha Rao already has a pending request/)).toBeTruthy();
+    expect((screen.getByLabelText('Student') as HTMLSelectElement).value).toBe('s2');
+
+    // A student outside this roster is ignored.
+    rerender(<ChangeRequestsPanel teamId="t1" members={members} preselect={{ studentId: 'nobody', nonce: 3 }} />);
+    expect((screen.getByLabelText('Student') as HTMLSelectElement).value).toBe('s2');
+  });
+
+  it('waits for the requests to load before preselecting, so a pending student is not selected', async () => {
+    mockApi.getMyTeamChangeRequests.mockResolvedValue({ requests: [makeRequest({ id: 'a' })] });
+    mockApi.getChangeTargets.mockResolvedValue({ teams: [{ id: 't2', name: 'Beta', fill }] });
+    // The click arrives with the first render, before the requests have come back.
+    render(<ChangeRequestsPanel teamId="t1" members={members} preselect={{ studentId: 's1', nonce: 1 }} />);
+    expect(await screen.findByText(/Asha Rao already has a pending request/)).toBeTruthy();
+    expect((screen.getByLabelText('Student') as HTMLSelectElement).value).toBe('');
+  });
+
+  it('lists own requests across all teams, hides students with a pending one, and cancels', async () => {
     mockApi.getMyTeamChangeRequests.mockResolvedValue({
       requests: [
         makeRequest({ id: 'a' }),
@@ -278,12 +318,14 @@ describe('ChangeRequestsPanel', () => {
     render(<ChangeRequestsPanel teamId="t1" members={members} />);
 
     const list = await screen.findByTestId('my-requests');
-    expect(list.querySelectorAll('li')).toHaveLength(2);
+    // Includes the request for a student on another of this faculty member's teams.
+    expect(list.querySelectorAll('li')).toHaveLength(3);
+    expect(screen.getByText(/Other: Other team to/)).toBeTruthy();
     expect(screen.getByText(/Admin note: Done/)).toBeTruthy();
     expect(screen.queryByRole('option', { name: /Asha Rao/ })).toBeNull();
     expect(screen.getByRole('option', { name: /Ben Roy/ })).toBeTruthy();
 
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getAllByRole('button', { name: 'Cancel' })[0]);
     await waitFor(() => expect(mockApi.cancelTeamChangeRequest).toHaveBeenCalledWith('a'));
     // Marked cancelled locally; neither list is fetched again.
     expect(mockApi.getMyTeamChangeRequests).toHaveBeenCalledTimes(1);

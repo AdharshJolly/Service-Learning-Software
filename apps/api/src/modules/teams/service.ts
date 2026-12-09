@@ -6,6 +6,7 @@ import { requireTeamAccess, visibleCycleIds } from '../../access';
 import type { UserRow } from '../../sessions';
 import { availableTransitions } from '../../domain/project-workflow';
 import { assertTeamHasRoom, describeFill, readTeamSizeSettings } from '../accounts/settings';
+import { recordAudit } from '../accounts/audit';
 import { canWriteCommunity, canRecordFieldWork } from '../../domain/field-work';
 
 /**
@@ -150,17 +151,26 @@ async function replaceStudents(tx: TeamTx, teamId: string, studentRollNumbers: s
   await tx.insert(schema.teamMembers).values(students.map(s => ({ teamId, studentId: s.id })));
 }
 
-async function setLeader(tx: TeamTx, teamId: string, leaderId: string | null) {
+async function setLeader(tx: TeamTx, actorUserId: string | null, teamId: string, previousLeaderId: string | null, leaderId: string | null) {
+  let leaderUserId: string | null = null;
   if (leaderId) {
-    const [m] = await tx.select({ s: schema.teamMembers.studentId }).from(schema.teamMembers)
+    const [m] = await tx.select({ userId: schema.studentProfiles.userId }).from(schema.teamMembers)
+      .innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
       .where(and(eq(schema.teamMembers.teamId, teamId), eq(schema.teamMembers.studentId, leaderId))).limit(1);
     if (!m) throw new HttpError(400, 'The leader must be a member of the team', 'LEADER_NOT_MEMBER');
+    leaderUserId = m.userId;
   }
   const [led] = await tx.update(schema.teams).set({ leaderId }).where(eq(schema.teams.id, teamId)).returning();
+  if (previousLeaderId !== leaderId) {
+    await recordAudit(tx, {
+      actorUserId, action: 'TEAM_LEADER_CHANGED', targetUserId: leaderUserId, teamId,
+      metadata: { fromLeaderId: previousLeaderId, toLeaderId: leaderId },
+    });
+  }
   return led;
 }
 
-export async function updateTeam(teamId: string, body: UpdateTeamInput) {
+export async function updateTeam(teamId: string, body: UpdateTeamInput, actorUserId: string | null = null) {
   const { name, cycleId, facultyId, studentRollNumbers, leaderId } = body;
 
   const team = await db.transaction(async (tx) => {
@@ -179,7 +189,7 @@ export async function updateTeam(teamId: string, body: UpdateTeamInput) {
     if (facultyId !== undefined) await replaceFaculty(tx, teamId, facultyId);
     if (studentRollNumbers) await replaceStudents(tx, teamId, studentRollNumbers);
     if (leaderId === undefined) return updatedTeam;
-    return (await setLeader(tx, teamId, leaderId)) ?? updatedTeam;
+    return (await setLeader(tx, actorUserId, teamId, current.leaderId, leaderId)) ?? updatedTeam;
   });
   return { team };
 }

@@ -77,6 +77,15 @@ jobs:
           S3_BUCKET: ${{ secrets.STAGING_S3_BUCKET }}
           S3_ACCESS_KEY: ${{ secrets.STAGING_S3_ACCESS_KEY }}
           S3_SECRET_KEY: ${{ secrets.STAGING_S3_SECRET_KEY }}
+          # Mail: MAIL_PROVIDER picks log, smtp or webhook. Unset secrets mean log (copy-link only).
+          MAIL_PROVIDER: ${{ vars.STAGING_MAIL_PROVIDER }}
+          MAIL_FROM: ${{ vars.STAGING_MAIL_FROM }}
+          SMTP_HOST: ${{ vars.STAGING_SMTP_HOST }}
+          SMTP_PORT: ${{ vars.STAGING_SMTP_PORT }}
+          SMTP_USER: ${{ secrets.STAGING_SMTP_USER }}
+          SMTP_PASS: ${{ secrets.STAGING_SMTP_PASS }}
+          MAIL_WEBHOOK_URL: ${{ secrets.STAGING_MAIL_WEBHOOK_URL }}
+          MAIL_WEBHOOK_SECRET: ${{ secrets.STAGING_MAIL_WEBHOOK_SECRET }}
           # Only a manual run with the box ticked resets; pushes never do.
           RESET_DB: ${{ github.event_name == 'workflow_dispatch' && inputs.reset_db && '1' || '0' }}
         run: |
@@ -88,7 +97,7 @@ jobs:
           scp $OPTS infra/staging/docker-compose.yml infra/staging/Caddyfile infra/staging/deploy.sh "$SSH_USER@$HOST:staging/"
           # Secrets travel over stdin, not the command line.
           {
-            for v in GHCR_TOKEN GHCR_USER SHA REPO HOST_SUFFIX POSTGRES_PASSWORD SESSION_SECRET S3_ENDPOINT S3_BUCKET S3_ACCESS_KEY S3_SECRET_KEY RESET_DB; do
+            for v in GHCR_TOKEN GHCR_USER SHA REPO HOST_SUFFIX POSTGRES_PASSWORD SESSION_SECRET S3_ENDPOINT S3_BUCKET S3_ACCESS_KEY S3_SECRET_KEY MAIL_PROVIDER MAIL_FROM SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS MAIL_WEBHOOK_URL MAIL_WEBHOOK_SECRET RESET_DB; do
               printf 'export %s=%q\n' "$v" "${!v}"
             done
             echo 'bash ~/staging/deploy.sh'

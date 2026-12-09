@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { sql } from '@service-learning/db';
 import { resetAndSeed, FX } from '../support/fixtures';
+import { rows } from '../support/domain';
 import { login, call, mutate, type Session } from '../support/http';
 
 let admin: Session;
@@ -73,5 +75,29 @@ describe('PATCH /api/teams/:id leaderId', () => {
     expect(bad.status).toBe(400);
     const cleared = await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { ...base, leaderId: null });
     expect(((await cleared.json()) as { team: { leaderId: string | null } }).team.leaderId).toBeNull();
+  });
+
+  it('writes one audit row per real leader change, none for a no-op', async () => {
+    const detail = (await (await call(`/api/teams/${FX.teamA}`, { session: admin })).json()) as { team: { name: string; cycleId: string }; members: { id: string }[] };
+    const base = { name: detail.team.name, cycleId: detail.team.cycleId };
+    const leader = detail.members[0]!.id;
+    const audits = () => rows<{ actor_user_id: string; from_id: string | null; to_id: string | null }>(
+      sql`SELECT actor_user_id, metadata->>'fromLeaderId' AS from_id, metadata->>'toLeaderId' AS to_id
+          FROM audit_events WHERE action = 'TEAM_LEADER_CHANGED' AND team_id = ${FX.teamA} ORDER BY created_at`);
+    const before = (await audits()).length;
+    const statuses = [
+      (await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { ...base, leaderId: leader })).status,
+      (await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { ...base, leaderId: leader })).status, // unchanged
+      (await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { ...base, leaderId: null })).status,
+    ];
+    expect(statuses).toEqual([200, 200, 200]);
+    const after = (await audits()).slice(before);
+    expect(after).toHaveLength(2);
+    expect(after[0]!.actor_user_id).toBe(FX.users.admin.id);
+    expect(after[0]!.to_id).toBe(leader);
+    expect(after[1]).toMatchObject({ from_id: leader, to_id: null });
+    // metadata must be a JSON object, not a double-encoded JSON string
+    const kinds = await rows<{ k: string }>(sql`SELECT DISTINCT jsonb_typeof(metadata) k FROM audit_events`);
+    expect(kinds.map((r) => r.k)).toEqual(['object']);
   });
 });
