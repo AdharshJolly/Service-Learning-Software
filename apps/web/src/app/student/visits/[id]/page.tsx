@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { api, ApiError, type FieldVisit, type FieldVisitDetail } from '@/lib/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -35,7 +35,8 @@ function VisitSummary({ visit }: Readonly<{ visit: FieldVisitDetail['visit'] }>)
   );
 }
 
-export default function StudentVisitDetailPage({ params }: Readonly<{ params: { id: string } }>) {
+export default function StudentVisitDetailPage() {
+  const params = useParams<{ id: string }>();
   const router = useRouter();
   const [data, setData] = useState<FieldVisitDetail | null>(null);
   const [profileId, setProfileId] = useState<string | null>(null);
