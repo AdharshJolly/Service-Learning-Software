@@ -73,17 +73,31 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   destructive?: boolean;
   loading?: boolean;
+  /** Shown inside the dialog when the confirmed action failed, so the reason is not hidden behind the overlay. */
+  error?: string;
   onConfirm: () => void | Promise<void>;
 }
 
 /** Names the consequence, uses a verb button (never "OK"), and focuses Cancel first. */
-function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, cancelLabel = 'Cancel', destructive, loading, onConfirm }: Readonly<ConfirmDialogProps>) {
+function ConfirmDialog({ open, onOpenChange, title, description, confirmLabel, cancelLabel = 'Cancel', destructive, loading, error, onConfirm }: Readonly<ConfirmDialogProps>) {
+  // These dialogs are opened from state, not from a DialogTrigger, so Radix has no trigger to give focus back to.
+  // Remember the element that had focus before the dialog took it, and return focus there on close.
+  const openerRef = React.useRef<HTMLElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (open && !openerRef.current && document.activeElement instanceof HTMLElement) openerRef.current = document.activeElement;
+  }, [open]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title={title} description={description} size="sm" onOpenAutoFocus={(e) => {
         e.preventDefault();
         (e.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-autofocus]')?.focus();
+      }} onCloseAutoFocus={(e) => {
+        e.preventDefault();
+        const opener = openerRef.current;
+        openerRef.current = null;
+        if (opener?.isConnected) opener.focus();
       }}>
+        {error ? <p role="alert" className="mb-3 text-sm text-danger-text">{error}</p> : null}
         <DialogFooter className="mt-0">
           <Button variant="outline" data-autofocus onClick={() => onOpenChange(false)} disabled={loading}>
             {cancelLabel}

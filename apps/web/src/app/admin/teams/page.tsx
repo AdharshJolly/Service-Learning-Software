@@ -65,6 +65,7 @@ function TeamRow({ team: t }: Readonly<{ team: TeamOverviewPage['teams'][number]
         <div className="flex flex-wrap items-center gap-1">
           <Badge variant={t.projectStatus ? 'info' : 'neutral'}>{statusLabel}</Badge>
           {t.pendingRequest && <Badge variant="warning">Request pending</Badge>}
+          {t.archivedAt && <Badge variant="neutral">Archived</Badge>}
         </div>
       </TableCell>
     </TableRow>
@@ -73,7 +74,10 @@ function TeamRow({ team: t }: Readonly<{ team: TeamOverviewPage['teams'][number]
 
 type UpdateQuery = (changes: Record<string, string>, replace?: boolean) => void;
 
-function TeamFilters({ search, cycleId, cycles, filtered, updateQuery }: Readonly<{ search: string; cycleId: string; cycles: Cycle[]; filtered: boolean; updateQuery: UpdateQuery }>) {
+type ArchivedFilter = '' | 'include' | 'only';
+const ARCHIVED_FILTERS: readonly string[] = ['include', 'only'];
+
+function TeamFilters({ search, cycleId, archived, cycles, filtered, updateQuery }: Readonly<{ search: string; cycleId: string; archived: ArchivedFilter; cycles: Cycle[]; filtered: boolean; updateQuery: UpdateQuery }>) {
   return (
     <div role="search" className="flex flex-col gap-3 md:flex-row md:items-center">
       <div className="relative flex-1">
@@ -92,8 +96,13 @@ function TeamFilters({ search, cycleId, cycles, filtered, updateQuery }: Readonl
         <option value="">All cycles</option>
         {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       </Select>
+      <Select aria-label="Filter by archive state" value={archived} onChange={(e) => updateQuery({ archived: e.target.value })} className="md:w-44">
+        <option value="">Active teams</option>
+        <option value="include">Active and archived</option>
+        <option value="only">Archived only</option>
+      </Select>
       {filtered ? (
-        <Button variant="ghost" size="sm" onClick={() => updateQuery({ q: '', cycleId: '' })}>
+        <Button variant="ghost" size="sm" onClick={() => updateQuery({ q: '', cycleId: '', archived: '' })}>
           <X className="h-4 w-4" aria-hidden="true" />
           Clear
         </Button>
@@ -143,6 +152,8 @@ export default function AdminTeamsPage() {
   const search = query.get('q') ?? '';
   const rawCycleId = query.get('cycleId') ?? '';
   const cycleId = UUID_RE.test(rawCycleId) ? rawCycleId : '';
+  const rawArchived = query.get('archived') ?? '';
+  const archived: ArchivedFilter = ARCHIVED_FILTERS.includes(rawArchived) ? (rawArchived as ArchivedFilter) : '';
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
 
@@ -158,7 +169,7 @@ export default function AdminTeamsPage() {
     setFetching(true);
     setError('');
     try {
-      const res = await api.getTeamOverview({ q: debouncedSearch, cycleId, page, pageSize });
+      const res = await api.getTeamOverview({ q: debouncedSearch, cycleId, page, pageSize, archived: archived || undefined });
       if (seq !== requestSeq.current) return;
       setResult(res);
       const last = Math.max(1, Math.ceil(res.total / res.pageSize));
@@ -169,11 +180,11 @@ export default function AdminTeamsPage() {
     } finally {
       if (seq === requestSeq.current) setFetching(false);
     }
-  }, [debouncedSearch, cycleId, page, pageSize, updateQuery]);
+  }, [debouncedSearch, cycleId, archived, page, pageSize, updateQuery]);
 
   useEffect(() => { load(); }, [load]);
 
-  const filtered = Boolean(debouncedSearch || cycleId);
+  const filtered = Boolean(debouncedSearch || cycleId || archived);
   if (error && !result) return <ErrorState message={error} onRetry={load} />;
   if (!result) return <LoadingState message="Loading teams..." />;
 
@@ -196,7 +207,7 @@ export default function AdminTeamsPage() {
         </Button>
       </PageHeader>
 
-      <TeamFilters search={search} cycleId={cycleId} cycles={cycles} filtered={filtered} updateQuery={updateQuery} />
+      <TeamFilters search={search} cycleId={cycleId} archived={archived} cycles={cycles} filtered={filtered} updateQuery={updateQuery} />
 
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
