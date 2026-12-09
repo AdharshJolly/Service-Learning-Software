@@ -111,6 +111,19 @@ describe('POST /api/admin/teams/bulk', () => {
     expect(body.teams[0]!.fill?.incomplete).toBe(true);
   });
 
+  it('skips a team that is archived and saves nothing for it', async () => {
+    const first = await run([{ name: 'Shelved Team', students: [stu(), stu()] }], false);
+    expect(first.body.teams[0]!.status).toBe('OK');
+    await db.execute(sql`UPDATE teams SET archived_at = now() WHERE name = 'Shelved Team'`);
+    const members = () => count(sql`SELECT count(*) c FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE t.name = 'Shelved Team'`);
+    const before = await members();
+    const { body } = await run([{ name: 'shelved team', faculty: { email: 'shelf-fac@example.test', name: 'Shelf Fac' }, students: [stu()] }], false);
+    expect(body.teams[0]!.status).toBe('SKIPPED');
+    expect(body.teams[0]!.errors.map((e) => e.code)).toContain('TEAM_ARCHIVED');
+    expect(await members()).toBe(before);
+    expect(await count(sql`SELECT count(*) c FROM users WHERE email = 'shelf-fac@example.test'`)).toBe(0);
+  });
+
   it('rejects a register number repeated within the request', async () => {
     const s = stu();
     const { body } = await run([{ name: 'Dup A', students: [s] }, { name: 'Dup B', students: [{ ...stu(), registerNumber: s.registerNumber }] }], true);
