@@ -286,6 +286,15 @@ describe('ChangeRequestsPanel', () => {
     expect((screen.getByLabelText('Student') as HTMLSelectElement).value).toBe('s2');
   });
 
+  it('waits for the requests to load before preselecting, so a pending student is not selected', async () => {
+    mockApi.getMyTeamChangeRequests.mockResolvedValue({ requests: [makeRequest({ id: 'a' })] });
+    mockApi.getChangeTargets.mockResolvedValue({ teams: [{ id: 't2', name: 'Beta', fill }] });
+    // The click arrives with the first render, before the requests have come back.
+    render(<ChangeRequestsPanel teamId="t1" members={members} preselect={{ studentId: 's1', nonce: 1 }} />);
+    expect(await screen.findByText(/Asha Rao already has a pending request/)).toBeTruthy();
+    expect((screen.getByLabelText('Student') as HTMLSelectElement).value).toBe('');
+  });
+
   it('lists own requests across all teams, hides students with a pending one, and cancels', async () => {
     mockApi.getMyTeamChangeRequests.mockResolvedValue({
       requests: [

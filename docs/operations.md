@@ -2,7 +2,7 @@
 
 ## Overview
 
-A push to `main` runs CI, builds the API and web images, deploys them to the staging VM over SSH, migrates the database, health-checks, and rolls back on failure.
+A push to `main` runs CI, builds the API and web images, deploys them to the staging VM over SSH, migrates the database, health-checks, and rolls back on failure. `deploy.sh` checks the mail settings first (`smtp` needs host, user, password and `MAIL_FROM`; `webhook` needs URL and secret) and stops before touching the running stack if any are missing. A rollback restores the previous `.env` as it was, mail settings included.
 
 | Piece | Where |
 | --- | --- |
