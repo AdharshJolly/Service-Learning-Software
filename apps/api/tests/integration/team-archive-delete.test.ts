@@ -89,6 +89,30 @@ describe('archived teams are closed and hidden', () => {
     expect((await body(req)).code).toBe('TEAM_ARCHIVED');
   });
 
+  it('refuses to move a member out of, or request a change from, an archived team', async () => {
+    const mover = await createStudent('arch-source');
+    const dest = await adminCreateTeam(admin, 'open-dest', FX.cycle);
+    await withDb((db) => db.execute(sql`INSERT INTO team_members (team_id, student_id) VALUES (${FX.teamA}, ${mover.profileId})`));
+    await archive(FX.teamA);
+    try {
+      const move = await mutate(`/api/teams/${FX.teamA}/members/${mover.profileId}/move`, admin, 'POST', { toTeamId: dest });
+      expect(move.status).toBe(409);
+      expect((await body(move)).code).toBe('TEAM_ARCHIVED');
+      const still = await rows<{ team_id: string }>(sql`SELECT team_id FROM team_members WHERE student_id = ${mover.profileId}`);
+      expect(still.map((r) => r.team_id)).toEqual([FX.teamA]);
+
+      const req = await mutate('/api/faculty/team-change-requests', fac1, 'POST', { studentId: mover.profileId, toTeamId: dest, reason: 'Leaving the archived team' });
+      expect(req.status).toBe(409);
+      expect((await body(req)).code).toBe('TEAM_ARCHIVED');
+    } finally {
+      await restore(FX.teamA);
+    }
+
+    // Once restored, the same move works between two active teams.
+    const ok = await mutate(`/api/teams/${FX.teamA}/members/${mover.profileId}/move`, admin, 'POST', { toTeamId: dest });
+    expect(ok.status).toBe(200);
+  });
+
   it('hides archived teams from the team list and change targets, and brings them back on restore', async () => {
     const t = await adminCreateTeam(admin, 'hidden-team', FX.cycle);
     const ids = async () => ((await body(await call('/api/teams', { session: admin }))).teams as { id: string }[]).map((x) => x.id);
