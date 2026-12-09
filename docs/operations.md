@@ -39,6 +39,9 @@ Staging holds dummy data only. To wipe and reseed it: GitHub Actions → "Deploy
 | `STAGING_HOST_SUFFIX` | Hostname suffix, for example `<vm-ip-with-dashes>.sslip.io` |
 | `STAGING_POSTGRES_PASSWORD`, `STAGING_SESSION_SECRET` | Database password, session secret |
 | `STAGING_S3_ENDPOINT`, `STAGING_S3_BUCKET`, `STAGING_S3_ACCESS_KEY`, `STAGING_S3_SECRET_KEY` | Cloudflare R2 bucket used by staging |
+| `STAGING_SMTP_USER`, `STAGING_SMTP_PASS` (secrets); `STAGING_SMTP_HOST`, `STAGING_SMTP_PORT` (variables) | Optional: SMTP mail when `STAGING_MAIL_PROVIDER=smtp` |
+| `STAGING_MAIL_WEBHOOK_URL`, `STAGING_MAIL_WEBHOOK_SECRET` (secrets) | Optional: Apps Script mail when `STAGING_MAIL_PROVIDER=webhook` |
+| `STAGING_MAIL_PROVIDER`, `STAGING_MAIL_FROM` (variables) | Optional: `log` (default when unset), `smtp` or `webhook`; the sender address. Switch provider by changing the variable and re-running the deploy. Values must not contain a single quote. |
 | `TEST_S3_ENDPOINT`, `TEST_S3_BUCKET`, `TEST_S3_ACCESS_KEY`, `TEST_S3_SECRET_KEY` | Cloudflare R2 test bucket used by CI (separate from staging) |
 
 `GITHUB_TOKEN` is used for GHCR. Dependabot cannot read repository secrets, so Dependabot pull requests that need the `TEST_S3_*` secrets cannot pass the storage tests until the same secrets are added under Dependabot secrets.
@@ -92,7 +95,6 @@ function doPost(e) {
 
 - Invite sending is sequential and unthrottled beyond the mailer; on the `webhook` provider a large bulk run may exceed the daily quota (rows are reported as not sent).
 - Playwright covers invite onboarding and the change-request flow, but not the bulk, settings or classes pages; those are covered by API integration tests only.
-- Staging always runs with `MAIL_PROVIDER=log` (no mail variables are passed by the deploy), so invites there are copy-link only.
 
 - No database backups on staging.
 - Playwright end-to-end tests do not run in CI.

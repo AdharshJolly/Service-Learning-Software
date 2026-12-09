@@ -25,6 +25,15 @@ write_env() {
     echo "S3_BUCKET=$S3_BUCKET"
     echo "S3_ACCESS_KEY=$S3_ACCESS_KEY"
     echo "S3_SECRET_KEY=$S3_SECRET_KEY"
+    # Mail is optional: MAIL_PROVIDER=log|smtp|webhook (empty means log).
+    # Single-quoted so compose takes $ and # literally.
+    for v in MAIL_PROVIDER MAIL_FROM SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS MAIL_WEBHOOK_URL MAIL_WEBHOOK_SECRET; do
+      val="${!v:-}"
+      case "$val" in
+        *"'"* | *$'\n'*) echo "$v must not contain a single quote or newline" >&2; exit 1 ;;
+      esac
+      printf "%s='%s'\n" "$v" "$val"
+    done
   } > .env
 }
 
