@@ -7,7 +7,7 @@ import type { AppContext } from '../../shared/app-context';
 import type { ValidationHook } from '../../shared/validation-hook';
 import { createUser } from '../accounts/service';
 import { issueAccountLink } from '../accounts/links';
-import { listUsers, updateUserStatus } from './service';
+import { listUsers, updateUserStatus, deleteUser } from './service';
 
 type Deps = {
   authMiddleware: MiddlewareHandler<Env>;
@@ -34,7 +34,12 @@ export function registerUserRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
     const actor = c.get('user') as UserRow;
     return c.json(await issueAccountLink(actor.id, c.req.valid('param').id, 'RESET', ctx));
   });
-  // Account lifecycle: ACTIVE <-> INACTIVE only; users are never deleted so history stays attributable.
+  // Delete only works for accounts with no history; otherwise 409 HAS_HISTORY and the admin deactivates instead.
+  app.delete('/api/users/:id', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+    const actor = c.get('user') as UserRow;
+    return c.json(await deleteUser(actor, c.req.valid('param').id, c.get('requestId'), ctx.sessionEvents));
+  });
+  // Account archive: ACTIVE <-> INACTIVE; the account and its history stay attributable.
   app.patch('/api/users/:id/status', authMiddleware, roleMiddleware(['ADMIN']),
     zValidator('param', uuidParamSchema, validationHook), zValidator('json', updateUserStatusSchema, validationHook),
     async (c) => {
