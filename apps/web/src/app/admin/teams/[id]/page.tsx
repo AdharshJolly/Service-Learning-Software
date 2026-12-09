@@ -21,7 +21,7 @@ import { AccountLinkNotice } from '@/components/users/account-link-notice';
 
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback);
 
-type Dlg = null | { kind: 'remove' | 'move'; student: StudentProfile } | { kind: 'add' } | { kind: 'create' };
+type Dlg = null | { kind: 'remove' | 'move'; student: StudentProfile } | { kind: 'add' } | { kind: 'create' } | { kind: 'archive' } | { kind: 'restore' } | { kind: 'delete' };
 
 /** Admin view of one team: roster with register number and class, plus every roster/faculty/leader action. */
 export default function AdminTeamPage({ params }: Readonly<{ params: { id: string } }>) {
@@ -135,11 +135,34 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
   };
   const otherTeams = (teams ?? []).filter((t) => t.id !== team.id && !t.fill.full && !t.fill.overLimit && t.cycleStatus !== 'COMPLETED');
   const closeDlg = () => { setDlg(null); setActionError(''); setPickStudent(''); setTargetTeam(''); };
+  const archived = Boolean(team.archivedAt);
+  // A deleted team has no page to refresh: leave for the list instead of running `refresh`.
+  const removeTeam = async () => {
+    setBusy(true);
+    setActionError('');
+    try {
+      await api.deleteTeam(team.id);
+      router.push('/admin/teams');
+    } catch (e: unknown) {
+      setActionError(msg(e, 'Could not delete the team'));
+      setBusy(false);
+    }
+  };
 
   return (
     <div className="space-y-8 pb-20">
-      <PageHeader title={team.name} description={`${cycle?.name ?? 'Cycle'}. Only admins change the roster or the faculty.`} />
+      <PageHeader title={team.name} description={`${cycle?.name ?? 'Cycle'}. Only admins change the roster or the faculty.`}>
+        {archived
+          ? <Button variant="outline" disabled={busy} onClick={() => setDlg({ kind: 'restore' })}>Restore team</Button>
+          : <Button variant="outline" disabled={busy} onClick={() => setDlg({ kind: 'archive' })}>Archive team</Button>}
+        <Button variant="outline" disabled={busy} onClick={() => setDlg({ kind: 'delete' })}>Delete team</Button>
+      </PageHeader>
 
+      {archived && (
+        <InlineAlert tone="warning">
+          This team is archived. It is hidden from team lists and cannot be changed. Restore it to edit the roster again.
+        </InlineAlert>
+      )}
       {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
       {invite && <AccountLinkNotice who={invite.who} emailSent={invite.emailSent} emailError={invite.emailError} link={invite.link} />}
       {refreshFailed && (
@@ -156,8 +179,8 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
           description="Register number and class for each student"
           actions={
             <>
-              <Button variant="outline" size="sm" onClick={() => setDlg({ kind: 'add' })}>Add existing student</Button>
-              <Button variant="outline" size="sm" onClick={() => setDlg({ kind: 'create' })}>Create new student</Button>
+              <Button variant="outline" size="sm" disabled={archived} onClick={() => setDlg({ kind: 'add' })}>Add existing student</Button>
+              <Button variant="outline" size="sm" disabled={archived} onClick={() => setDlg({ kind: 'create' })}>Create new student</Button>
             </>
           }
         >
@@ -165,7 +188,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
             <EmptyState
               title="No members yet"
               description="Add a student who has no team, or create a new student into this team."
-              action={<Button onClick={() => setDlg({ kind: 'add' })}>Add existing student</Button>}
+              action={archived ? undefined : <Button onClick={() => setDlg({ kind: 'add' })}>Add existing student</Button>}
             />
           ) : (
             <Table label="Team members">
@@ -189,12 +212,12 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
                     <TableCell>
                       <div className="flex flex-wrap justify-end gap-1">
                         {team.leaderId !== m.id && (
-                          <Button variant="ghost" size="sm" disabled={busy} onClick={() => run(() => api.updateTeam(team.id, { name: team.name, cycleId: team.cycleId, leaderId: m.id }), `${m.name} is now the leader.`, false)}>
+                          <Button variant="ghost" size="sm" disabled={busy || archived} onClick={() => run(() => api.updateTeam(team.id, { name: team.name, cycleId: team.cycleId, leaderId: m.id }), `${m.name} is now the leader.`, false)}>
                             Make leader
                           </Button>
                         )}
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => openMove(m)}>Move</Button>
-                        <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDlg({ kind: 'remove', student: m })}>Remove</Button>
+                        <Button variant="ghost" size="sm" disabled={busy || archived} onClick={() => openMove(m)}>Move</Button>
+                        <Button variant="ghost" size="sm" disabled={busy || archived} onClick={() => setDlg({ kind: 'remove', student: m })}>Remove</Button>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -220,10 +243,10 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
             </div>
             <div className="grid gap-5 md:grid-cols-2 2xl:grid-cols-1">
               <Field label="Team name">
-                <Input value={teamName} onChange={(e) => setTeamName(e.target.value)} maxLength={255} />
+                <Input value={teamName} onChange={(e) => setTeamName(e.target.value)} maxLength={255} disabled={archived} />
               </Field>
               <Field label="Faculty advisor">
-                <Select value={facultyId} onChange={(e) => setFacultyId(e.target.value)}>
+                <Select value={facultyId} onChange={(e) => setFacultyId(e.target.value)} disabled={archived}>
                   <option value="">None</option>
                   {[...faculty].sort((a, b) => Number(suggested.has(b.id)) - Number(suggested.has(a.id)))
                     .map((f) => <option key={f.id} value={f.id}>{f.name}{suggested.has(f.id) ? ', covers this team class' : ''}</option>)}
@@ -232,7 +255,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
             </div>
             <Button
               loading={busy}
-              disabled={!teamName.trim()}
+              disabled={!teamName.trim() || archived}
               onClick={() => run(() => api.updateTeam(team.id, { name: teamName.trim(), cycleId: team.cycleId, facultyId: facultyId || null }), 'Team saved.', false)}
             >
               Save details
@@ -310,6 +333,41 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
         destructive
         loading={busy}
         onConfirm={() => dlg?.kind === 'remove' ? run(() => api.removeTeamMember(team.id, dlg.student.id), 'Student removed.') : undefined}
+      />
+
+      <ConfirmDialog
+        open={dlg?.kind === 'archive'}
+        onOpenChange={(o) => !o && closeDlg()}
+        title={`Archive ${team.name}?`}
+        description="The team is hidden from lists and becomes read-only. Its project, reports and history are kept, and you can restore it later."
+        confirmLabel="Archive team"
+        destructive
+        loading={busy}
+        error={dlg?.kind === 'archive' ? actionError : undefined}
+        onConfirm={() => run(() => api.archiveTeam(team.id), 'Team archived.')}
+      />
+
+      <ConfirmDialog
+        open={dlg?.kind === 'restore'}
+        onOpenChange={(o) => !o && closeDlg()}
+        title={`Restore ${team.name}?`}
+        description="The team returns to the team lists and can be edited again."
+        confirmLabel="Restore team"
+        loading={busy}
+        error={dlg?.kind === 'restore' ? actionError : undefined}
+        onConfirm={() => run(() => api.restoreTeam(team.id), 'Team restored.')}
+      />
+
+      <ConfirmDialog
+        open={dlg?.kind === 'delete'}
+        onOpenChange={(o) => !o && closeDlg()}
+        title={`Delete ${team.name}?`}
+        description="This permanently removes the team and its roster links. It only works for a team with no project, reports, updates or requests; otherwise archive it instead. This cannot be undone."
+        confirmLabel="Delete team"
+        destructive
+        loading={busy}
+        error={dlg?.kind === 'delete' ? actionError : undefined}
+        onConfirm={removeTeam}
       />
     </div>
   );
