@@ -2,7 +2,7 @@
 
 ## Overview
 
-A push to `main` runs CI, builds the API and web images, deploys them to the staging VM over SSH, migrates the database, health-checks, and rolls back on failure.
+A push to `main` runs CI, builds the API and web images, deploys them to the staging VM over SSH, migrates the database, health-checks, and rolls back on failure. `deploy.sh` checks the mail settings first (`smtp` needs host, user, password and `MAIL_FROM`; `webhook` needs URL and secret) and stops before touching the running stack if any are missing. A rollback restores the previous `.env` as it was, mail settings included.
 
 | Piece | Where |
 | --- | --- |
@@ -39,6 +39,9 @@ Staging holds dummy data only. To wipe and reseed it: GitHub Actions → "Deploy
 | `STAGING_HOST_SUFFIX` | Hostname suffix, for example `<vm-ip-with-dashes>.sslip.io` |
 | `STAGING_POSTGRES_PASSWORD`, `STAGING_SESSION_SECRET` | Database password, session secret |
 | `STAGING_S3_ENDPOINT`, `STAGING_S3_BUCKET`, `STAGING_S3_ACCESS_KEY`, `STAGING_S3_SECRET_KEY` | Cloudflare R2 bucket used by staging |
+| `STAGING_SMTP_USER`, `STAGING_SMTP_PASS` (secrets); `STAGING_SMTP_HOST`, `STAGING_SMTP_PORT` (variables) | Optional: SMTP mail when `STAGING_MAIL_PROVIDER=smtp` |
+| `STAGING_MAIL_WEBHOOK_URL`, `STAGING_MAIL_WEBHOOK_SECRET` (secrets) | Optional: Apps Script mail when `STAGING_MAIL_PROVIDER=webhook` |
+| `STAGING_MAIL_PROVIDER`, `STAGING_MAIL_FROM` (variables) | Optional: `log` (default when unset), `smtp` or `webhook`; the sender address. Switch provider by changing the variable and re-running the deploy. Values must not contain a single quote. |
 | `TEST_S3_ENDPOINT`, `TEST_S3_BUCKET`, `TEST_S3_ACCESS_KEY`, `TEST_S3_SECRET_KEY` | Cloudflare R2 test bucket used by CI (separate from staging) |
 
 `GITHUB_TOKEN` is used for GHCR. Dependabot cannot read repository secrets, so Dependabot pull requests that need the `TEST_S3_*` secrets cannot pass the storage tests until the same secrets are added under Dependabot secrets.
@@ -57,7 +60,7 @@ Two external HTTP monitors (UptimeRobot, 5-minute interval, email alerts): the A
 
 ## Account email (invites and password reset)
 
-Admins create accounts; each user gets a single-use link (default 48h) to set their own password. `MAIL_PROVIDER` selects delivery:
+Admins create accounts; each user gets a single-use link to set their own password. `ACCOUNT_TOKEN_TTL_HOURS` sets how long invite and reset links stay valid (default 48, allowed 0.1 to 336). Issuing a new link cancels the user's earlier unused one. `MAIL_PROVIDER` selects delivery:
 
 - `log` (default): the message is written to the API log. A send failure never fails account creation; the admin UI shows a copyable invite link.
 - `smtp`: OCI Email Delivery, port 587 STARTTLS. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` (an approved sender).
@@ -91,7 +94,7 @@ function doPost(e) {
 ## Known gaps
 
 - Invite sending is sequential and unthrottled beyond the mailer; on the `webhook` provider a large bulk run may exceed the daily quota (rows are reported as not sent).
-- Playwright does not cover the bulk, settings, classes or requests pages yet; they are covered by API integration tests only.
+- Playwright covers invite onboarding and the change-request flow, but not the bulk, settings or classes pages; those are covered by API integration tests only.
 
 - No database backups on staging.
 - Playwright end-to-end tests do not run in CI.

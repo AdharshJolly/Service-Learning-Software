@@ -10,6 +10,7 @@ import { Field } from '@/components/ui/field';
 import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/layout/page-header';
+import { CopyLinkButton } from '@/components/users/copy-link-button';
 
 const COLS = ['Team', 'Register no', 'Name', 'Email', 'Class', 'Group (optional)', 'Faculty email', 'Faculty name'];
 const MAX_ROWS = 300;
@@ -249,7 +250,12 @@ export default function BulkCreateTeamsPage() {
                   )}
                 </div>
                 {t.errors.map((e) => <p key={e.message} className="py-1 text-sm text-danger-text">{e.message}</p>)}
-                {t.faculty && <p className="py-1 text-sm">Faculty {t.faculty.email}: {facultyOutcome(t.faculty)}</p>}
+                {t.faculty && (
+                  <div className="flex items-center justify-between gap-3 py-1 text-sm">
+                    <p>Faculty {t.faculty.email}: {facultyOutcome(t.faculty)}{t.faculty.invite && inviteNote(t.faculty.invite)}</p>
+                    {t.faculty.invite && !t.faculty.invite.sent && <CopyLinkButton variant="ghost" link={t.faculty.invite.link} />}
+                  </div>
+                )}
                 <div className="overflow-x-auto rounded-lg border border-border">
                   <table className="w-full text-left text-sm">
                     <tbody className="divide-y divide-border">
@@ -263,7 +269,7 @@ export default function BulkCreateTeamsPage() {
                           </td>
                           <td className="px-3 py-2 text-right">
                             {r.invite && !r.invite.sent && (
-                              <Button variant="ghost" size="sm" onClick={() => navigator.clipboard?.writeText(r.invite!.link)}>Copy link</Button>
+                              <CopyLinkButton variant="ghost" link={r.invite.link} />
                             )}
                           </td>
                         </tr>

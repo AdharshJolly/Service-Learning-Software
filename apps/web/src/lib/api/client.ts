@@ -207,6 +207,16 @@ export const api = {
     const suffix = q ? `?${q}` : '';
     return request<TeamOverviewPage>('GET', `/api/admin/teams${suffix}`);
   },
+  /** Every team, fetched 100 at a time (the server's page-size cap). For pickers. */
+  getAllTeamOverview: async (opts: { q?: string; cycleId?: string } = {}) => {
+    const first = await api.getTeamOverview({ ...opts, page: 1, pageSize: 100 });
+    const pages = Math.ceil(first.total / first.pageSize);
+    const teams = [...first.teams];
+    for (let page = 2; page <= pages; page++) {
+      teams.push(...(await api.getTeamOverview({ ...opts, page, pageSize: 100 })).teams);
+    }
+    return teams;
+  },
   addTeamMember: (teamId: string, studentId: string) =>
     request<unknown>('POST', `/api/teams/${encodeURIComponent(teamId)}/members`, { studentId }),
   removeTeamMember: (teamId: string, studentId: string) =>

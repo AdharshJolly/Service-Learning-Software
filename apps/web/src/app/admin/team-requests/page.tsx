@@ -74,8 +74,9 @@ function RequestCard({ r, onDone }: Readonly<{ r: TeamChangeRequestRow; onDone: 
             <Button variant="ghost" aria-label={`Cancel rejecting ${r.student.name}`} disabled={busy} onClick={() => { setRejecting(false); setNote(''); }}>Cancel</Button>
           </div>
         ) : (
-          <div className="flex gap-2">
-            <Button aria-label={`Approve and move ${r.student.name}`} disabled={busy} onClick={() => run(() => api.approveTeamChangeRequest(r.id))}>Approve and move</Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input aria-label={`Note to faculty for ${r.student.name} (optional)`} placeholder="Note to faculty (optional)" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+            <Button aria-label={`Approve and move ${r.student.name}`} disabled={busy} onClick={() => run(() => api.approveTeamChangeRequest(r.id, note.trim() || undefined))}>Approve and move</Button>
             <Button variant="outline" aria-label={`Reject request for ${r.student.name}`} disabled={busy} onClick={() => setRejecting(true)}>Reject</Button>
           </div>
         ))}

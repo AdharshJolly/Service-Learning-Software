@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { schema, eq, and, or, isNull, inArray, lt, sql } from '@service-learning/db';
+import { schema, eq, and, or, isNull, inArray, lt, sql, toJsonb } from '@service-learning/db';
 import { db } from '../db';
 import { HttpError } from '../errors';
 import type { UserRow } from '../sessions';
@@ -45,7 +45,7 @@ export async function enqueueReportJob(user: UserRow, req: CreateReportRequest):
     const [active] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.reportJobs)
       .where(and(eq(schema.reportJobs.userId, user.id), inArray(schema.reportJobs.status, ['QUEUED', 'RUNNING'])));
     if ((active?.n ?? 0) >= MAX_ACTIVE_PER_USER) throw new HttpError(429, 'Too many reports are already being generated', 'REPORT_JOBS_BUSY');
-    const [created] = await tx.insert(schema.reportJobs).values({ userId: user.id, request: req }).returning();
+    const [created] = await tx.insert(schema.reportJobs).values({ userId: user.id, request: toJsonb(req) }).returning();
     return created;
   });
   if (!job) throw new HttpError(500, 'The report could not be queued', 'REPORT_GENERATION_FAILED');

@@ -33,6 +33,8 @@ describe('team size settings', () => {
     expect(await body(await call('/api/admin/settings', { session: admin }))).toEqual({ minTeamSize: 3, maxTeamSize: 8 });
     const audit = await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM audit_events WHERE action = 'SETTINGS_UPDATED'`);
     expect(audit[0]!.n).toBe(1);
+    const kinds = await rows<{ k: string }>(sql`SELECT DISTINCT jsonb_typeof(value) k FROM app_settings WHERE key IN ('min_team_size', 'max_team_size')`);
+    expect(kinds.map((r) => r.k)).toEqual(['number']);
     await mutate('/api/admin/settings', admin, 'PATCH', { minTeamSize: 2, maxTeamSize: 6 });
   });
 

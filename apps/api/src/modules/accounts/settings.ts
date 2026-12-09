@@ -1,4 +1,4 @@
-import { schema, eq, inArray } from '@service-learning/db';
+import { schema, eq, inArray, toJsonb } from '@service-learning/db';
 import { HttpError } from '../../errors';
 import type { Tx } from './tx';
 
@@ -22,8 +22,11 @@ export async function readTeamSizeSettings(tx: Tx): Promise<TeamSizeSettings> {
 export async function writeTeamSizeSettings(tx: Tx, s: TeamSizeSettings, updatedBy: string): Promise<void> {
   const now = new Date();
   const entries = [['min_team_size', s.minTeamSize], ['max_team_size', s.maxTeamSize]] as const;
-  await Promise.all(entries.map(([key, value]) => tx.insert(schema.appSettings).values({ key, value, updatedBy, updatedAt: now })
-    .onConflictDoUpdate({ target: schema.appSettings.key, set: { value, updatedBy, updatedAt: now } })));
+  await Promise.all(entries.map(([key, n]) => {
+    const value = toJsonb(n);
+    return tx.insert(schema.appSettings).values({ key, value, updatedBy, updatedAt: now })
+      .onConflictDoUpdate({ target: schema.appSettings.key, set: { value, updatedBy, updatedAt: now } });
+  }));
 }
 
 export interface TeamFill { size: number; min: number; max: number; incomplete: boolean; full: boolean; overLimit: boolean }

@@ -74,7 +74,7 @@ export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
   app.patch('/api/teams/:id', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', updateTeamSchema, validationHook), async (c) => {
     const teamId = c.req.param('id');
     const body = c.req.valid('json');
-    return c.json(await updateTeam(teamId, body));
+    return c.json(await updateTeam(teamId, body, (c.get('user') as UserRow).id));
   });
   app.post('/api/teams/:id/members', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), zValidator('json', addTeamMemberSchema, validationHook), async (c) => {
     return c.json(await addTeamMember((c.get('user') as UserRow).id, c.req.valid('param').id, c.req.valid('json').studentId), 201);

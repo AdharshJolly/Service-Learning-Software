@@ -17,6 +17,7 @@ import { Dialog, DialogContent, DialogFooter, ConfirmDialog } from '@/components
 import { ReportPanel } from '@/components/reports/report-panel';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
+import { AccountLinkNotice } from '@/components/users/account-link-notice';
 
 const msg = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback);
 
@@ -28,6 +29,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [invite, setInvite] = useState<{ who: string; emailSent: boolean; emailError?: string; link: string } | null>(null);
   const [actionError, setActionError] = useState('');
   const [refreshFailed, setRefreshFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -85,6 +87,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
     setBusy(true);
     setActionError('');
     setNotice('');
+    setInvite(null);
     setRefreshFailed(false);
     try {
       await fn();
@@ -121,8 +124,8 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
     setDlg({ kind: 'move', student });
     if (teams) return;
     const gen = teamsGen.current;
-    api.getTeamOverview({ pageSize: 100 })
-      .then((o) => { if (gen === teamsGen.current) setTeams(o.teams); })
+    api.getAllTeamOverview()
+      .then((all) => { if (gen === teamsGen.current) setTeams(all); })
       // Left unloaded (null) so opening Move again retries the request.
       .catch((e: unknown) => {
         if (gen !== teamsGen.current) return;
@@ -138,6 +141,7 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
       <PageHeader title={team.name} description={`${cycle?.name ?? 'Cycle'}. Only admins change the roster or the faculty.`} />
 
       {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
+      {invite && <AccountLinkNotice who={invite.who} emailSent={invite.emailSent} emailError={invite.emailError} link={invite.link} />}
       {refreshFailed && (
         <InlineAlert tone="warning">
           Saved, but the page could not refresh, so the list below may be out of date.{' '}
@@ -272,8 +276,8 @@ export default function AdminTeamPage({ params }: Readonly<{ params: { id: strin
               onClick={() => run(async () => {
                 const res = await api.createUser({ role: 'STUDENT', name: nu.name.trim(), email: nu.email.trim(), registerNumber: nu.registerNumber.trim(), className: nu.className.trim(), teamId: team.id });
                 setNu({ name: '', email: '', registerNumber: '', className: '' });
-                if (!res.emailSent) setNotice(`Student created, but the invite email was not sent. Invite link: ${res.inviteLink}`);
-              }, 'Student created and invited.')}
+                setInvite({ who: res.user.email, emailSent: res.emailSent, emailError: res.emailError, link: res.inviteLink });
+              }, 'Student created and added to the team.')}
             >
               Create and add
             </Button>

@@ -13,7 +13,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@
 import { formatDateOnly, formatDateTimeLocal, formatWeekDeadline, formatWeekLabel, formatWeekRange } from '@/lib/datetime';
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { PageHeader } from '@/components/layout/page-header';
-import { ChangeRequestsPanel } from '@/components/teams/change-requests-panel';
+import { ChangeRequestsPanel, type ChangeRequestPreselect } from '@/components/teams/change-requests-panel';
 import { ReportPanel } from '@/components/reports/report-panel';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -195,7 +195,11 @@ function ProjectSection(props: ProjectSectionProps) {
   );
 }
 
-function TeamSection({ members, faculty }: Readonly<{ members: TeamMonitoring['members']; faculty: TeamMonitoring['faculty'] }>) {
+function TeamSection({
+  members,
+  faculty,
+  onRequestChange,
+}: Readonly<{ members: TeamMonitoring['members']; faculty: TeamMonitoring['faculty']; onRequestChange: (studentId: string) => void }>) {
   return (
     <Section title="Team" description={plural(members.length, 'member')}>
       <div data-testid="team-members">
@@ -208,6 +212,7 @@ function TeamSection({ members, faculty }: Readonly<{ members: TeamMonitoring['m
                 <TableHead>Name</TableHead>
                 <TableHead>Roll number</TableHead>
                 <TableHead>Class</TableHead>
+                <TableHead><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -219,6 +224,11 @@ function TeamSection({ members, faculty }: Readonly<{ members: TeamMonitoring['m
                   </TableCell>
                   <TableCell>{m.rollNumber}</TableCell>
                   <TableCell>{m.className ?? ''}</TableCell>
+                  <TableCell className="text-right">
+                    <Button size="sm" variant="ghost" aria-label={`Request team change for ${m.name}`} onClick={() => onRequestChange(m.id)}>
+                      Request team change
+                    </Button>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -421,6 +431,7 @@ export default function FacultyTeamMonitoringPage({ params }: Readonly<{ params:
   const [rejectingProject, setRejectingProject] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [projectError, setProjectError] = useState<string | null>(null);
+  const [requestFor, setRequestFor] = useState<ChangeRequestPreselect | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -531,9 +542,13 @@ export default function FacultyTeamMonitoringPage({ params }: Readonly<{ params:
             onCancelReject={() => { setRejectingProject(false); setRejectReason(''); }}
           />
 
-          <TeamSection members={data.members} faculty={data.faculty} />
+          <TeamSection
+            members={data.members}
+            faculty={data.faculty}
+            onRequestChange={(studentId) => setRequestFor((prev) => ({ studentId, nonce: (prev?.nonce ?? 0) + 1 }))}
+          />
 
-          <ChangeRequestsPanel teamId={teamId} members={data.members} />
+          <ChangeRequestsPanel teamId={teamId} members={data.members} preselect={requestFor} />
 
           <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId }} />
         </div>

@@ -25,8 +25,38 @@ write_env() {
     echo "S3_BUCKET=$S3_BUCKET"
     echo "S3_ACCESS_KEY=$S3_ACCESS_KEY"
     echo "S3_SECRET_KEY=$S3_SECRET_KEY"
+    # Mail is optional: MAIL_PROVIDER=log|smtp|webhook (empty means log).
+    # Single-quoted so compose takes $ and # literally.
+    for v in MAIL_PROVIDER MAIL_FROM SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS MAIL_WEBHOOK_URL MAIL_WEBHOOK_SECRET; do
+      val="${!v:-}"
+      case "$val" in
+        *"'"* | *$'\n'*) echo "$v must not contain a single quote or newline" >&2; exit 1 ;;
+      esac
+      printf "%s='%s'\n" "$v" "$val"
+    done
   } > .env
 }
+
+# Check mail settings before touching the running stack: the API refuses to boot on an
+# incomplete provider, and a rollback must not depend on settings that are broken.
+need() { for v in "$@"; do [ -n "${!v:-}" ] || { echo "MAIL_PROVIDER=${MAIL_PROVIDER:-} needs $v to be set." >&2; exit 1; }; done; }
+case "${MAIL_PROVIDER:-}" in
+  ""|log) ;;
+  smtp) need SMTP_HOST SMTP_USER SMTP_PASS MAIL_FROM ;;
+  webhook) need MAIL_WEBHOOK_URL MAIL_WEBHOOK_SECRET ;;
+  *) echo "MAIL_PROVIDER must be log, smtp or webhook (got '${MAIL_PROVIDER}')." >&2; exit 1 ;;
+esac
+# .env holds each value single-quoted on one line, so reject quotes and newlines here, before .env is opened.
+for v in MAIL_PROVIDER MAIL_FROM SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS MAIL_WEBHOOK_URL MAIL_WEBHOOK_SECRET; do
+  case "${!v:-}" in
+    *"'"* | *$'\n'*) echo "$v must not contain a single quote or newline." >&2; exit 1 ;;
+  esac
+done
+
+# Keep the last working .env so a rollback restores it exactly, mail settings included.
+umask 077
+HAVE_PREV_ENV=0
+if [ -f .env ]; then cp .env .env.prev && HAVE_PREV_ENV=1; fi
 
 write_env "ghcr.io/${REPO_L}-api:${SHA}" "ghcr.io/${REPO_L}-web:${SHA}"
 docker compose pull api web
@@ -62,7 +92,12 @@ echo "Deploy failed; rolling back." >&2
 # (live account tokens), so drop any line that could carry a credential. Full logs: `docker compose logs api` on the VM.
 docker compose logs --no-log-prefix --tail=60 api 2>&1 \
   | grep -viE 'token|invite|reset|password|secret|cookie|authorization|session|https?://[^ ]*(accept|reset)' >&2 || true
-if [ -n "$PREV_API" ]; then
+if [ "$HAVE_PREV_ENV" = "1" ]; then
+  mv .env.prev .env
+  # Shell variables override .env in compose, so drop the new mail settings before restarting.
+  unset MAIL_PROVIDER MAIL_FROM SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS MAIL_WEBHOOK_URL MAIL_WEBHOOK_SECRET
+  docker compose up -d
+elif [ -n "$PREV_API" ]; then
   write_env "$PREV_API" "$PREV_WEB"
   docker compose up -d
 fi

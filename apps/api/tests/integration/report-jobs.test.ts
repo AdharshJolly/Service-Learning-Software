@@ -38,6 +38,7 @@ describe('asynchronous report jobs', () => {
     expect(res.status).toBe(202);
     const { job } = (await res.json()) as { job: Job };
     expect(job.status).toBe('QUEUED');
+    expect((await rows<{ k: string }>(sql`SELECT jsonb_typeof(request) k FROM report_jobs WHERE id = ${job.id}`))[0]!.k).toBe('object');
     const done = await settled(faculty1, job.id);
     expect(done.status).toBe('SUCCEEDED');
     expect((await call(`/api/reports/${done.reportId}`, { session: faculty1 })).status).toBe(200);
