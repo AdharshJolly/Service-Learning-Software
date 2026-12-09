@@ -25,7 +25,7 @@ const { mockApi, MockApiError, push } = vi.hoisted(() => {
 });
 
 const stableRouter = { push };
-vi.mock('next/navigation', () => ({ useRouter: () => stableRouter }));
+vi.mock('next/navigation', () => ({ useRouter: () => stableRouter, useParams: () => ({ id: 'v1' }) }));
 vi.mock('@/lib/api', () => ({ api: mockApi, ApiError: MockApiError }));
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -95,7 +95,7 @@ afterEach(() => {
 describe('StudentVisitDetailPage', () => {
   it('shows the visit, its community and the empty evidence list', async () => {
     setup();
-    render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
+    render(<StudentVisitDetailPage />);
     expect(await screen.findByRole('heading', { name: 'Baseline survey', level: 1 })).toBeInTheDocument();
     expect(screen.getByText('Meet the villagers')).toBeInTheDocument();
     expect(screen.getByText('None recorded.')).toBeInTheDocument();
@@ -107,7 +107,7 @@ describe('StudentVisitDetailPage', () => {
 
   it('mentions when the visit was edited and omits a missing author', async () => {
     setup(detail({ community: null }, { createdByName: null, outcome: 'Agreed a plan', updatedAt: '2026-03-02T08:00:00.000Z' }));
-    render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
+    render(<StudentVisitDetailPage />);
     expect(await screen.findByText('Agreed a plan')).toBeInTheDocument();
     expect(screen.getByText(/last edited/)).toBeInTheDocument();
     expect(screen.queryByText(/Recorded .* by /)).not.toBeInTheDocument();
@@ -117,7 +117,7 @@ describe('StudentVisitDetailPage', () => {
     mockApi.getMe.mockResolvedValue({ user: { profile: null } });
     mockApi.getFieldVisit.mockRejectedValue(new MockApiError(403, 'forbidden'));
     const user = userEvent.setup();
-    render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
+    render(<StudentVisitDetailPage />);
     expect(await screen.findByText('Visit not available')).toBeInTheDocument();
     expect(screen.getByText('This visit is not available to you.')).toBeInTheDocument();
     await user.click(screen.getByRole('button'));
@@ -127,7 +127,7 @@ describe('StudentVisitDetailPage', () => {
   it('treats a 404 the same as a 403', async () => {
     mockApi.getMe.mockResolvedValue({ user: { profile: null } });
     mockApi.getFieldVisit.mockRejectedValue(new MockApiError(404, 'missing'));
-    render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
+    render(<StudentVisitDetailPage />);
     expect(await screen.findByText('This visit is not available to you.')).toBeInTheDocument();
   });
 
@@ -135,7 +135,7 @@ describe('StudentVisitDetailPage', () => {
     mockApi.getMe.mockResolvedValue({ user: { profile: { id: 'me' } } });
     mockApi.getFieldVisit.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(detail());
     const user = userEvent.setup();
-    render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
+    render(<StudentVisitDetailPage />);
     expect(await screen.findByText('Failed to load the visit.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /retry|try again/i }));
     expect(await screen.findByRole('heading', { name: 'Baseline survey', level: 1 })).toBeInTheDocument();
@@ -143,7 +143,7 @@ describe('StudentVisitDetailPage', () => {
 
   it('explains a closed project and hides every editing control', async () => {
     setup(detail({ canRecord: false, project: { id: 'p1', title: 'DL', status: 'COMPLETED' } }, { evidence: [evidence()] }));
-    render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
+    render(<StudentVisitDetailPage />);
     expect(await screen.findByText(/This project is completed, so the visit and its evidence can no longer be changed/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Delete door\.jpg/ })).not.toBeInTheDocument();
@@ -155,7 +155,7 @@ describe('StudentVisitDetailPage', () => {
     const base = detail().visit;
     mockApi.updateFieldVisit.mockResolvedValue({ visit: { ...base, title: 'Follow-up', updatedAt: '2026-03-02T08:00:00.000Z', createdByName: undefined, evidence: undefined } });
     const user = userEvent.setup();
-    render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
+    render(<StudentVisitDetailPage />);
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     const title = screen.getByLabelText(/Title/);
     await user.clear(title);
@@ -176,7 +176,7 @@ describe('StudentVisitDetailPage', () => {
   it('leaves edit mode on cancel without saving', async () => {
     setup();
     const user = userEvent.setup();
-    render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
+    render(<StudentVisitDetailPage />);
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
@@ -187,7 +187,7 @@ describe('StudentVisitDetailPage', () => {
     setup(detail({}, { evidence: [evidence(), evidence({ id: 'e2', fileName: 'other.jpg', uploadedById: 'someone-else' })] }));
     mockApi.deleteEvidence.mockResolvedValue(undefined);
     const user = userEvent.setup();
-    render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
+    render(<StudentVisitDetailPage />);
     await user.click(await screen.findByRole('button', { name: 'Delete door.jpg' }));
     expect(screen.queryByRole('button', { name: 'Delete other.jpg' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Confirm delete' }));
@@ -200,14 +200,14 @@ describe('StudentVisitDetailPage', () => {
   it('focuses the evidence section when opened with its hash', async () => {
     window.location.hash = '#evidence-heading';
     setup();
-    render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
+    render(<StudentVisitDetailPage />);
     await screen.findByRole('heading', { name: 'Baseline survey', level: 1 });
     await waitFor(() => expect(document.getElementById('visit-evidence')).toHaveFocus());
   });
 
   it('focuses the evidence section when the hash changes later', async () => {
     setup();
-    render(<StudentVisitDetailPage params={{ id: 'v1' }} />);
+    render(<StudentVisitDetailPage />);
     await screen.findByRole('heading', { name: 'Baseline survey', level: 1 });
     expect(document.getElementById('visit-evidence')).not.toHaveFocus();
     window.location.hash = '#evidence-heading';
