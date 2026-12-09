@@ -45,6 +45,16 @@ Admin > Users.
 - **Resend invite** issues a new link and cancels the old one.
 - **Reset password** sends a reset link. When the user sets the new password, all their sessions are signed out.
 - **Copy link** is shown whenever email delivery is off or failed.
+- **Deactivate** is the account archive: the person can no longer sign in, and all their work stays. Use it for anyone who has submitted anything.
+- **Delete** removes an account permanently, and only works for an account with no history (a typo, a test user). If the account has any reports, updates, requests or other records, you get "has recorded work" and should deactivate instead. You cannot delete your own account.
+
+## 3a. Archive or delete a team
+
+Admin > Teams > open a team.
+
+- **Archive team** hides the team from lists and the faculty overview and makes it read-only (no adding, moving or removing people, no bulk setup, no change requests). The project, reports and history are kept.
+- To see archived teams, use the archive filter on the team list ("Archived only" or "Active and archived"). Open one and choose **Restore team** to bring it back.
+- **Delete team** removes the team for good and only works for a team with no project, reports, updates or requests. Otherwise it fails with "has recorded work"; archive it instead.
 
 ## 4. Classes and faculty allotment
 
