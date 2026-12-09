@@ -82,7 +82,7 @@ export default function AdminUsersPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [deactivating, setDeactivating] = useState<AdminUser | null>(null);
-  const [linkResult, setLinkResult] = useState<{ who: string; res: AccountLinkResult } | null>(null);
+  const [linkResult, setLinkResult] = useState<{ who: string; kind: 'invite' | 'reset'; res: AccountLinkResult } | null>(null);
   const requestSeq = useRef(0);
   const loadingRef = useRef(false);
 
@@ -142,7 +142,7 @@ export default function AdminUsersPage() {
     setLinkResult(null);
     try {
       const res = kind === 'invite' ? await api.resendInvite(user.id) : await api.resetUserPassword(user.id);
-      setLinkResult({ who: user.email, res });
+      setLinkResult({ who: user.email, kind, res });
     } catch (e: unknown) {
       setNotice(e instanceof ApiError ? e.message : 'Could not send the link.');
     } finally {
@@ -199,7 +199,7 @@ export default function AdminUsersPage() {
         ) : null}
       </div>
 
-      {linkResult && <AccountLinkNotice who={linkResult.who} emailSent={linkResult.res.emailSent} emailError={linkResult.res.emailError} link={linkResult.res.link} />}
+      {linkResult && <AccountLinkNotice who={linkResult.who} emailSent={linkResult.res.emailSent} emailError={linkResult.res.emailError} link={linkResult.res.link} kind={linkResult.kind} />}
       {notice && <InlineAlert tone="info">{notice}</InlineAlert>}
       {error && <InlineAlert tone="danger">{error}</InlineAlert>}
 
