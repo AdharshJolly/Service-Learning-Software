@@ -63,6 +63,11 @@ describe('weekly update events', () => {
     expect(await forUser(FX.users.studentB.id)).toHaveLength(0);
     expect(await forUser(FX.users.faculty2.id)).toHaveLength(0);
     expect(await forUser(FX.users.admin.id)).toHaveLength(0);
+    // jsonb columns hold real objects, not double-encoded JSON strings
+    const kinds = await rows<{ p: string; m: string }>(sql`SELECT DISTINCT jsonb_typeof(e.payload) p, jsonb_typeof(n.metadata) m
+      FROM notifications n JOIN domain_events e ON e.id = n.source_event_id`);
+    expect(kinds).toEqual([{ p: 'object', m: 'object' }]);
+    expect(m!.metadata).toMatchObject({ teamId: FX.teamA, teamName: 'Team A' });
   });
 
   it('review and revision request notify the team (not the reviewer); repeated revision requests each notify', async () => {
