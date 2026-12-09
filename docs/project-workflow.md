@@ -81,7 +81,7 @@ Responses are `{ error: string, code?: string }`; clients branch on `code`.
 | Authentication | 401 | `UNAUTHENTICATED` |
 | Authorization | 403 | `FORBIDDEN`, `TRANSITION_FORBIDDEN_FOR_ROLE`, `CSRF_INVALID`, origin codes |
 | Not found (admin) | 404 | `NOT_FOUND`, `CYCLE_NOT_FOUND` |
-| Conflict / invalid workflow | 409 | `INVALID_PROJECT_TRANSITION`, `PROJECT_STATE_CONFLICT`, `PROJECT_NOT_EDITABLE`, `INVALID_STATE`, `CONFLICT`, `STUDENT_ALREADY_ASSIGNED`, `TEAM_CYCLE_LOCKED`, `CYCLE_COMPLETED`, `PROJECT_NOT_STARTED`, `WEEKLY_UPDATE_NOT_EDITABLE`, `WEEKLY_UPDATE_CONFLICT`, `USER_STATE_UNCHANGED`, `CANNOT_DEACTIVATE_SELF` |
+| Conflict / invalid workflow | 409 | `INVALID_PROJECT_TRANSITION`, `PROJECT_STATE_CONFLICT`, `PROJECT_NOT_EDITABLE`, `INVALID_STATE`, `CONFLICT`, `STUDENT_ALREADY_ASSIGNED`, `TEAM_CYCLE_LOCKED`, `CYCLE_COMPLETED`, `PROJECT_NOT_STARTED`, `WEEKLY_UPDATE_NOT_EDITABLE`, `WEEKLY_UPDATE_CONFLICT`, `USER_STATE_UNCHANGED`, `CANNOT_DEACTIVATE_SELF`, `CANNOT_DELETE_SELF`, `HAS_HISTORY`, `TEAM_ARCHIVED` |
 | Unexpected | 500 | `INTERNAL` (generic message; details only in server logs) |
 
 Behaviour changes: reviewing a weekly update that is no longer `SUBMITTED` returns 409 (was 400) since it is a state conflict, not malformed input (Milestone D). Milestone E: saving a weekly update that is already submitted/reviewed returns 409 `WEEKLY_UPDATE_NOT_EDITABLE` (was 400). Weeks are automatic (no reporting periods): a project that has not started returns 409 `PROJECT_NOT_STARTED`, and a week number that does not exist yet returns 400 `INVALID_WEEK`.

@@ -50,7 +50,7 @@
 - A team that already has a project or weekly updates cannot change cycle (409 `TEAM_CYCLE_LOCKED`) so academic history is never silently re-parented.
 
 ## 13. Account Deactivation, Not Deletion
-- **Decision**: users are deactivated (`INACTIVE`) by an ADMIN through the API and never deleted; deactivation revokes the user's sessions explicitly in the same transaction, and session resolution still rejects inactive users. Admins may deactivate other admins but not themselves; admin rows are locked during the change so concurrent requests cannot remove every active admin.
+- **Decision**: users are deactivated (`INACTIVE`) by an ADMIN through the API; deactivation is the account archive. An account with no history can also be deleted (superseded by ADR 26: delete succeeds only when no row references it, otherwise 409 `HAS_HISTORY`). Deactivation revokes the user's sessions explicitly in the same transaction, and session resolution still rejects inactive users. Admins may deactivate other admins but not themselves; admin rows are locked during the change so concurrent requests cannot remove every active admin.
 - **Reason**: historical project/workflow/review records must stay attributable (no cascade from users); immediate revocation is explicit rather than an emergent property of one check.
 
 ## 14. Community/NGO Is Per-Project Partner Data
