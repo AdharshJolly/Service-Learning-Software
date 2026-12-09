@@ -91,10 +91,11 @@ export const accountTokens = pgTable('account_tokens', {
 // Append-only audit trail of account, membership, settings and request changes (immutable by trigger).
 export const auditEvents = pgTable('audit_events', {
   id: uuid('id').primaryKey().defaultRandom(),
-  actorUserId: uuid('actor_user_id').references(() => users.id),
+  // Plain ids, no FKs: audit rows must outlive the user/team they describe (ADR 26).
+  actorUserId: uuid('actor_user_id'),
   action: varchar('action', { length: 80 }).notNull(),
-  targetUserId: uuid('target_user_id').references(() => users.id),
-  teamId: uuid('team_id').references(() => teams.id),
+  targetUserId: uuid('target_user_id'),
+  teamId: uuid('team_id'),
   metadata: jsonb('metadata').notNull().default(sql`'{}'::jsonb`),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 }, (t) => ({
@@ -119,6 +120,9 @@ export const teams = pgTable('teams', {
   name: varchar('name', { length: 255 }).notNull(),
   leaderId: uuid('leader_id').references(() => studentProfiles.id), // Nullable initially
   createdAt: timestamp('created_at').defaultNow().notNull(),
+  // Archived teams are hidden from lists and closed to new members; null = active (ADR 26).
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+  archivedBy: uuid('archived_by'),
 });
 
 export const teamMembers = pgTable('team_members', {
