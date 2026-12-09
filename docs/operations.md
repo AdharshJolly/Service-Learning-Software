@@ -96,8 +96,10 @@ function doPost(e) {
 No new dependency reaches `main` without an explicit approval.
 
 - **Gate**: the `new-dependencies` check (`.github/workflows/dependency-gate.yml`, script `scripts/check-new-dependencies.mjs`) compares every `package.json` against the PR base. A package name that did not exist in that manifest fails the check. Version bumps and moves between sections do not.
+- **Also checked**: new or changed `overrides`, `resolutions`, `bundleDependencies` and `workspaces`, in every tracked `package.json`.
 - **Approve**: after reviewing the package (see below), the code owner adds the `dependency-approved` label to the PR. The check re-runs and passes.
-- **Never auto-approved**: git, GitHub shorthand, URL, `file:` and `link:` specs bypass the registry, so they fail even with the label. Publish or vendor them properly instead.
+- **Approval is per push**: a new push ignores the label, and `dependency-approval-reset.yml` removes it, so the maintainer re-approves the exact head they reviewed. Also enable "Dismiss stale pull request approvals when new commits are pushed" in branch protection.
+- **Never auto-approved**: only plain semver versions or ranges, dist-tags and `workspace:` are treated as registry specs. `npm:` aliases, git, GitHub shorthand, URL, `file:` and `link:` fail even with the label. Publish or vendor them properly instead.
 - **Code owners**: `.github/CODEOWNERS` covers all manifests, `bun.lock` and `.github/`. In GitHub, set branch protection on `main` to require the `new-dependencies` status check and "Require review from Code Owners".
 - **Vulnerabilities**: the `dependency-audit` workflow runs `bun audit --audit-level=high` on PRs that touch manifests or the lockfile, on pushes to `main`, weekly (Monday 03:17 UTC) and on demand. Fix or document any finding before approving.
 - **Version bumps** stay with Dependabot (weekly, `.github/dependabot.yml`).
