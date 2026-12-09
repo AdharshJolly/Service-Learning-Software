@@ -1,0 +1,8 @@
+# Dependency manifests, the lockfile and the pipeline need an owner's review. Enable
+# "Require review from Code Owners" in the branch protection rule for `main`.
+/package.json                       @AdharshJolly
+/bun.lock                           @AdharshJolly
+/apps/*/package.json                @AdharshJolly
+/packages/*/package.json            @AdharshJolly
+/.github/                           @AdharshJolly
+/scripts/check-new-dependencies.mjs @AdharshJolly

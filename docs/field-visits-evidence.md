@@ -143,9 +143,9 @@ Success bodies: `{ community }`, `{ visits }`, `{ visit }`, `{ visit, project, c
 * Not database-enforced (API, transactional): project IN_PROGRESS, per-visit cap (visit row lock), visit/project/team relationship.
 
 ## Known gaps (deferred)
-* P2: no orphan-blob sweeper; no malware scanning; no image re-encoding/EXIF stripping (EXIF is neither read nor trusted).
+* P2: orphan blobs are found by `storage:reconcile`, uploads are scanned with ClamAV and images get a lossless EXIF sanitizer (see `docs/production-readiness.md`); there is no full image re-encoding (EXIF is neither read nor trusted).
 * P2: visit edits are last-write-wins with no history; no visit participants; no visit delete.
 * P2: community has no change history; no reusable partner directory.
-* P2: only a local-disk storage adapter exists; production needs an S3/MinIO adapter (or a shared persistent volume) and TLS/CDN decisions.
+* P2: storage adapters are local disk and S3/MinIO (`STORAGE_PROVIDER=local|s3`); TLS/CDN decisions for production are still open.
 * P2: `visited_at`/`captured_at` use `timestamp without time zone` like the rest of the schema.
 * P2: no admin UI for visits/evidence (API supports admin read/moderate); faculty see them on the team page (the full monitoring dashboard is Milestone G).

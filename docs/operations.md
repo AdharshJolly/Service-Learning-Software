@@ -91,11 +91,26 @@ function doPost(e) {
 - **Roster changes** are admin-only. Faculty raise a change request from their team page; the admin approves or rejects in Admin > Requests. Approval re-checks capacity (a full target returns `TEAM_FULL` and the request stays pending). The faculty member is notified of the decision.
 - Every account, membership, settings and request change is written to the append-only `audit_events` table.
 
+## Dependency approval
+
+No new dependency reaches `main` without an explicit approval.
+
+- **Gate**: the `new-dependencies` check (`.github/workflows/dependency-gate.yml`, script `scripts/check-new-dependencies.mjs`) compares every `package.json` against the PR base. A package name that did not exist in that manifest fails the check. Version bumps and moves between sections do not.
+- **Also checked**: new or changed `overrides`, `resolutions`, `bundleDependencies` and `workspaces`, in every tracked `package.json`.
+- **Approve**: after reviewing the package (see below), the code owner adds the `dependency-approved` label to the PR. The check re-runs and passes.
+- **Approval is per push**: a new push ignores the label, and `dependency-approval-reset.yml` removes it, so the maintainer re-approves the exact head they reviewed. Also enable "Dismiss stale pull request approvals when new commits are pushed" in branch protection.
+- **Never auto-approved**: only plain semver versions or ranges, dist-tags and `workspace:` are treated as registry specs. `npm:` aliases, git, GitHub shorthand, URL, `file:` and `link:` fail even with the label. Publish or vendor them properly instead.
+- **Code owners**: `.github/CODEOWNERS` covers all manifests, `bun.lock` and `.github/`. In GitHub, set branch protection on `main` to require the `new-dependencies` status check and "Require review from Code Owners".
+- **Vulnerabilities**: the `dependency-audit` workflow runs `bun audit --audit-level=high` on PRs that touch manifests or the lockfile, on pushes to `main`, weekly (Monday 03:17 UTC) and on demand. Fix or document any finding before approving.
+- **Version bumps** stay with Dependabot (weekly, `.github/dependabot.yml`).
+
+Reviewing a new dependency: is it needed (could the platform or an existing package do it), maintained, widely used, license-compatible, and does it run install scripts. Check the lockfile diff for unexpected transitive additions.
+
 ## Known gaps
 
 - Invite sending is sequential and unthrottled beyond the mailer; on the `webhook` provider a large bulk run may exceed the daily quota (rows are reported as not sent).
 - Playwright covers invite onboarding and the change-request flow, but not the bulk, settings or classes pages; those are covered by API integration tests only.
 
 - No database backups on staging.
-- Playwright end-to-end tests do not run in CI.
+- Playwright end-to-end tests do not run in CI, and CI does not run web unit tests.
 - Docs-only pushes to `main` do not redeploy staging, so a docs-only change never appears on the VM.
