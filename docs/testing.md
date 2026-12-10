@@ -29,6 +29,8 @@ E2E_IGNORE_HTTPS_ERRORS=1 bunx playwright test   # only if Caddy's CA is not yet
 ```
 `E2E_IGNORE_HTTPS_ERRORS=1` skips certificate-chain validation only; cookies stay `Secure`, CSRF/Origin/CORS stay on. Prefer trusting the CA instead.
 
+**In CI:** pull requests do not run E2E. `.github/workflows/nightly-e2e.yml` runs the full suite on `main` every night at 02:37 UTC; you can also start it by hand from the Actions tab. It runs Caddy in Docker with the same Caddyfile and allows one retry per test. The Playwright report is uploaded as a run artifact. A failed scheduled run opens or comments on one issue labelled `nightly-e2e`, which links to the run and contains no logs. The next green run closes that issue.
+
 The suite starts the API (with `NODE_ENV=test`, a random per-run `SESSION_SECRET`, the test DB) and `next dev`, uses real login (UI form or real API call from the app origin — no injected auth, no disabled security) and arranges server-side state (expiry, revocation, deactivation, role change) with SQL against the test database only. The matrix covers authentication (1–8), session security (9–14), CSRF (15–19), CORS (20–22), RBAC (23–27), IDOR (28) and account state (29–31). Wire-level assertions for requests the browser refuses to let a page read use CDP network events; cross-origin attacks are issued from a real second origin (`evil.<LOCAL_DOMAIN>`, default `evil.sl.localhost`).
 
 Milestone D adds `e2e/project-workflow.spec.ts` (32–40): student view/resubmit/forbidden actions, faculty approve→start→complete in the UI, reject-with-reason, invalid transitions, unrelated-team rejection, admin under the same state machine, lower roles blocked from admin capabilities. Project state is arranged with SQL against the test database only.
