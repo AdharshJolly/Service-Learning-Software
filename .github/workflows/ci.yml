@@ -54,6 +54,8 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         run: cd apps/web && bun run lint
       - if: steps.changes.outputs.code == 'true'
+        run: cd apps/web && bun run test:unit
+      - if: steps.changes.outputs.code == 'true'
         run: cd packages/db && bun run src/migrate.ts
       # Storage contract tests run against a dedicated Cloudflare R2 test bucket (same backend as staging/production).
       # The secrets are scoped to this step only, not the whole job.
