@@ -40,6 +40,11 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "typescript"
         update-types: ["version-update:semver-major"]
+      # @types/node tracks the runtime (node:20-slim web image), not the latest Node. Bun hoists it to the root, so a
+      # major bump also changes the API's typings (@types/node 26 broke Buffer types in clamav.ts and resp-client.ts).
+      # Bump it by hand together with the Node runtime image.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
       # Core data/validation libraries: zod 4 changes error formatting and validators (and needs a matching
       # @hono/zod-validator); postgres is the DB driver. Upgrade by hand with the integration tests.
       - dependency-name: "zod"
