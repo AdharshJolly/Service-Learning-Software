@@ -39,7 +39,9 @@ export function Calendar({ className, classNames, ...props }: CalendarProps) {
         selected: '[&>button]:bg-primary [&>button]:text-primary-foreground [&>button]:hover:bg-primary',
         range_start: '[&>button]:bg-primary [&>button]:text-primary-foreground',
         range_end: '[&>button]:bg-primary [&>button]:text-primary-foreground',
-        range_middle: '[&>button]:bg-selected [&>button]:text-foreground [&>button]:rounded-none',
+        // Middle days also carry `selected`; `!` keeps the light fill and dark text from losing to its primary styles.
+        range_middle:
+          '[&>button]:!bg-selected [&>button]:!text-foreground [&>button]:hover:!bg-primary [&>button]:hover:!text-primary-foreground [&>button]:rounded-none',
         today: '[&>button]:border [&>button]:border-border-strong [&>button]:font-semibold',
         outside: '[&>button]:text-foreground-muted',
         disabled: '[&>button]:cursor-not-allowed [&>button]:text-disabled-foreground [&>button]:hover:bg-transparent',
