@@ -17,7 +17,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       - env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          # A new push never inherits an earlier approval: the label is ignored on `synchronize`
-          # (and removed by dependency-approval-reset.yml), so the maintainer re-approves the new head.
-          DEPENDENCY_APPROVED: ${{ github.event.action != 'synchronize' && contains(github.event.pull_request.labels.*.name, 'dependency-approved') }}
+          # Approval counts only on the run triggered by adding the label itself. A label left over
+          # from before a push never counts (a push, reopen or other label change re-runs without it),
+          # so the maintainer removes and re-adds it to approve the exact head they reviewed.
+          # (A pull_request_target job that strips the label is blocked by GitHub's default policy.)
+          DEPENDENCY_APPROVED: ${{ github.event.action == 'labeled' && github.event.label.name == 'dependency-approved' }}
         run: bun scripts/check-new-dependencies.mjs
