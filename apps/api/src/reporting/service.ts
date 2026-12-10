@@ -12,6 +12,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { schema, eq, and, sql } from '@service-learning/db';
 import { db } from '../db';
+import { isUniqueViolation } from '../db-errors';
 import { HttpError } from '../errors';
 import { isRelatedToTeam } from '../access';
 import { compareCodePoint } from '../domain/compare';
@@ -198,10 +199,6 @@ export async function getReportFile(user: UserRow, reportId: string, format: Rep
 }
 
 // ---- generation -----------------------------------------------------------------------------------------------------
-function isUniqueViolation(err: unknown, constraint: string): boolean {
-  const e = err as { code?: string; constraint_name?: string };
-  return e?.code === '23505' && e.constraint_name === constraint;
-}
 
 async function findByIdempotencyKey(userId: string, key: string): Promise<ReportHead | null> {
   const [row] = await db.select({ id: schema.reports.id }).from(schema.reports)

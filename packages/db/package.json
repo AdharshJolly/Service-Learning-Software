@@ -4,17 +4,17 @@
   "private": true,
   "main": "src/index.ts",
   "scripts": {
-    "generate": "drizzle-kit generate:pg",
+    "generate": "drizzle-kit generate",
     "migrate": "bun --env-file=../../.env run src/migrate.ts",
     "seed": "bun --env-file=../../.env run src/seed.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "argon2": "^0.45.2",
-    "drizzle-orm": "^0.30.0",
+    "drizzle-orm": "^0.45.4",
     "postgres": "^3.4.0"
   },
   "devDependencies": {
-    "drizzle-kit": "^0.20.0"
+    "drizzle-kit": "^0.31.11"
   }
 }

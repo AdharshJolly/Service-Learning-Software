@@ -4,7 +4,9 @@ const dateString = z
   .string()
   .refine((s) => !Number.isNaN(Date.parse(s)), 'Invalid date')
   .transform((s) => new Date(s));
-const endNotBeforeStart = (v: { startDate: Date; endDate: Date }) => v.endDate >= v.startDate;
+// Skip the ordering check when either date failed to parse; the field-level "Invalid date" issue already covers it.
+const endNotBeforeStart = (v: { startDate: Date; endDate: Date }) =>
+  !(v.startDate instanceof Date && v.endDate instanceof Date) || v.endDate >= v.startDate;
 const endNotBeforeStartIssue = { message: 'End date must not be before start date', path: ['endDate'] };
 
 export const loginSchema = z.object({
