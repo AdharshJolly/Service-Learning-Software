@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import type { Cycle, FacultyProfile, StudentProfile, TeamDetail, TeamOverviewRow } from '@/lib/api/types';
 import { Section } from '@/components/layout/section';
@@ -24,7 +24,8 @@ const msg = (e: unknown, fallback: string) => (e instanceof ApiError || e instan
 type Dlg = null | { kind: 'remove' | 'move'; student: StudentProfile } | { kind: 'add' } | { kind: 'create' } | { kind: 'archive' } | { kind: 'restore' } | { kind: 'delete' };
 
 /** Admin view of one team: roster with register number and class, plus every roster/faculty/leader action. */
-export default function AdminTeamPage({ params }: Readonly<{ params: { id: string } }>) {
+export default function AdminTeamPage() {
+  const params = useParams<{ id: string }>();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');

@@ -1,10 +1,8 @@
 {
-  "id": "9b688554-746f-4824-92fb-eeef2e16aabc",
-  "prevId": "57280e30-8a64-4cf2-a28f-c36749ca867d",
-  "version": "5",
-  "dialect": "pg",
+  "version": "7",
+  "dialect": "postgresql",
   "tables": {
-    "communities": {
+    "public.communities": {
       "name": "communities",
       "schema": "",
       "columns": {
@@ -52,29 +50,32 @@
         "communities_project_id_projects_id_fk": {
           "name": "communities_project_id_projects_id_fk",
           "tableFrom": "communities",
-          "tableTo": "projects",
           "columnsFrom": [
             "project_id"
           ],
+          "tableTo": "projects",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "communities_project_id_unique": {
           "name": "communities_project_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "project_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
-    "faculty_assignments": {
+    "public.faculty_assignments": {
       "name": "faculty_assignments",
       "schema": "",
       "columns": {
@@ -103,28 +104,28 @@
         "faculty_assignments_team_id_teams_id_fk": {
           "name": "faculty_assignments_team_id_teams_id_fk",
           "tableFrom": "faculty_assignments",
-          "tableTo": "teams",
           "columnsFrom": [
             "team_id"
           ],
+          "tableTo": "teams",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "faculty_assignments_faculty_id_faculty_profiles_id_fk": {
           "name": "faculty_assignments_faculty_id_faculty_profiles_id_fk",
           "tableFrom": "faculty_assignments",
-          "tableTo": "faculty_profiles",
           "columnsFrom": [
             "faculty_id"
           ],
+          "tableTo": "faculty_profiles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -136,9 +137,12 @@
           ]
         }
       },
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
-    "faculty_profiles": {
+    "public.faculty_profiles": {
       "name": "faculty_profiles",
       "schema": "",
       "columns": {
@@ -179,36 +183,39 @@
         "faculty_profiles_user_id_users_id_fk": {
           "name": "faculty_profiles_user_id_users_id_fk",
           "tableFrom": "faculty_profiles",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "faculty_profiles_user_id_unique": {
           "name": "faculty_profiles_user_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "user_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "faculty_profiles_employee_id_unique": {
           "name": "faculty_profiles_employee_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "employee_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
-    "faculty_reviews": {
+    "public.faculty_reviews": {
       "name": "faculty_reviews",
       "schema": "",
       "columns": {
@@ -264,34 +271,37 @@
         "faculty_reviews_weekly_update_id_weekly_updates_id_fk": {
           "name": "faculty_reviews_weekly_update_id_weekly_updates_id_fk",
           "tableFrom": "faculty_reviews",
-          "tableTo": "weekly_updates",
           "columnsFrom": [
             "weekly_update_id"
           ],
+          "tableTo": "weekly_updates",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "faculty_reviews_faculty_id_faculty_profiles_id_fk": {
           "name": "faculty_reviews_faculty_id_faculty_profiles_id_fk",
           "tableFrom": "faculty_reviews",
-          "tableTo": "faculty_profiles",
           "columnsFrom": [
             "faculty_id"
           ],
+          "tableTo": "faculty_profiles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
-    "projects": {
+    "public.projects": {
       "name": "projects",
       "schema": "",
       "columns": {
@@ -340,29 +350,32 @@
         "projects_team_id_teams_id_fk": {
           "name": "projects_team_id_teams_id_fk",
           "tableFrom": "projects",
-          "tableTo": "teams",
           "columnsFrom": [
             "team_id"
           ],
+          "tableTo": "teams",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "projects_team_id_unique": {
           "name": "projects_team_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "team_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
-    "reporting_periods": {
+    "public.reporting_periods": {
       "name": "reporting_periods",
       "schema": "",
       "columns": {
@@ -424,21 +437,24 @@
         "reporting_periods_cycle_id_service_learning_cycles_id_fk": {
           "name": "reporting_periods_cycle_id_service_learning_cycles_id_fk",
           "tableFrom": "reporting_periods",
-          "tableTo": "service_learning_cycles",
           "columnsFrom": [
             "cycle_id"
           ],
+          "tableTo": "service_learning_cycles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
-    "service_learning_cycles": {
+    "public.service_learning_cycles": {
       "name": "service_learning_cycles",
       "schema": "",
       "columns": {
@@ -497,9 +513,12 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
-    "student_profiles": {
+    "public.student_profiles": {
       "name": "student_profiles",
       "schema": "",
       "columns": {
@@ -552,36 +571,39 @@
         "student_profiles_user_id_users_id_fk": {
           "name": "student_profiles_user_id_users_id_fk",
           "tableFrom": "student_profiles",
-          "tableTo": "users",
           "columnsFrom": [
             "user_id"
           ],
+          "tableTo": "users",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "student_profiles_user_id_unique": {
           "name": "student_profiles_user_id_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "user_id"
-          ]
+          ],
+          "nullsNotDistinct": false
         },
         "student_profiles_roll_number_unique": {
           "name": "student_profiles_roll_number_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "roll_number"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
-    "team_members": {
+    "public.team_members": {
       "name": "team_members",
       "schema": "",
       "columns": {
@@ -610,28 +632,28 @@
         "team_members_team_id_teams_id_fk": {
           "name": "team_members_team_id_teams_id_fk",
           "tableFrom": "team_members",
-          "tableTo": "teams",
           "columnsFrom": [
             "team_id"
           ],
+          "tableTo": "teams",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         },
         "team_members_student_id_student_profiles_id_fk": {
           "name": "team_members_student_id_student_profiles_id_fk",
           "tableFrom": "team_members",
-          "tableTo": "student_profiles",
           "columnsFrom": [
             "student_id"
           ],
+          "tableTo": "student_profiles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {
@@ -643,9 +665,12 @@
           ]
         }
       },
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
-    "teams": {
+    "public.teams": {
       "name": "teams",
       "schema": "",
       "columns": {
@@ -687,34 +712,37 @@
         "teams_cycle_id_service_learning_cycles_id_fk": {
           "name": "teams_cycle_id_service_learning_cycles_id_fk",
           "tableFrom": "teams",
-          "tableTo": "service_learning_cycles",
           "columnsFrom": [
             "cycle_id"
           ],
+          "tableTo": "service_learning_cycles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "teams_leader_id_student_profiles_id_fk": {
           "name": "teams_leader_id_student_profiles_id_fk",
           "tableFrom": "teams",
-          "tableTo": "student_profiles",
           "columnsFrom": [
             "leader_id"
           ],
+          "tableTo": "student_profiles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
-    "users": {
+    "public.users": {
       "name": "users",
       "schema": "",
       "columns": {
@@ -772,14 +800,17 @@
       "uniqueConstraints": {
         "users_email_unique": {
           "name": "users_email_unique",
-          "nullsNotDistinct": false,
           "columns": [
             "email"
-          ]
+          ],
+          "nullsNotDistinct": false
         }
-      }
+      },
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     },
-    "weekly_updates": {
+    "public.weekly_updates": {
       "name": "weekly_updates",
       "schema": "",
       "columns": {
@@ -862,115 +893,143 @@
       },
       "indexes": {
         "weekly_updates_team_period_idx": {
-          "name": "weekly_updates_team_period_idx",
           "columns": [
-            "team_id",
-            "reporting_period_id"
+            {
+              "expression": "team_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reporting_period_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
           ],
-          "isUnique": true
+          "with": {},
+          "name": "weekly_updates_team_period_idx",
+          "isUnique": true,
+          "method": "btree",
+          "concurrently": false
         }
       },
       "foreignKeys": {
         "weekly_updates_team_id_teams_id_fk": {
           "name": "weekly_updates_team_id_teams_id_fk",
           "tableFrom": "weekly_updates",
-          "tableTo": "teams",
           "columnsFrom": [
             "team_id"
           ],
+          "tableTo": "teams",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "weekly_updates_reporting_period_id_reporting_periods_id_fk": {
           "name": "weekly_updates_reporting_period_id_reporting_periods_id_fk",
           "tableFrom": "weekly_updates",
-          "tableTo": "reporting_periods",
           "columnsFrom": [
             "reporting_period_id"
           ],
+          "tableTo": "reporting_periods",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         },
         "weekly_updates_submitted_by_id_student_profiles_id_fk": {
           "name": "weekly_updates_submitted_by_id_student_profiles_id_fk",
           "tableFrom": "weekly_updates",
-          "tableTo": "student_profiles",
           "columnsFrom": [
             "submitted_by_id"
           ],
+          "tableTo": "student_profiles",
           "columnsTo": [
             "id"
           ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
+          "onUpdate": "no action",
+          "onDelete": "no action"
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {}
+      "uniqueConstraints": {},
+      "policies": {},
+      "isRLSEnabled": false,
+      "checkConstraints": {}
     }
   },
   "enums": {
-    "cycle_status": {
+    "public.cycle_status": {
       "name": "cycle_status",
-      "values": {
-        "DRAFT": "DRAFT",
-        "ACTIVE": "ACTIVE",
-        "COMPLETED": "COMPLETED"
-      }
+      "schema": "public",
+      "values": [
+        "DRAFT",
+        "ACTIVE",
+        "COMPLETED"
+      ]
     },
-    "project_status": {
+    "public.project_status": {
       "name": "project_status",
-      "values": {
-        "PROPOSED": "PROPOSED",
-        "APPROVED": "APPROVED",
-        "IN_PROGRESS": "IN_PROGRESS",
-        "COMPLETED": "COMPLETED",
-        "REJECTED": "REJECTED"
-      }
+      "schema": "public",
+      "values": [
+        "PROPOSED",
+        "APPROVED",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "REJECTED"
+      ]
     },
-    "reporting_period_status": {
+    "public.reporting_period_status": {
       "name": "reporting_period_status",
-      "values": {
-        "DRAFT": "DRAFT",
-        "OPEN": "OPEN",
-        "CLOSED": "CLOSED"
-      }
+      "schema": "public",
+      "values": [
+        "DRAFT",
+        "OPEN",
+        "CLOSED"
+      ]
     },
-    "role": {
+    "public.role": {
       "name": "role",
-      "values": {
-        "STUDENT": "STUDENT",
-        "FACULTY": "FACULTY",
-        "ADMIN": "ADMIN"
-      }
+      "schema": "public",
+      "values": [
+        "STUDENT",
+        "FACULTY",
+        "ADMIN"
+      ]
     },
-    "status": {
+    "public.status": {
       "name": "status",
-      "values": {
-        "ACTIVE": "ACTIVE",
-        "INACTIVE": "INACTIVE"
-      }
+      "schema": "public",
+      "values": [
+        "ACTIVE",
+        "INACTIVE"
+      ]
     },
-    "weekly_update_status": {
+    "public.weekly_update_status": {
       "name": "weekly_update_status",
-      "values": {
-        "DRAFT": "DRAFT",
-        "SUBMITTED": "SUBMITTED",
-        "REVIEWED": "REVIEWED",
-        "NEEDS_REVISION": "NEEDS_REVISION"
-      }
+      "schema": "public",
+      "values": [
+        "DRAFT",
+        "SUBMITTED",
+        "REVIEWED",
+        "NEEDS_REVISION"
+      ]
     }
   },
   "schemas": {},
   "_meta": {
-    "columns": {},
     "schemas": {},
-    "tables": {}
-  }
+    "tables": {},
+    "columns": {}
+  },
+  "id": "9b688554-746f-4824-92fb-eeef2e16aabc",
+  "prevId": "57280e30-8a64-4cf2-a28f-c36749ca867d",
+  "sequences": {},
+  "policies": {},
+  "views": {},
+  "roles": {}
 }

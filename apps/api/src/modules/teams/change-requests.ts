@@ -1,6 +1,7 @@
 import { schema, eq, and, desc, inArray, sql, isNull } from '@service-learning/db';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
+import { isUniqueViolation } from '../../db-errors';
 import { recordAudit } from '../accounts/audit';
 import { describeFill, readTeamSizeSettings } from '../accounts/settings';
 import { moveMemberTx } from './members';
@@ -21,10 +22,6 @@ async function facultyProfileId(userId: string): Promise<string> {
   return fp.id;
 }
 
-function isUniqueViolation(e: unknown) {
-  const err = e as { code?: string; cause?: { code?: string } } | null;
-  return err?.code === '23505' || err?.cause?.code === '23505';
-}
 
 export async function createRequest(facultyUserId: string, input: { studentId: string; toTeamId: string; reason: string }) {
   const facultyId = await facultyProfileId(facultyUserId);
