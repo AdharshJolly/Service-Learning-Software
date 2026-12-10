@@ -10,12 +10,30 @@ const SENSITIVE_KEY = /pass(word|wd)?|secret|token|cookie|authorization|csrf|ses
 const MAX_DEPTH = 4;
 const MAX_STRING = 500;
 
+/**
+ * drizzle-orm >= 0.44 wraps driver errors in a DrizzleQueryError whose message is "Failed query: <sql>\nparams: <values>",
+ * i.e. it carries user-supplied data. Log the Postgres cause (code, constraint, its own message) and never the params.
+ */
+function redactError(err: Error, depth: number): Record<string, unknown> {
+  const cause = (err as { cause?: unknown }).cause as { code?: unknown; constraint_name?: unknown; message?: unknown } | undefined;
+  if (cause && typeof cause === 'object' && typeof cause.code === 'string') {
+    return {
+      name: err.name,
+      code: cause.code,
+      ...(typeof cause.constraint_name === 'string' ? { constraint_name: cause.constraint_name } : {}),
+      message: redact(typeof cause.message === 'string' ? cause.message : 'database error', depth + 1),
+    };
+  }
+  const message = err.message.replace(/\r?\nparams:[\s\S]*$/i, '\nparams: [REDACTED]');
+  return { name: err.name, message: redact(message, depth + 1) };
+}
+
 export function redact(value: unknown, depth = 0): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === 'string') return value.length > MAX_STRING ? `${value.slice(0, MAX_STRING)}…` : value;
   if (typeof value === 'number' || typeof value === 'boolean') return value;
   if (value instanceof Uint8Array || value instanceof ArrayBuffer) return '[BINARY]';
-  if (value instanceof Error) return { name: value.name, message: redact(value.message, depth + 1) };
+  if (value instanceof Error) return redactError(value, depth);
   if (depth >= MAX_DEPTH) return '[TRUNCATED]';
   if (Array.isArray(value)) return value.slice(0, 20).map((v) => redact(v, depth + 1));
   if (typeof value === 'object') {
