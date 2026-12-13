@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError, ME_CHANGED_EVENT, notifyMeChanged } from '@/lib/api';
 import Link from 'next/link';
-import { Users, CalendarDays, MapPin, ArrowRight } from 'lucide-react';
+import { Users, CalendarDays, MapPin, ArrowRight, FileCheck2, ClipboardList } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,12 +12,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
-import { LoadingState, ErrorState } from '@/components/ui/states';
+import { ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
 import { StepIndicator, type Step } from '@/components/data/step-indicator';
+import { StatGrid, type StatGridItem } from '@/components/data/stat-grid';
+import { DashboardSkeleton } from '@/components/student/dashboard-skeleton';
 import { cn } from '@/lib/utils';
 import { CommunityCard } from '@/components/field-work/community-card';
+import { greetingFor } from '@/lib/greeting';
 import { formatDateOnly, formatWeekDeadline, formatWeekLabel, formatWeekRange } from '@/lib/datetime';
 import type { Community, FacultyReview, ProjectWeek, WeeklyUpdate } from '@/lib/api/types';
 
@@ -32,6 +35,8 @@ const REPORT_STATE = {
 function reportState(update?: WeeklyUpdate) {
   return REPORT_STATE[update?.status ?? 'PENDING'];
 }
+
+const isFiled = (u?: WeeklyUpdate) => u?.status === 'SUBMITTED' || u?.status === 'REVIEWED';
 
 function computeDue(weeks: ProjectWeek[], updates: WeeklyUpdate[]) {
   const find = (n: number) => updates.find((u) => u.weekNumber === n);
@@ -250,7 +255,7 @@ export default function StudentDashboard() {
     }
   }
 
-  if (loading) return <LoadingState message="Loading your workspace..." />;
+  if (loading) return <DashboardSkeleton />;
   if (error) return <ErrorState message={error} onRetry={load} />;
 
   if (!data?.team) {
@@ -282,12 +287,51 @@ export default function StudentDashboard() {
   const needsProposal = needsProposalFor(data.project);
   const proposeLabel = proposeLabelFor(data.project, proposing);
 
+  const firstName = data.studentProfile?.name.split(' ')[0];
+  let nextLine = 'Manage your Service Learning project.';
+  if (needsProposal) nextLine = 'Propose your project to get started.';
+  else if (data.project?.status === 'PROPOSED') nextLine = 'Your proposal is with faculty.';
+  else if (data.project?.status === 'APPROVED') nextLine = 'Weekly reports open when faculty starts your project.';
+  else if (currentWeek) nextLine = `${formatWeekLabel(currentWeek.weekNumber)} report: ${reportState(currentUpdate).label}.`;
+
+  const now = Date.now();
+  const filedCount = weeks.filter((w) => isFiled(updateFor(w.weekNumber))).length;
+  const attentionCount = weeks.filter((w) => {
+    const u = updateFor(w.weekNumber);
+    return u?.status === 'NEEDS_REVISION' || (!isFiled(u) && Date.parse(w.end) < now);
+  }).length;
+  const memberCount: number | undefined = data.team.members?.length;
+  const stats: StatGridItem[] = [
+    {
+      testId: 'stat-current-week', label: 'Current week', icon: CalendarDays, tone: 'primary',
+      value: currentWeek ? formatWeekLabel(currentWeek.weekNumber) : '-',
+      hint: currentWeek ? formatWeekDeadline(currentWeek.end, now) : 'Opens when the project starts',
+    },
+    {
+      testId: 'stat-reports-filed', label: 'Reports filed', icon: FileCheck2, tone: 'success',
+      value: weeks.length ? `${filedCount} of ${weeks.length}` : '-',
+      hint: 'Submitted or reviewed',
+    },
+    {
+      testId: 'stat-needs-attention', label: 'Needs attention', icon: ClipboardList, tone: attentionCount ? 'warning' : 'success',
+      value: weeks.length ? attentionCount : '-',
+      hint: 'Overdue or changes requested',
+    },
+    {
+      testId: 'stat-team', label: 'Team', icon: Users, tone: 'info',
+      value: memberCount === undefined ? '-' : `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`,
+      hint: data.team.name,
+    },
+  ];
+
   return (
     <div className="space-y-8">
       <PageHeader
         title="Dashboard"
-        description={data.studentProfile ? `Welcome back, ${data.studentProfile.name.split(' ')[0]}` : 'Manage your Service Learning project'}
+        description={firstName ? `${greetingFor()}, ${firstName}. ${nextLine}` : nextLine}
       />
+
+      <StatGrid label="Project at a glance" items={stats} />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-rows-[auto_1fr] xl:gap-8">
         <section aria-labelledby="week-milestone-heading" className="min-w-0 rounded-xl border border-primary/25 bg-primary/[0.06] p-4 sm:p-6">

@@ -12,7 +12,8 @@ import { StatGrid } from '@/components/data/stat-grid';
 import { Card, CardContent } from '@/components/ui/card';
 import { BarChart } from '@/components/ui/charts';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
-import { LoadingState, ErrorState } from '@/components/ui/states';
+import { ErrorState } from '@/components/ui/states';
+import { OverviewSkeleton } from '@/components/student/dashboard-skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { CreateCycleDialog } from '@/components/admin/create-cycle-dialog';
@@ -53,7 +54,7 @@ export default function AdminDashboard() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
-  if (loading && !data) return <LoadingState message="Loading administrator dashboard..." />;
+  if (loading && !data) return <OverviewSkeleton label="Loading administrator dashboard..." />;
   if (error) return <ErrorState message={error} onRetry={load} />;
 
   const cycles = data?.cycles ?? [];
@@ -68,10 +69,10 @@ export default function AdminDashboard() {
       <StatGrid
         label="Summary"
         items={[
-          { label: 'Cycles', value: cycles.length, icon: CalendarRange, hint: `${cycles.filter((c) => c.status === 'ACTIVE').length} active` },
-          { label: 'Teams', value: teams.length, icon: Users, hint: 'Across all cycles' },
-          { label: 'Students', value: data?.students ?? 0, icon: GraduationCap, hint: 'Enrolled accounts' },
-          { label: 'Faculty', value: data?.faculty ?? 0, icon: UserCheck, hint: 'Mentor accounts' },
+          { label: 'Cycles', value: cycles.length, icon: CalendarRange, tone: 'primary', hint: `${cycles.filter((c) => c.status === 'ACTIVE').length} active` },
+          { label: 'Teams', value: teams.length, icon: Users, tone: 'info', hint: 'Across all cycles' },
+          { label: 'Students', value: data?.students ?? 0, icon: GraduationCap, tone: 'success', hint: 'Enrolled accounts' },
+          { label: 'Faculty', value: data?.faculty ?? 0, icon: UserCheck, tone: 'warning', hint: 'Mentor accounts' },
         ]}
       />
 

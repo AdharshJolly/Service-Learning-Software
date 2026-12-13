@@ -276,7 +276,7 @@ describe('StudentDashboard', () => {
     const user = userEvent.setup();
     render(<StudentDashboard />);
     expect(await screen.findByText('Propose a project')).toBeInTheDocument();
-    expect(screen.getByText('Welcome back, Asha')).toBeInTheDocument();
+    expect(screen.getByText(/^Good (morning|afternoon|evening), Asha\. Propose your project to get started\.$/)).toBeInTheDocument();
     await user.type(document.querySelector('[name="title"]') as HTMLInputElement, 'My idea');
     await user.type(document.querySelector('[name="description"]') as HTMLTextAreaElement, 'Details');
     await user.type(document.querySelector('[name="communityName"]') as HTMLInputElement, 'Helping Hands');
