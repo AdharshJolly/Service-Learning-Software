@@ -16,6 +16,8 @@ export default defineConfig({
       include: ['src/**/*.{ts,tsx}'],
       exclude: ['src/**/*.d.ts'],
       reporter: ['lcov', 'text-summary'],
+      // Floors sit ~2 points under the measured coverage (Dec 2026). Enforced only with --coverage (CI).
+      thresholds: { statements: 78, branches: 75, functions: 72, lines: 79 },
     },
   },
 });

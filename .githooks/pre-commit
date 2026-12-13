@@ -4,3 +4,13 @@
 echo "pre-commit: typecheck + lint"
 bun run typecheck || { echo "pre-commit: typecheck failed" >&2; exit 1; }
 (cd apps/web && bun run lint) || { echo "pre-commit: lint failed" >&2; exit 1; }
+
+# Secret scan of staged changes. Uses the gitleaks binary, else Docker; skips (with a warning) if neither is available.
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --redact --no-banner || { echo "pre-commit: gitleaks found a secret" >&2; exit 1; }
+elif docker info >/dev/null 2>&1; then
+  MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --pre-commit --staged --redact --no-banner \
+    || { echo "pre-commit: gitleaks found a secret" >&2; exit 1; }
+else
+  echo "pre-commit: gitleaks and Docker unavailable, secret scan skipped" >&2
+fi

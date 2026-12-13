@@ -1,0 +1,37 @@
+name: Code quality
+# Secret scanning and dead-code / unused-dependency checks. Both are cheap, so they run on every
+# pull request (including docs-only ones, unlike `CI`). Mark `gitleaks` and `knip` as required status
+# checks in the branch protection rule for `main` to make them blocking.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: code-quality-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # Pull requests scan only their own commits; pushes to main scan the whole history.
+      - name: Scan for secrets
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          args=""
+          if [ -n "$BASE" ]; then args="--log-opts=$BASE..$HEAD"; fi
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner $args
+  knip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - run: bun install --frozen-lockfile
+      # Run through bunx so no devDependency (and no dependency-gate approval) is needed. Pinned for reproducibility.
+      - run: bunx knip@6.55.0 --no-progress

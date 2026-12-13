@@ -6,6 +6,14 @@ import { TEST_APP_ORIGIN, TEST_DATABASE_URL as testDatabaseUrl } from './tests/s
 
 export default defineConfig({
   test: {
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.d.ts', 'src/tools/**'],
+      reporter: ['lcov', 'text-summary', 'json-summary'],
+      // Floors sit ~2 points under the measured full-suite coverage (Dec 2026). Enforced only with --coverage (CI).
+      thresholds: { statements: 89, branches: 82, functions: 91, lines: 93 },
+    },
     projects: [
       {
         test: {
