@@ -9,7 +9,10 @@ export function hasOfflineAccess() {
   try { return Boolean(localStorage.getItem(OWNER_KEY)); } catch { return false; }
 }
 
+let clearCount = 0;
+
 export function clearOfflineAccess() {
+  clearCount += 1;
   try { localStorage.removeItem(OWNER_KEY); } catch { /* Storage can be disabled. */ }
 }
 
@@ -20,10 +23,37 @@ export function checkOfflineOwner(user: { id: string; role: string }) {
   } catch { clearOfflineAccess(); }
 }
 
+export type PendingStudentVisit = { id: string; projectId: string; title: string; pendingPhotos: number };
+
+export async function readPendingStudentVisits(projectId: string): Promise<PendingStudentVisit[]> {
+  if (!('indexedDB' in window)) return [];
+  const readOwner = (): string | undefined => JSON.parse(localStorage.getItem(OWNER_KEY) ?? 'null')?.owner;
+  const owner = readOwner();
+  if (!owner) return [];
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('sl-offline-work', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('visits', { keyPath: 'id' }).createIndex('owner', 'owner');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  try {
+    const rows = await new Promise<(Omit<PendingStudentVisit, 'pendingPhotos'> & { photos: unknown[] })[]>((resolve, reject) => {
+      const request = db.transaction('visits', 'readonly').objectStore('visits').index('owner').getAll(owner);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    if (readOwner() !== owner) return [];
+    return rows.filter((row) => row.projectId === projectId).map(({ id, title, photos }) => ({ id, projectId, title, pendingPhotos: photos.length }));
+  } finally {
+    db.close();
+  }
+}
+
 export async function prepareOfflineStudent() {
   if (!('serviceWorker' in navigator) || !('indexedDB' in window)) {
     throw new Error('This browser cannot prepare the offline workspace.');
   }
+  const startedAt = clearCount;
   const { user } = await api.getMe();
   if (user.role !== 'STUDENT' || !user.teamId) throw new Error('Join a student team before preparing offline work.');
   const [detail, progress] = await Promise.all([api.getTeam(user.teamId), api.getWeeklyUpdates(user.teamId)]);
@@ -53,6 +83,8 @@ export async function prepareOfflineStudent() {
       reject(err);
     });
   });
+  // Signing out while we waited must not bring the workspace back.
+  if (clearCount !== startedAt) throw new Error('Offline preparation was cancelled because you signed out.');
   localStorage.setItem(OWNER_KEY, JSON.stringify({
     owner: user.id, teamId: user.teamId, api: API_URL, weeks,
     projectId: detail.project?.id ?? null,

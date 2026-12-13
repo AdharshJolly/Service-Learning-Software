@@ -2,6 +2,9 @@ const ownerKey = 'sl-offline-student';
 const fields = ['summary', 'workCompleted', 'challenges', 'nextSteps'];
 const element = (id) => document.getElementById(id);
 const status = (id, message) => { element(id).textContent = message; };
+function notifyVisitChange() {
+  try { localStorage.setItem('sl-offline-visit-change', crypto.randomUUID()); } catch { /* Focus also refreshes the queue. */ }
+}
 const read = (key) => {
   try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
 };
@@ -36,14 +39,19 @@ async function request(path, options = {}) {
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), options.method === 'POST' ? 90_000 : 10_000);
   let response;
+  let body;
   try {
     response = await fetch(new URL(path, context.api), { credentials: 'include', cache: 'no-store', signal: controller.signal, ...options });
+    // Keep the timeout active until the body is read so a stalled body cannot hang the page.
+    body = await response.json().catch((error) => {
+      if (controller.signal.aborted) throw error;
+      return null;
+    });
   } catch {
     throw new Error('Could not reach Service Learning. Your work is still here. Reconnect and retry.');
   } finally {
     window.clearTimeout(timeout);
   }
-  const body = await response.json().catch(() => null);
   if (!response.ok) {
     const error = new Error(response.status === 401 ? 'Sign in again to access your saved work.' : body?.error || 'Service Learning could not save this item. Try again.');
     error.status = response.status;
@@ -219,6 +227,7 @@ async function saveVisit(event) {
       outcome: String(form.get('outcome')).trim(), visitedAt: new Date().toISOString(),
       photos: photos.map((file) => ({ id: crypto.randomUUID(), file })),
     }));
+    notifyVisitChange();
     visitForm.reset();
     status('visit-status', 'Visit saved on this device.');
     await showVisits();
@@ -254,8 +263,10 @@ async function syncVisit(visit, button) {
         return latest;
       });
       visit.photos = visit.photos.slice(1);
+      notifyVisitChange();
     }
     await visitStore('readwrite', (store) => store.delete(visit.id));
+    notifyVisitChange();
     await showVisits();
     status('queue-status', `Synced ${visit.title}.`);
     element('queue-status').tabIndex = -1;
@@ -313,6 +324,7 @@ async function openWorkspace() {
   element('no-visits').hidden = context.canVisit;
   visitForm.addEventListener('submit', saveVisit);
   void showVisits().catch(() => status('queue-status', 'Could not read saved visits on this device.'));
+  if (window.location.hash === '#pending-heading') element('pending-heading').focus();
 }
 
 void openWorkspace();

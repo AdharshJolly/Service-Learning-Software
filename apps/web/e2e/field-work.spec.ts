@@ -257,8 +257,9 @@ test.describe('faculty visibility', () => {
     await arrange({ communityA: true });
     await seedVisits();
     await signIn(page, USERS.faculty1.email, '/faculty/dashboard');
-    await page.goto(`/faculty/teams/${IDS.teamA}`);
+    await page.goto(`/faculty/teams/${IDS.teamA}#field-visits`);
     const visit = page.getByTestId('faculty-visit');
+    await visit.getByText(/Evidence \(/).click();
     await expect(visit).toHaveCount(1);
     await expect(visit).toContainText('Visit of Team A');
     await expect(visit).toContainText('team-a-photo.png');

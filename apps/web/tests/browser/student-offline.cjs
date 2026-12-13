@@ -6,11 +6,12 @@ const origin = process.env.OFFLINE_TEST_ORIGIN || 'http://localhost:3456';
 const start = '2026-12-01T06:30:00.000Z';
 const week = { weekNumber: 1, start, end: '2026-12-08T06:30:00.000Z', current: true };
 const student = { id: 'student-1', role: 'STUDENT', email: 'student@example.test', teamId: 'team-1', projectStatus: 'IN_PROGRESS' };
-const team = { team: { id: 'team-1' }, project: { id: 'project-1', status: 'IN_PROGRESS' }, community: { name: 'Community partner' } };
+const team = { team: { id: 'team-1' }, project: { id: 'project-1', title: 'Reading project', status: 'IN_PROGRESS' }, community: { name: 'Community partner' } };
 const visitAttempts = [];
 const photoAttempts = [];
 let teamDraft = null;
 let conflict = false;
+let serverVisit = null;
 let activeUser = student;
 
 async function fixture(route) {
@@ -29,9 +30,11 @@ async function fixture(route) {
     return route.fulfill({ json: { update: teamDraft } });
   }
   if (path === '/api/projects/project-1/field-visits') {
+    if (request.method() === 'GET') return route.fulfill({ json: { visits: serverVisit ? [serverVisit] : [] } });
     const input = request.postDataJSON();
     assert.match(input.clientId, /^[\da-f-]{36}$/);
     visitAttempts.push(input.clientId);
+    serverVisit ??= { ...input, id: input.clientId, evidence: [] };
     if (visitAttempts.length === 1) return route.abort('connectionreset');
     return route.fulfill({ json: { visit: { id: input.clientId } } });
   }
@@ -77,7 +80,11 @@ async function main() {
     await expect(page.getByText('field-photo.png')).toBeVisible();
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
     await context.setOffline(false);
-    await page.goto(origin + '/student-offline.html');
+    await page.goto(origin + '/student/visits');
+    const pendingVisits = page.getByRole('region', { name: 'Waiting to sync' });
+    await expect(pendingVisits.getByText('Community visit')).toBeVisible();
+    await expect(pendingVisits).toContainText(/1 photo waiting/);
+    await pendingVisits.getByRole('link', { name: 'Open pending uploads' }).click();
 
     await page.getByRole('button', { name: 'Save team draft' }).click();
     await expect(page.getByText(/Team draft saved/)).toBeVisible();
@@ -101,8 +108,11 @@ async function main() {
     assert.equal(new Set(visitAttempts).size, 1);
     assert.equal(new Set(photoAttempts).size, 1);
     assert.deepEqual([visitAttempts.length, photoAttempts.length], [3, 2]);
+    await page.goto(origin + '/student/visits');
+    await expect(page.getByTestId('visit-card')).toContainText('Saved to team');
+    await expect(page.getByRole('region', { name: 'Waiting to sync' })).toHaveCount(0);
     activeUser = { ...student, id: 'another-student' };
-    await page.getByRole('button', { name: 'Save team draft' }).click();
+    await page.goto(origin + '/student-offline.html');
     await expect(page.getByText(/workspace belongs to a different account/)).toBeVisible();
     await expect(summary()).toBeHidden();
     console.log('Offline reopen, 390 px layout, draft sync and conflict, visit/photo retry and account isolation passed.');

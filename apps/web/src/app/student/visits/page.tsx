@@ -14,6 +14,8 @@ import { CommunityCard } from '@/components/field-work/community-card';
 import { VisitForm } from '@/components/field-work/visit-form';
 import { EvidenceUploadForm } from '@/components/field-work/evidence-upload-form';
 import { OfflineStudentButton } from '@/components/field-work/offline-student-button';
+import { readPendingStudentVisits, type PendingStudentVisit } from '@/lib/offline-student';
+import { Badge } from '@/components/ui/badge';
 
 /** Why visits cannot be recorded yet, or null when nothing is blocking (status is already past the flag check). */
 function blockedReason(hasCommunity: boolean, status: string): string | null {
@@ -23,12 +25,15 @@ function blockedReason(hasCommunity: boolean, status: string): string | null {
   return `Visits can be recorded once faculty has started the project (it is currently ${status.replace('_', ' ').toLowerCase()}).`;
 }
 
-function VisitListItem({ visit: v }: Readonly<{ visit: FieldVisit }>) {
+function VisitListItem({ visit: v, pending }: Readonly<{ visit: FieldVisit; pending?: PendingStudentVisit }>) {
   return (
     <li>
       <Link href={`/student/visits/${v.id}`} className="group block py-4 hover:bg-hover" data-testid="visit-card">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-          <span className="text-sm font-semibold text-foreground group-hover:underline">{v.title}</span>
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="text-sm font-semibold text-foreground group-hover:underline">{v.title}</span>
+            <Badge variant={pending?.pendingPhotos ? 'warning' : 'success'}>{pending?.pendingPhotos ? 'Photos waiting to sync' : 'Saved to team'}</Badge>
+          </div>
           <span className="text-caption text-foreground-muted">{formatDateTimeLocal(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</span>
         </div>
         <p className="mt-1 line-clamp-2 max-w-prose text-sm text-foreground">{v.purpose}</p>
@@ -69,11 +74,11 @@ function EvidenceNotice({ text }: Readonly<{ text: string }>) {
   return <p aria-live="polite" className={text ? 'mt-3 break-words text-sm text-foreground' : 'sr-only'}>{text}</p>;
 }
 
-function VisitHistory({ visits }: Readonly<{ visits: FieldVisit[] }>) {
+function VisitHistory({ visits, pending }: Readonly<{ visits: FieldVisit[]; pending: PendingStudentVisit[] }>) {
   if (visits.length === 0) return <EmptyState title="No visits yet" description="Visits you record will appear here." />;
   return (
     <ul className="divide-y divide-border border-y border-border">
-      {visits.map((v) => <VisitListItem key={v.id} visit={v} />)}
+      {visits.map((v) => <VisitListItem key={v.id} visit={v} pending={pending.find((item) => item.id === v.id)} />)}
     </ul>
   );
 }
@@ -86,7 +91,9 @@ export default function StudentVisitsPage() {
   const [recording, setRecording] = useState(false);
   const [savedVisitId, setSavedVisitId] = useState<string | null>(null);
   const [evidenceNotice, setEvidenceNotice] = useState('');
+  const [pending, setPending] = useState<PendingStudentVisit[]>([]);
   const savedHeading = useRef<HTMLHeadingElement>(null);
+  const projectId = team?.project?.id;
 
   const load = useCallback(async () => {
     setError(null);
@@ -103,6 +110,31 @@ export default function StudentVisitsPage() {
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (savedVisitId) savedHeading.current?.focus(); }, [savedVisitId]);
+  useEffect(() => {
+    if (!projectId) return;
+    let active = true;
+    let sequence = 0;
+    const refresh = () => {
+      const current = ++sequence;
+      void readPendingStudentVisits(projectId).catch(() => []).then((items) => {
+        if (active && current === sequence) setPending(items);
+      });
+    };
+    const refreshAfterSync = (event: StorageEvent) => {
+      refresh();
+      if (event.key === 'sl-offline-visit-change' && navigator.onLine) void load();
+    };
+    refresh();
+    window.addEventListener('pageshow', refresh);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('storage', refreshAfterSync);
+    return () => {
+      active = false;
+      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('storage', refreshAfterSync);
+    };
+  }, [load, projectId]);
 
   if (loading) return <LoadingState message="Loading field visits..." />;
   if (error) return <ErrorState message={error} onRetry={() => { setLoading(true); load(); }} />;
@@ -121,6 +153,8 @@ export default function StudentVisitsPage() {
 
   const flags = team.fieldWork ?? { canRecordVisits: false, canEditCommunity: false };
   const blocked = blockedReason(Boolean(team.community), project.status);
+  const pendingForProject = pending.filter((item) => item.projectId === project.id);
+  const savedVisitIds = new Set(visits.map((visit) => visit.id));
 
   let recordPanel: React.ReactNode;
   if (!flags.canRecordVisits) {
@@ -166,22 +200,33 @@ export default function StudentVisitsPage() {
         <StatusBadge status={project.status} />
       </PageHeader>
 
-      <div className="grid grid-cols-1 items-start gap-x-12 gap-y-10 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div>
-          <CommunityCard projectId={project.id} community={team.community} canEdit={flags.canEditCommunity} onSaved={load} />
-        </div>
-
-        <div className="space-y-10">
+      <div className="grid grid-cols-1 items-start gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="min-w-0 space-y-6">
           <Section title="Record a visit" description="Date, purpose and evidence">
             {recordPanel}
             {flags.canRecordVisits && <EvidenceNotice text={evidenceNotice} />}
           </Section>
 
+          {pendingForProject.length > 0 && (
+            <Section title="Waiting to sync" className="rounded-xl border border-warning-border bg-surface p-4" actions={
+              <a href="/student-offline.html#pending-heading" className="inline-flex min-h-11 items-center font-semibold text-primary-text hover:underline">Open pending uploads</a>
+            }>
+              <ul className="divide-y divide-border">
+                {pendingForProject.map((item) => (
+                  <li key={item.id} className="space-y-1 py-2">
+                    <p className="break-words font-medium">{item.title}</p>
+                    <p className="text-caption text-foreground-muted">{savedVisitIds.has(item.id) ? 'Visit saved to team' : 'Saved on this device'}{item.pendingPhotos ? ` · ${item.pendingPhotos} ${item.pendingPhotos === 1 ? 'photo' : 'photos'} waiting` : ''}</p>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
           <Section title="Visit history" description={`${visitCountLabel(visits.length)} recorded, newest first`}>
-            <VisitHistory visits={visits} />
+            <VisitHistory visits={visits} pending={pendingForProject} />
 
           </Section>
         </div>
+        <CommunityCard projectId={project.id} community={team.community} canEdit={flags.canEditCommunity} onSaved={load} />
       </div>
     </div>
   );

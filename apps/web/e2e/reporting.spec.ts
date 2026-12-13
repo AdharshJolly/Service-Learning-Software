@@ -57,7 +57,7 @@ async function saved(download: import('@playwright/test').Download): Promise<Buf
 test.describe('reporting', () => {
   test('59. faculty opens an assigned team, generates a report, and downloads the PDF and the PPTX', async ({ page }) => {
     await signIn(page, USERS.faculty1.email, '/faculty/dashboard');
-    await page.goto(`/faculty/teams/${IDS.teamA}`);
+    await page.goto(`/faculty/teams/${IDS.teamA}#team-report`);
     const panel = page.getByTestId('team-report-panel');
     await expect(panel).toHaveAttribute('data-phase', 'ready');
     await expect(panel.getByTestId('report-status')).toHaveText('Ready');
@@ -91,7 +91,7 @@ test.describe('reporting', () => {
 
   test('59b. a double click generates one report (one job per click)', async ({ page }) => {
     await signIn(page, USERS.faculty1.email, '/faculty/dashboard');
-    await page.goto(`/faculty/teams/${IDS.teamA}`);
+    await page.goto(`/faculty/teams/${IDS.teamA}#team-report`);
     const panel = page.getByTestId('team-report-panel');
     await panel.getByTestId('report-generate').dblclick();
     await expect(panel).toHaveAttribute('data-phase', 'generated');

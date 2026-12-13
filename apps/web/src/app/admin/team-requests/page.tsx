@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import type { TeamChangeRequestRow, TeamChangeStatus } from '@/lib/api/types';
 import { Button } from '@/components/ui/button';
@@ -12,6 +13,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { formatDateTimeLocal } from '@/lib/datetime';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/data/tabs';
 
 type Tab = 'PENDING' | 'HISTORY';
 
@@ -25,6 +27,8 @@ function RequestCard({ r, onDone }: Readonly<{ r: TeamChangeRequestRow; onDone: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = r.status === 'PENDING';
+  const capacity = r.toTeam.fill;
+  const available = Math.max(0, capacity.max - capacity.size);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -40,27 +44,34 @@ function RequestCard({ r, onDone }: Readonly<{ r: TeamChangeRequestRow; onDone: 
   };
 
   return (
-    <li data-testid={`request-${r.id}`} className="border-t border-border first:border-t-0">
-      <div className="space-y-3 py-5 xl:grid xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_auto] xl:gap-x-8 xl:space-y-0">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+    <li data-testid={`request-${r.id}`} className="rounded-xl border border-border bg-surface p-4 sm:p-5">
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border pb-3">
           <div>
-            <p className="text-sm font-semibold">
-              {r.student.name}
-              <span className="font-normal text-foreground-muted">, {r.student.registerNumber}{r.student.className ? `, ${r.student.className}` : ''}</span>
-            </p>
-            <p className="mt-1 text-sm">
-              <Link href={`/admin/teams/${r.fromTeam.id}`} className="underline-offset-2 hover:underline">{r.fromTeam.name}</Link>
-              {' to '}
-              <Link href={`/admin/teams/${r.toTeam.id}`} className="underline-offset-2 hover:underline">{r.toTeam.name}</Link>
-              <span className="text-foreground-muted"> ({r.toTeam.fill.size} / {r.toTeam.fill.max})</span>
-            </p>
+            <h2 className="break-words font-semibold">{r.student.name}</h2>
+            <p className="text-caption text-foreground-muted">{r.student.registerNumber}{r.student.className ? ` · ${r.student.className}` : ''}</p>
           </div>
           <div className="flex items-center gap-1">
             {pending && r.toTeam.fill.full && <Badge variant="danger">Target full</Badge>}
             <Badge variant={STATUS_BADGE[r.status]}>{r.status.charAt(0) + r.status.slice(1).toLowerCase()}</Badge>
           </div>
         </div>
-        <p className="text-sm"><span className="text-foreground-muted">Reason: </span>{r.reason}</p>
+        <dl className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_minmax(0,1.4fr)]">
+          <div className="min-w-0 rounded-lg bg-surface-sunken p-3">
+            <dt className="text-caption text-foreground-muted">From team</dt>
+            <dd><Link href={`/admin/teams/${r.fromTeam.id}`} className="inline-flex min-h-11 items-center break-words font-semibold text-primary-text hover:underline">{r.fromTeam.name}</Link></dd>
+          </div>
+          <div aria-hidden="true" className="hidden items-center text-foreground-muted lg:flex"><ArrowRight className="size-4" /></div>
+          <div className="min-w-0 rounded-lg bg-surface-sunken p-3">
+            <dt className="text-caption text-foreground-muted">Destination team</dt>
+            <dd><Link href={`/admin/teams/${r.toTeam.id}`} className="inline-flex min-h-11 items-center break-words font-semibold text-primary-text hover:underline">{r.toTeam.name}</Link></dd>
+            <dd className="text-caption text-foreground-muted">{capacity.size} of {capacity.max} places filled · {available} available now</dd>
+          </div>
+          <div className="min-w-0 rounded-lg bg-surface-sunken p-3">
+            <dt className="text-caption font-medium">Reason</dt>
+            <dd className="mt-1 whitespace-pre-wrap break-words text-sm">{r.reason}</dd>
+          </div>
+        </dl>
         <p className="text-caption text-foreground-muted">
           Requested by {r.requestedBy.name} on {formatDateTimeLocal(r.createdAt)}
           {r.decidedAt ? `, decided ${formatDateTimeLocal(r.decidedAt)}` : ''}
@@ -91,14 +102,20 @@ export default function TeamRequestsPage() {
   const [requests, setRequests] = useState<TeamChangeRequestRow[] | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [error, setError] = useState('');
+  const latestRequest = useRef(0);
+  const currentTab = useRef(tab);
 
   const load = useCallback(async () => {
+    if (currentTab.current !== tab) return;
+    const request = ++latestRequest.current;
     setError('');
     try {
       const res = await api.getTeamChangeRequests(tab === 'PENDING' ? 'PENDING' : undefined);
+      if (request !== latestRequest.current) return;
       setRequests(tab === 'PENDING' ? res.requests : res.requests.filter((r) => r.status !== 'PENDING'));
       setPendingCount(res.pendingCount);
     } catch (e: unknown) {
+      if (request !== latestRequest.current) return;
       setError(e instanceof ApiError ? e.message : 'Failed to load requests.');
     }
   }, [tab]);
@@ -115,19 +132,25 @@ export default function TeamRequestsPage() {
       <EmptyState title={tab === 'PENDING' ? 'No pending requests' : 'No decided requests yet'} description="When faculty ask to move a student, the request appears here for you to approve or reject." />
     );
   } else {
-    requestList = <ul className="border-y border-border">{requests.map((r) => <RequestCard key={r.id} r={r} onDone={load} />)}</ul>;
+    requestList = <ul className="space-y-4">{requests.map((r) => <RequestCard key={r.id} r={r} onDone={load} />)}</ul>;
   }
 
   return (
     <div className="space-y-6">
       <PageHeader title="Team change requests" description="Faculty ask for a student to move teams. Approving moves the student; rejecting needs a note." />
-      <div role="tablist" aria-label="Request status" className="flex gap-2">
-        <Button role="tab" aria-selected={tab === 'PENDING'} variant={tab === 'PENDING' ? 'default' : 'outline'} size="sm" onClick={() => setTab('PENDING')}>
-          Pending{pendingCount ? ` (${pendingCount})` : ''}
-        </Button>
-        <Button role="tab" aria-selected={tab === 'HISTORY'} variant={tab === 'HISTORY' ? 'default' : 'outline'} size="sm" onClick={() => setTab('HISTORY')}>History</Button>
-      </div>
-      {requestList}
+      <Tabs value={tab} onValueChange={(next) => {
+        currentTab.current = next as Tab;
+        latestRequest.current += 1;
+        setRequests(null);
+        setTab(currentTab.current);
+      }}>
+        <TabsList aria-label="Request status">
+          <TabsTrigger value="PENDING">Pending{pendingCount ? ` (${pendingCount})` : ''}</TabsTrigger>
+          <TabsTrigger value="HISTORY">History</TabsTrigger>
+        </TabsList>
+        <TabsContent value="PENDING">{tab === 'PENDING' && requestList}</TabsContent>
+        <TabsContent value="HISTORY">{tab === 'HISTORY' && requestList}</TabsContent>
+      </Tabs>
     </div>
   );
 }

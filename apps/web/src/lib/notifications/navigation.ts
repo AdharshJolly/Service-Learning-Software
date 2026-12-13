@@ -18,6 +18,12 @@ function positiveInt(value: unknown): number | undefined {
 
 const isEvidenceOrVisit = (type: string) => type === 'FIELD_VISIT_RECORDED' || type.startsWith('EVIDENCE_');
 
+export function notificationNeedsAction(type: NotificationType, role: Role) {
+  if (role === 'STUDENT') return type === 'PROJECT_REJECTED' || type === 'WEEKLY_UPDATE_REVISION_REQUESTED';
+  if (role === 'FACULTY') return type === 'PROJECT_SUBMITTED' || type === 'WEEKLY_UPDATE_SUBMITTED' || type === 'WEEKLY_UPDATE_RESUBMITTED';
+  return false;
+}
+
 type Target = { type: string; weekNumber?: number; updateId?: string; visitId?: string; teamId?: string };
 
 function readTarget(notification: NotificationType | Pick<NotificationItem, 'type' | 'metadata' | 'entityId'>): Target {

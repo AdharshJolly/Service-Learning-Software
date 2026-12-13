@@ -23,13 +23,14 @@ test.afterAll(async () => { await restore(); });
 test('faculty request, admin approves with a note, student moves', async ({ page }) => {
   await uiLogin(page, USERS.faculty1.email);
   await expect(page).toHaveURL(`${APP}/faculty/dashboard`);
-  await page.goto(`/faculty/teams/${IDS.teamA}`);
+  await page.goto(`/faculty/teams/${IDS.teamA}#team-roster`);
 
   await page.getByRole('button', { name: 'Request team change for Student A' }).click();
   const panel = page.getByTestId('change-requests');
-  await panel.getByLabel('Move to').selectOption(IDS.teamB);
-  await panel.getByLabel('Reason').fill('Better fit for the field site');
-  await panel.getByRole('button', { name: 'Send request' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Request a move' });
+  await dialog.getByLabel('Move to').selectOption(IDS.teamB);
+  await dialog.getByLabel('Reason').fill('Better fit for the field site');
+  await dialog.getByRole('button', { name: 'Send request' }).click();
   await expect(panel.getByTestId('my-requests')).toContainText('Student A: Team A to Team B');
   await expect(panel.getByTestId('my-requests')).toContainText('Pending');
 
@@ -57,7 +58,7 @@ test('faculty request, admin approves with a note, student moves', async ({ page
   await page.context().clearCookies();
   await uiLogin(page, USERS.faculty1.email);
   await expect(page).toHaveURL(`${APP}/faculty/dashboard`);
-  await page.goto(`/faculty/teams/${IDS.teamA}`);
+  await page.goto(`/faculty/teams/${IDS.teamA}#team-roster`);
   const mine = page.getByTestId('my-requests');
   await expect(mine).toContainText('Approved');
   await expect(mine).toContainText('Admin note: Moved for lab timing');
