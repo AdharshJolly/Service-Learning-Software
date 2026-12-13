@@ -1,11 +1,11 @@
 import type { Hono, MiddlewareHandler } from 'hono';
 import { rateLimitByUser } from './rate-limit/middleware';
 import { zValidator } from '@hono/zod-validator';
-import { createReportSchema, uuidParamSchema, REPORT_FORMATS, type ReportFormat } from '@service-learning/validation';
+import { createReportSchema, listReportsQuerySchema, uuidParamSchema, REPORT_FORMATS, type ReportFormat } from '@service-learning/validation';
 import { HttpError } from './errors';
 import type { UserRow } from './sessions';
 import { enqueueReportJob, getReportJob } from './reporting/jobs';
-import { getReport, getReportFile } from './reporting/service';
+import { getReport, getReportFile, listReports } from './reporting/service';
 import type { Env } from './shared/env';
 import type { ValidationHook } from './shared/validation-hook';
 import { logger } from './observability/logger';
@@ -15,9 +15,8 @@ import { logger } from './observability/logger';
  *   POST /api/reports/jobs       queue report generation (202); poll GET /api/reports/jobs/:id
  *   GET  /api/reports/:id        metadata only (never the snapshot payload, never storage paths/keys)
  *   GET  /api/reports/:id/file   ?format=PDF|PPTX  streams one artifact as an attachment
- * Roles FACULTY and ADMIN only; students and anonymous callers never reach the handlers. There is deliberately no
- * PATCH/PUT/DELETE: a report never changes (a newer state means a new report). Scope ids in the body are requests that
- * the service resolves against the caller's own relationships before any data is read.
+ * Students can generate team reports. Students and assigned faculty can read student-generated reports.
+ * A report never changes. A newer snapshot creates a separate report.
  */
 type Deps = {
   authMiddleware: MiddlewareHandler<Env>;
@@ -29,20 +28,26 @@ const dto = (r: Awaited<ReturnType<typeof getReport>>) => ({ report: r });
 
 export function registerReportRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook }: Deps) {
   // Registered before /:id so "jobs" is never parsed as a report id.
-  app.post('/api/reports/jobs', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), rateLimitByUser('report'), zValidator('json', createReportSchema, validationHook), async (c) => {
+  const readers = roleMiddleware(['STUDENT', 'FACULTY']);
+  const students = roleMiddleware(['STUDENT']);
+  app.post('/api/reports/jobs', authMiddleware, students, rateLimitByUser('report'), zValidator('json', createReportSchema, validationHook), async (c) => {
     return c.json({ job: await enqueueReportJob(c.get('user') as UserRow, c.req.valid('json')) }, 202);
   });
 
-  app.get('/api/reports/jobs/:id', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+  app.get('/api/reports/jobs/:id', authMiddleware, students, zValidator('param', uuidParamSchema, validationHook), async (c) => {
     return c.json({ job: await getReportJob(c.get('user') as UserRow, c.req.valid('param').id) });
   });
 
-  app.get('/api/reports/:id',authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+  app.get('/api/reports', authMiddleware, readers, rateLimitByUser('expensiveRead'), zValidator('query', listReportsQuerySchema, validationHook), async (c) => {
+    return c.json({ reports: await listReports(c.get('user') as UserRow, c.req.valid('query').teamId) });
+  });
+
+  app.get('/api/reports/:id', authMiddleware, readers, zValidator('param', uuidParamSchema, validationHook), async (c) => {
     const { id } = c.req.valid('param');
     return c.json(dto(await getReport(c.get('user') as UserRow, id)));
   });
 
-  app.get('/api/reports/:id/file', authMiddleware, roleMiddleware(['FACULTY', 'ADMIN']), rateLimitByUser('expensiveRead'), zValidator('param', uuidParamSchema, validationHook), async (c) => {
+  app.get('/api/reports/:id/file', authMiddleware, readers, rateLimitByUser('expensiveRead'), zValidator('param', uuidParamSchema, validationHook), async (c) => {
     const { id } = c.req.valid('param');
     const format = (c.req.query('format') ?? '').toUpperCase();
     if (!(REPORT_FORMATS as readonly string[]).includes(format)) {

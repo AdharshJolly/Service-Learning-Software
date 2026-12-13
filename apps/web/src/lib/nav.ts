@@ -30,6 +30,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Dashboard', href: '/student/dashboard', icon: LayoutDashboard, match: ['/student/dashboard'], exact: true },
     { label: 'Progress', href: '/student/progress', icon: ClipboardCheck, match: ['/student/progress'], requiresApprovedProject: true },
     { label: 'Field visits', href: '/student/visits', icon: MapPin, match: ['/student/visits'], requiresApprovedProject: true },
+    { label: 'Reports', href: '/student/reports', icon: FileText, match: ['/student/reports'] },
   ],
   FACULTY: [
     { label: 'Dashboard', href: '/faculty/dashboard', icon: LayoutDashboard, match: ['/faculty/dashboard'], exact: true },

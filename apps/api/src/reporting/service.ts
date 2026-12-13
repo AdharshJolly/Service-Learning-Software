@@ -6,25 +6,24 @@
  *   SNAPSHOT -> store blobs (server-generated keys) -> insert report + artifact rows in one transaction.
  *
  * Blob first, row second (as for evidence): the database never references a missing object, and any failure after a blob
- * was written removes it. Generation is synchronous: the artifacts are small and deterministic; a queue is future work
- * (docs/reporting.md "Future asynchronous generation").
+ * was written removes it. The report job worker calls this service to generate the artifacts.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { schema, eq, and, sql } from '@service-learning/db';
+import { schema, eq, and, sql, desc, inArray } from '@service-learning/db';
 import { db } from '../db';
 import { isUniqueViolation } from '../db-errors';
 import { HttpError } from '../errors';
-import { isRelatedToTeam } from '../access';
+import { isRelatedToTeam, isTeamMember } from '../access';
 import { compareCodePoint } from '../domain/compare';
 import type { UserRow } from '../sessions';
 import { getReportStorage, newReportStorageKey, type ArtifactStorage } from '../storage';
 import {
-  buildFacultyPayload, buildTeamPayload, REPORT_RENDERER_VERSION, REPORT_SCHEMA_VERSION,
+  buildTeamPayload, REPORT_RENDERER_VERSION, REPORT_SCHEMA_VERSION,
   type ReportFormat, type ReportScope, type ReportSnapshot, type ReportType,
 } from '../domain/reporting';
 import { canonicalJson } from './canonical';
 import { ReportTooLargeError } from './layout';
-import { readCutoff, readFacultyReportInput, readTeamReportInput, ScopeGoneError } from './read-model';
+import { readCutoff, readTeamReportInput, ScopeGoneError } from './read-model';
 import { rendererFor } from './renderers';
 import { isolationAvailable, RenderTimeoutError, runInWorker } from './isolation';
 import { logger } from '../observability/logger';
@@ -42,7 +41,7 @@ export interface ReportDto {
   reportType: ReportType;
   scope: ReportScope;
   generatedAt: Date;
-  generatedBy: { role: 'FACULTY' | 'ADMIN'; name: string };
+  generatedBy: ReportSnapshot['generatedBy'];
   dataCutoff: Date;
   schemaVersion: number;
   rendererVersion: number;
@@ -58,10 +57,7 @@ export const MIME: Record<ReportFormat, string> = {
 const EXTENSION: Record<ReportFormat, string> = { PDF: 'pdf', PPTX: 'pptx' };
 const DEFAULT_FORMATS: ReportFormat[] = ['PDF', 'PPTX'];
 
-// ---- errors (stable codes; same existence policy as the rest of the API: non-admins cannot tell "missing" from "not yours") ----
 const accessDenied = () => new HttpError(403, 'You do not have access to this report', 'REPORT_ACCESS_DENIED');
-const notFound = (user: UserRow) => (user.role === 'ADMIN' ? new HttpError(404, 'Report not found', 'REPORT_NOT_FOUND') : accessDenied());
-const scopeInvalid = (user: UserRow) => (user.role === 'ADMIN' ? new HttpError(404, 'The requested report scope does not exist', 'REPORT_SCOPE_INVALID') : accessDenied());
 const renderTimeoutMs = () => (Number(process.env.REPORT_RENDER_TIMEOUT_MS) > 0 ? Number(process.env.REPORT_RENDER_TIMEOUT_MS) : 60_000);
 /**
  * Under Bun the render runs in a Worker that is terminated on timeout, so even a synchronous loop is stopped. Elsewhere
@@ -93,37 +89,11 @@ const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data).
 const asJson = <T>(v: unknown): T => (typeof v === 'string' ? (JSON.parse(v) as T) : (v as T));
 
 // ---- scope resolution (server-side; the client's ids are requests, never proof) -----------------------------------------
-type ResolvedScope = { reportType: 'TEAM'; teamId: string; teamName: string } | { reportType: 'FACULTY'; facultyProfileId: string | null };
-
-async function ownFacultyProfile(user: UserRow) {
-  const [f] = await db.select({ id: schema.facultyProfiles.id, name: schema.facultyProfiles.name }).from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id)).limit(1);
-  return f ?? null;
-}
-
-export async function resolveScope(user: UserRow, req: CreateReportRequest): Promise<ResolvedScope> {
-  if (req.reportType === 'TEAM') {
-    const [team] = req.teamId ? await db.select({ id: schema.teams.id, name: schema.teams.name }).from(schema.teams).where(eq(schema.teams.id, req.teamId)).limit(1) : [];
-    // Missing and unrelated are indistinguishable to non-admins; admins are related to every team.
-    if (!team || !(await isRelatedToTeam(user, team.id))) throw scopeInvalid(user);
-    return { reportType: 'TEAM', teamId: team.id, teamName: team.name };
+export async function resolveScope(user: UserRow, req: CreateReportRequest): Promise<string> {
+  if (user.role !== 'STUDENT' || req.reportType !== 'TEAM' || !req.teamId || !(await isTeamMember(user.id, req.teamId))) {
+    throw accessDenied();
   }
-  if (user.role === 'ADMIN') {
-    if (!req.facultyId) return { reportType: 'FACULTY', facultyProfileId: null };
-    const [f] = await db.select({ id: schema.facultyProfiles.id }).from(schema.facultyProfiles).where(eq(schema.facultyProfiles.id, req.facultyId)).limit(1);
-    if (!f) throw scopeInvalid(user);
-    return { reportType: 'FACULTY', facultyProfileId: f.id };
-  }
-  const own = await ownFacultyProfile(user);
-  // A faculty member can only ever report on their own scope: omitting facultyId means "mine", anything else is denied.
-  if (!own || (req.facultyId && req.facultyId !== own.id)) throw accessDenied();
-  return { reportType: 'FACULTY', facultyProfileId: own.id };
-}
-
-async function generatorIdentity(user: UserRow): Promise<{ role: 'FACULTY' | 'ADMIN'; name: string }> {
-  if (user.role === 'ADMIN') return { role: 'ADMIN', name: 'Administrator' };
-  const own = await ownFacultyProfile(user);
-  if (!own) throw accessDenied();
-  return { role: 'FACULTY', name: own.name };
+  return req.teamId;
 }
 
 // ---- reading ------------------------------------------------------------------------------------------------------
@@ -132,20 +102,30 @@ type ReportHead = {
   schemaVersion: number; rendererVersion: number; requestFingerprint: string; scope: unknown; generatedBy: unknown;
 };
 
-/** Everything except the (large) snapshot payload; scope and generatedBy are extracted from the snapshot in SQL. */
-async function loadHead(reportId: string): Promise<ReportHead | null> {
-  const [row] = await db.select({
+/** Everything except the snapshot payload. */
+const reportHeadFields = {
     id: schema.reports.id, reportType: schema.reports.reportType, teamId: schema.reports.teamId, facultyId: schema.reports.facultyId,
     generatedAt: schema.reports.generatedAt, dataCutoff: schema.reports.dataCutoff, schemaVersion: schema.reports.schemaVersion,
     rendererVersion: schema.reports.rendererVersion, requestFingerprint: schema.reports.requestFingerprint,
     scope: sql<unknown>`${schema.reports.snapshot} -> 'scope'`, generatedBy: sql<unknown>`${schema.reports.snapshot} -> 'generatedBy'`,
-  }).from(schema.reports).where(eq(schema.reports.id, reportId)).limit(1);
+};
+const artifactFields = {
+  format: schema.reportArtifacts.format, mimeType: schema.reportArtifacts.mimeType,
+  sizeBytes: schema.reportArtifacts.sizeBytes, contentSha256: schema.reportArtifacts.contentSha256,
+};
+
+async function loadHead(reportId: string): Promise<ReportHead | null> {
+  const [row] = await db.select(reportHeadFields).from(schema.reports).where(eq(schema.reports.id, reportId)).limit(1);
   return row ?? null;
 }
 
 async function toDto(head: ReportHead): Promise<ReportDto> {
-  const artifacts = await db.select({ format: schema.reportArtifacts.format, mimeType: schema.reportArtifacts.mimeType, sizeBytes: schema.reportArtifacts.sizeBytes, contentSha256: schema.reportArtifacts.contentSha256 })
+  const artifacts = await db.select(artifactFields)
     .from(schema.reportArtifacts).where(eq(schema.reportArtifacts.reportId, head.id)).orderBy(schema.reportArtifacts.format);
+  return withArtifacts(head, artifacts);
+}
+
+function withArtifacts(head: ReportHead, artifacts: ReportDto['artifacts']): ReportDto {
   return {
     id: head.id, reportType: head.reportType, scope: asJson<ReportScope>(head.scope), generatedAt: head.generatedAt,
     generatedBy: asJson<ReportDto['generatedBy']>(head.generatedBy), dataCutoff: head.dataCutoff,
@@ -153,23 +133,36 @@ async function toDto(head: ReportHead): Promise<ReportDto> {
   };
 }
 
-/** Authorization is re-evaluated on every read against the caller's *current* relationships (an unassigned faculty member loses access). */
-async function authorizeAccess(user: UserRow, head: ReportHead): Promise<void> {
-  if (user.role === 'ADMIN') return;
-  if (head.reportType === 'TEAM') {
-    if (head.teamId && (await isRelatedToTeam(user, head.teamId))) return;
-  } else if (head.facultyId) {
-    const own = await ownFacultyProfile(user);
-    if (own && own.id === head.facultyId) return;
-  }
-  throw accessDenied();
+async function loadAuthorizedHead(user: UserRow, reportId: string): Promise<ReportHead> {
+  if (user.role !== 'STUDENT' && user.role !== 'FACULTY') throw accessDenied();
+  const head = await loadHead(reportId);
+  if (head?.reportType !== 'TEAM' || !head.teamId || asJson<ReportDto['generatedBy'] | null>(head.generatedBy)?.role !== 'STUDENT'
+    || !(await isRelatedToTeam(user, head.teamId))) throw accessDenied();
+  return head;
 }
 
-async function loadAuthorizedHead(user: UserRow, reportId: string): Promise<ReportHead> {
-  const head = await loadHead(reportId);
-  if (!head) throw notFound(user);
-  await authorizeAccess(user, head);
-  return head;
+export async function listReports(user: UserRow, teamId?: string): Promise<ReportDto[]> {
+  if (user.role !== 'STUDENT' && user.role !== 'FACULTY') throw accessDenied();
+  if (teamId && !(await isRelatedToTeam(user, teamId))) throw accessDenied();
+  const teamIds = user.role === 'STUDENT'
+    ? db.select({ teamId: schema.teamMembers.teamId }).from(schema.teamMembers)
+      .innerJoin(schema.studentProfiles, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
+      .where(eq(schema.studentProfiles.userId, user.id))
+    : db.select({ teamId: schema.facultyAssignments.teamId }).from(schema.facultyAssignments)
+      .innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
+      .where(eq(schema.facultyProfiles.userId, user.id));
+  const result = await db.select({ head: reportHeadFields, artifact: artifactFields }).from(schema.reports)
+    .innerJoin(schema.reportArtifacts, eq(schema.reportArtifacts.reportId, schema.reports.id))
+    .where(and(eq(schema.reports.reportType, 'TEAM'), sql`${schema.reports.snapshot} -> 'generatedBy' ->> 'role' = 'STUDENT'`,
+      inArray(schema.reports.teamId, teamIds), teamId ? eq(schema.reports.teamId, teamId) : undefined))
+    .orderBy(desc(schema.reports.generatedAt), desc(schema.reports.id), schema.reportArtifacts.format);
+  const reports = new Map<string, ReportDto>();
+  for (const { head, artifact } of result) {
+    const existing = reports.get(head.id);
+    if (existing) existing.artifacts.push(artifact);
+    else reports.set(head.id, withArtifacts(head, [artifact]));
+  }
+  return [...reports.values()];
 }
 
 export async function getReport(user: UserRow, reportId: string): Promise<ReportDto> {
@@ -216,10 +209,9 @@ async function replay(head: ReportHead, fingerprint: string): Promise<{ report: 
 
 type StoredArtifact = { format: ReportFormat; mimeType: string; sizeBytes: number; contentSha256: string; storageKey: string };
 
-function requestFingerprint(resolved: ResolvedScope, formats: ReportFormat[]): string {
+function requestFingerprint(teamId: string, formats: ReportFormat[]): string {
   return sha256(canonicalJson({
-    type: resolved.reportType, team: resolved.reportType === 'TEAM' ? resolved.teamId : null,
-    faculty: resolved.reportType === 'FACULTY' ? resolved.facultyProfileId : null, formats,
+    type: 'TEAM', team: teamId, faculty: null, formats,
   }));
 }
 
@@ -227,21 +219,25 @@ function requestFingerprint(resolved: ResolvedScope, formats: ReportFormat[]): s
 // One REPEATABLE READ, READ ONLY transaction: every query below sees the same committed state, so the payload is
 // internally consistent even though writers keep committing. The first statement fixes the snapshot and reads the clock.
 async function takeSnapshot(
-  user: UserRow, resolved: ResolvedScope, id: { reportId: string; generatedAt: Date; generatedBy: Awaited<ReturnType<typeof generatorIdentity>> },
+  user: UserRow, teamId: string, id: { reportId: string; generatedAt: Date },
 ): Promise<ReportSnapshot> {
   try {
     return await db.transaction(async (tx) => {
       const cutoff = await readCutoff(tx);
-      const meta = { reportId: id.reportId, generatedAt: id.generatedAt.toISOString(), generatedBy: id.generatedBy, dataCutoff: cutoff.toISOString(), schemaVersion: REPORT_SCHEMA_VERSION } as const;
-      if (resolved.reportType === 'TEAM') {
-        const { input, cycleId, cycleName, teamName } = await readTeamReportInput(tx, resolved.teamId, cutoff);
-        return { ...meta, reportType: 'TEAM', scope: { kind: 'TEAM', teamId: resolved.teamId, teamName, cycleId, cycleName }, payload: buildTeamPayload(input) } satisfies ReportSnapshot;
-      }
-      const { input, facultyName } = await readFacultyReportInput(tx, resolved.facultyProfileId, cutoff);
-      return { ...meta, reportType: 'FACULTY', scope: { kind: 'FACULTY', facultyId: resolved.facultyProfileId, facultyName }, payload: buildFacultyPayload(input) } satisfies ReportSnapshot;
+      if (!(await isTeamMember(user.id, teamId, tx))) throw accessDenied();
+      const [student] = await tx.select({ name: schema.studentProfiles.name }).from(schema.studentProfiles)
+        .where(eq(schema.studentProfiles.userId, user.id)).limit(1);
+      if (!student) throw accessDenied();
+      const { input, cycleId, cycleName, teamName } = await readTeamReportInput(tx, teamId, cutoff);
+      return {
+        reportId: id.reportId, generatedAt: id.generatedAt.toISOString(), generatedBy: { role: 'STUDENT', name: student.name },
+        dataCutoff: cutoff.toISOString(), schemaVersion: REPORT_SCHEMA_VERSION, reportType: 'TEAM',
+        scope: { kind: 'TEAM', teamId, teamName, cycleId, cycleName }, payload: buildTeamPayload(input),
+      } satisfies ReportSnapshot;
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   } catch (err) {
-    if (err instanceof ScopeGoneError) throw scopeInvalid(user); // deleted between authorization and snapshot
+    if (err instanceof HttpError) throw err;
+    if (err instanceof ScopeGoneError) throw accessDenied();
     logger.error('report_snapshot_failed', { error: err });
     throw generationFailed();
   }
@@ -262,12 +258,12 @@ async function renderAndStore(snapshot: ReportSnapshot, formats: ReportFormat[],
 
 async function persistReport(p: {
   user: UserRow; snapshot: ReportSnapshot; artifacts: StoredArtifact[]; reportId: string; generatedAt: Date;
-  teamId: string | null; facultyId: string | null; key: string | null; fingerprint: string;
+  teamId: string; key: string | null; fingerprint: string;
 }): Promise<void> {
   const { user, snapshot, artifacts, reportId } = p;
   await db.transaction(async (tx) => {
     await tx.insert(schema.reports).values({
-      id: reportId, reportType: snapshot.reportType, teamId: p.teamId, facultyId: p.facultyId, generatedByUserId: user.id,
+      id: reportId, reportType: snapshot.reportType, teamId: p.teamId, generatedByUserId: user.id,
       generatedAt: p.generatedAt, dataCutoff: new Date(snapshot.dataCutoff), schemaVersion: snapshot.schemaVersion, rendererVersion: REPORT_RENDERER_VERSION,
       // Cast via text: with a direct ::jsonb the driver JSON-encodes the parameter again and the column ends up holding a JSON *string*.
       snapshot: sql`${JSON.stringify(snapshot)}::text::jsonb`, snapshotSha256: sha256(canonicalJson(snapshot)), idempotencyKey: p.key, requestFingerprint: p.fingerprint,
@@ -285,27 +281,24 @@ function toGenerationError(err: unknown, reportId: string): HttpError {
 }
 
 export async function createReport(user: UserRow, req: CreateReportRequest, deps: ReportDeps = {}): Promise<{ report: ReportDto; replay: boolean }> {
+  const teamId = await resolveScope(user, req);
   const storage = deps.storage ?? getReportStorage();
-  const resolved = await resolveScope(user, req);
   const formats = [...new Set(req.formats ?? DEFAULT_FORMATS)].sort(compareCodePoint) as ReportFormat[];
-  const fingerprint = requestFingerprint(resolved, formats);
+  const fingerprint = requestFingerprint(teamId, formats);
   const key = req.idempotencyKey ?? null;
   if (key) {
     const prior = await findByIdempotencyKey(user.id, key);
     if (prior) return replay(prior, fingerprint);
   }
 
-  const generatedBy = await generatorIdentity(user);
   const reportId = randomUUID();
   const generatedAt = (deps.now ?? (() => new Date()))();
-  const teamId = resolved.reportType === 'TEAM' ? resolved.teamId : null;
-  const facultyId = resolved.reportType === 'FACULTY' ? resolved.facultyProfileId : null;
-  const snapshot = await takeSnapshot(user, resolved, { reportId, generatedAt, generatedBy });
+  const snapshot = await takeSnapshot(user, teamId, { reportId, generatedAt });
 
   const stored: string[] = [];
   try {
     const artifacts = await renderAndStore(snapshot, formats, storage, stored);
-    await persistReport({ user, snapshot, artifacts, reportId, generatedAt, teamId, facultyId, key, fingerprint });
+    await persistReport({ user, snapshot, artifacts, reportId, generatedAt, teamId, key, fingerprint });
   } catch (err) {
     await Promise.allSettled(stored.map((k) => storage.delete(k)));
     // A concurrent request with the same key won the race: its report is the answer, ours is discarded.
@@ -316,7 +309,7 @@ export async function createReport(user: UserRow, req: CreateReportRequest, deps
     throw toGenerationError(err, reportId);
   }
 
-  logger.info('audit', { event: 'report.create', user: user.id, role: user.role, report: reportId, type: snapshot.reportType, scope: teamId ?? facultyId ?? 'all', formats: formats.join(',') });
+  logger.info('audit', { event: 'report.create', user: user.id, role: user.role, report: reportId, type: snapshot.reportType, scope: teamId, formats: formats.join(',') });
   const head = await loadHead(reportId);
   if (!head) throw generationFailed();
   return { report: await toDto(head), replay: false };

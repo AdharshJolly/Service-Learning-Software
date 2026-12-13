@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { api, ApiError, notifyMeChanged } from '@/lib/api';
+import { api, ApiError, ME_CHANGED_EVENT, notifyMeChanged } from '@/lib/api';
 import Link from 'next/link';
 import { Users, CalendarDays, MapPin, ArrowRight } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -18,12 +18,20 @@ import { StatusBadge, StatusType } from '@/components/ui/status-badge';
 import { StepIndicator, type Step } from '@/components/data/step-indicator';
 import { cn } from '@/lib/utils';
 import { CommunityCard } from '@/components/field-work/community-card';
-import { formatWeekDeadline, formatWeekLabel } from '@/lib/datetime';
-import type { Community, ProjectWeek, WeeklyUpdate } from '@/lib/api/types';
+import { formatDateOnly, formatWeekDeadline, formatWeekLabel, formatWeekRange } from '@/lib/datetime';
+import type { Community, FacultyReview, ProjectWeek, WeeklyUpdate } from '@/lib/api/types';
 
-const PROJECT_STEPS = ['PROPOSED', 'APPROVED', 'IN_PROGRESS', 'COMPLETED'];
-const DUE_ACTION: Record<string, string> = { NEEDS_REVISION: 'Revise', DRAFT: 'Continue' };
-const PROJECT_STEP_LABELS:Record<string, string> = { PROPOSED: 'Proposed', APPROVED: 'Approved', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', REJECTED: 'Rejected' };
+const REPORT_STATE = {
+  PENDING: { label: 'Pending submission', action: 'Submit', detail: 'Write and submit your weekly report for faculty review.', stage: 0 },
+  DRAFT: { label: 'Draft saved', action: 'Continue', detail: 'Your team has a draft to finish and submit.', stage: 0 },
+  SUBMITTED: { label: 'Awaiting faculty review', action: 'View', detail: 'Your report is with faculty. You can check back here for feedback.', stage: 1 },
+  NEEDS_REVISION: { label: 'Changes requested', action: 'Revise', detail: 'Read the feedback, update the report, and submit it again.', stage: 1 },
+  REVIEWED: { label: 'Week complete', action: 'View', detail: 'Faculty has reviewed and accepted this report.', stage: 3 },
+} as const;
+
+function reportState(update?: WeeklyUpdate) {
+  return REPORT_STATE[update?.status ?? 'PENDING'];
+}
 
 function computeDue(weeks: ProjectWeek[], updates: WeeklyUpdate[]) {
   const find = (n: number) => updates.find((u) => u.weekNumber === n);
@@ -33,27 +41,42 @@ function computeDue(weeks: ProjectWeek[], updates: WeeklyUpdate[]) {
       return !u || u.status === 'DRAFT' || u.status === 'NEEDS_REVISION';
     })
     .sort((a, b) => a.weekNumber - b.weekNumber);
-  const dueNext = pending[0];
-  if (!dueNext) return { dueNext: undefined, dueStatus: null, dueOverdue: false };
-  return {
-    dueNext,
-    dueStatus: find(dueNext.weekNumber)?.status ?? 'PENDING',
-    dueOverdue: Date.parse(dueNext.end) < Date.now(),
-  };
+  return pending[0];
 }
 
-function stepState(i: number, currentIdx: number, projectStatus: string | undefined): Step['state'] {
-  if (currentIdx < 0) return 'upcoming';
-  if (i < currentIdx || (projectStatus === 'COMPLETED' && i === currentIdx)) return 'complete';
-  return i === currentIdx ? 'current' : 'upcoming';
-}
-
-function buildSteps(projectStatus: string | undefined): Step[] {
-  const currentIdx = projectStatus ? PROJECT_STEPS.indexOf(projectStatus) : -1;
-  return PROJECT_STEPS.map((key, i) => ({
-    label: PROJECT_STEP_LABELS[key],
-    state: stepState(i, currentIdx, projectStatus),
+function WeeklyMilestone({ week, update, review, finalWeek }: Readonly<{
+  week: ProjectWeek;
+  update?: WeeklyUpdate;
+  review?: FacultyReview;
+  finalWeek: boolean;
+}>) {
+  const label = formatWeekLabel(week.weekNumber);
+  const state = reportState(update);
+  const revision = update?.status === 'NEEDS_REVISION';
+  const actionable = state.stage === 0 || revision;
+  const steps: Step[] = ['Prepare report', revision ? 'Revise report' : 'Faculty review', 'Complete'].map((step, i) => ({
+    label: step, state: i < state.stage ? 'complete' : i === state.stage ? 'current' : 'upcoming',
   }));
+  return (
+    <div className="space-y-4" data-testid="weekly-milestone">
+      <div className="space-y-1">
+        <p className="text-caption font-medium text-foreground-muted">{finalWeek ? 'Final project week' : 'Current project week'}</p>
+        <h3 className="break-words text-h2">{label} report</h3>
+        <p className="text-caption text-foreground-muted">{formatWeekRange(week.start, week.end)}</p>
+      </div>
+      <StepIndicator label={`${label} report milestones`} steps={steps} />
+      <div className="space-y-1 rounded-lg border border-border bg-surface p-3">
+        <p className="font-semibold">{state.label}</p>
+        <p className="text-sm text-foreground-muted">{state.detail}</p>
+        {state.stage === 0 && <p className="text-caption text-foreground-muted">{formatWeekDeadline(week.end)}</p>}
+        {revision && review?.remarks && <p className="mt-2 line-clamp-3 whitespace-pre-wrap break-words text-sm">{review.remarks}</p>}
+        {state.stage === 3 && !finalWeek && <p className="text-caption text-foreground-muted">{formatWeekLabel(week.weekNumber + 1)} opens on {formatDateOnly(week.end)}.</p>}
+      </div>
+      <Link href={`/student/progress#week-${week.weekNumber}`} className={cn(buttonClasses(actionable ? 'primary' : 'outline'), 'h-auto min-h-11 w-full whitespace-normal py-2 sm:w-auto')}>
+        {state.action} {label} report <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+      </Link>
+    </div>
+  );
 }
 
 function WeeklyRow({ week, update }: Readonly<{ week: ProjectWeek; update?: WeeklyUpdate }>) {
@@ -61,23 +84,23 @@ function WeeklyRow({ week, update }: Readonly<{ week: ProjectWeek; update?: Week
   const late = filed ? !!update?.isLate : Date.parse(week.end) < Date.now();
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-      <span className="text-sm text-foreground">{formatWeekLabel(week.weekNumber)}</span>
+      <Link className="inline-flex min-h-11 items-center rounded-sm font-medium text-primary-text hover:underline" href={`/student/progress#week-${week.weekNumber}`}>{formatWeekLabel(week.weekNumber)}</Link>
       <span className="flex items-center gap-2">
         {late && <StatusBadge status="LATE" />}
-        <StatusBadge status={update ? (update.status as StatusType) : 'PENDING'} />
+        <span className="text-caption text-foreground-muted">{reportState(update).label}</span>
       </span>
     </li>
   );
 }
 
-type DashboardData = { team: any, project: any, community: Community | null, canEditCommunity?: boolean, updates: WeeklyUpdate[], weeks: ProjectWeek[], studentProfile?: any };
+type DashboardData = { team: any, project: any, community: Community | null, canEditCommunity?: boolean, updates: WeeklyUpdate[], weeks: ProjectWeek[], reviews: FacultyReview[], studentProfile?: any };
 
 async function fetchDashboardData(): Promise<DashboardData> {
   const meData = await api.getMe();
   const studentProfile = meData.user.profile;
   // /me carries the team id, so the team and its weekly updates load in parallel.
   const teamId = meData.user.teamId;
-  if (!teamId) return { team: null, project: null, community: null, updates: [], weeks: [], studentProfile };
+  if (!teamId) return { team: null, project: null, community: null, updates: [], weeks: [], reviews: [], studentProfile };
   const [teamDetail, updatesData] = await Promise.all([api.getTeam(teamId), api.getWeeklyUpdates(teamId)]);
   return {
     team: teamDetail.team,
@@ -85,6 +108,7 @@ async function fetchDashboardData(): Promise<DashboardData> {
     community: teamDetail.community ?? null,
     canEditCommunity: teamDetail.fieldWork?.canEditCommunity ?? false,
     updates: updatesData.updates,
+    reviews: updatesData.reviews ?? [],
     weeks: [...updatesData.weeks].sort((a, b) => b.weekNumber - a.weekNumber),
     studentProfile,
   };
@@ -156,6 +180,32 @@ export default function StudentDashboard() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
+  const teamId: string | undefined = data?.team?.id;
+  useEffect(() => {
+    if (!teamId) return;
+    let active = true;
+    let request = 0;
+    const refreshReports = () => {
+      const current = ++request;
+      void api.getWeeklyUpdates(teamId).then((result) => {
+        if (!active || request !== current) return;
+        setData((latest) => latest?.team?.id === teamId ? {
+          ...latest,
+          updates: result.updates,
+          reviews: result.reviews ?? [],
+          weeks: [...result.weeks].sort((a, b) => b.weekNumber - a.weekNumber),
+        } : latest);
+      }).catch(() => { /* The last loaded report states stay visible during connection loss. */ });
+    };
+    window.addEventListener(ME_CHANGED_EVENT, refreshReports);
+    window.addEventListener('focus', refreshReports);
+    return () => {
+      active = false;
+      window.removeEventListener(ME_CHANGED_EVENT, refreshReports);
+      window.removeEventListener('focus', refreshReports);
+    };
+  }, [teamId]);
+
   async function handleCreateProject(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setProposing(true);
@@ -221,12 +271,13 @@ export default function StudentDashboard() {
 
   // Weeks run automatically while the project is In progress (newest first). Missed weeks stay fillable and show as Late.
   const weeks = data.weeks;
-  const currentWeek = weeks[0];
+  const currentWeek = weeks.find((week) => week.current) ?? weeks[0];
   const updateFor = (weekNumber: number) => data.updates.find((u) => u.weekNumber === weekNumber);
-  const { dueNext, dueStatus, dueOverdue } = computeDue(weeks, data.updates);
-  const dueWeek = dueNext ? formatWeekLabel(dueNext.weekNumber) : '';
-
-  const steps = buildSteps(data.project?.status);
+  const currentUpdate = currentWeek ? updateFor(currentWeek.weekNumber) : undefined;
+  const latestReview = data.reviews.filter((review) => review.weeklyUpdateId === currentUpdate?.id)
+    .reduce<FacultyReview | undefined>((latest, review) => !latest || Date.parse(review.createdAt) > Date.parse(latest.createdAt) ? review : latest, undefined);
+  const earlierDue = computeDue(weeks.filter((week) => currentWeek && week.weekNumber < currentWeek.weekNumber), data.updates);
+  const earlierState = earlierDue ? reportState(updateFor(earlierDue.weekNumber)) : undefined;
 
   const needsProposal = needsProposalFor(data.project);
   const proposeLabel = proposeLabelFor(data.project, proposing);
@@ -239,30 +290,29 @@ export default function StudentDashboard() {
       />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-rows-[auto_1fr] xl:gap-8">
-        <section aria-labelledby="due-next-heading" className="min-w-0 rounded-xl border border-primary/25 bg-primary/[0.06] p-4 sm:p-6">
+        <section aria-labelledby="week-milestone-heading" className="min-w-0 rounded-xl border border-primary/25 bg-primary/[0.06] p-4 sm:p-6">
           <div className="mb-4 flex items-center gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <CalendarDays className="size-5" aria-hidden="true" />
             </span>
-            <h2 id="due-next-heading" className="text-h3">Due next</h2>
+            <h2 id="week-milestone-heading" className="text-h3">Weekly milestone</h2>
           </div>
-          {dueNext && dueStatus ? (
-            <div className="space-y-4">
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="break-words text-h2">{dueWeek} update</h3>
-                  {dueOverdue && <StatusBadge status="LATE" />}
-                  <StatusBadge status={dueStatus} />
-                </div>
-                <p className="text-sm text-foreground-muted">{formatWeekDeadline(dueNext.end)}</p>
+          {currentWeek ? (
+            <WeeklyMilestone week={currentWeek} update={currentUpdate} review={latestReview} finalWeek={data.project?.status === 'COMPLETED'} />
+          ) : (
+            <p className="text-sm text-foreground-muted">Weekly reports open once your project is In progress.</p>
+          )}
+          {earlierDue && earlierState && (
+            <div className="mt-4 border-t border-border pt-4">
+              <p className="text-caption font-medium text-foreground-muted">Earlier report needs attention</p>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <p className="text-sm">{formatWeekLabel(earlierDue.weekNumber)} · {earlierState.label}</p>
+                {Date.parse(earlierDue.end) < Date.now() && <StatusBadge status="LATE" />}
               </div>
-              <Link href={`/student/progress#week-${dueNext.weekNumber}`} className={cn(buttonClasses(), 'h-auto min-h-11 w-full whitespace-normal break-words py-2 text-center sm:w-auto')}>
-                {DUE_ACTION[dueStatus] ?? 'Submit'} {dueWeek} update
-                <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+              <Link href={`/student/progress#week-${earlierDue.weekNumber}`} className="inline-flex min-h-11 items-center font-semibold text-primary-text hover:underline">
+                {earlierState.action} {formatWeekLabel(earlierDue.weekNumber)} report
               </Link>
             </div>
-          ) : (
-            <p className="text-sm text-foreground-muted">{currentWeek ? 'All weeks are up to date.' : 'Weekly reports open once your project is In progress.'}</p>
           )}
         </section>
 
@@ -363,10 +413,14 @@ export default function StudentDashboard() {
                 <StatusBadge status={data.project.status as StatusType} />
               </CardHeader>
               <CardContent className="space-y-4 pt-5">
-                <StepIndicator label="Project progress" steps={steps} />
                 {data.project.status === 'PROPOSED' && (
                   <InlineAlert tone="info" title="Proposal under review">
-                    Your project proposal has been submitted. You can begin submitting weekly updates once approved.
+                    Weekly reports open after faculty approves and starts your project.
+                  </InlineAlert>
+                )}
+                {data.project.status === 'APPROVED' && (
+                  <InlineAlert tone="info" title="Project approved">
+                    Weekly reports open when faculty starts the project.
                   </InlineAlert>
                 )}
                 {data.project.status === 'PROPOSED' && !data.community && (

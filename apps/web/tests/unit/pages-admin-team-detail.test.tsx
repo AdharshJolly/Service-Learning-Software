@@ -29,7 +29,6 @@ const { mockApi, MockApiError, push } = vi.hoisted(() => {
 vi.mock('@/lib/api', () => ({ api: mockApi, ApiError: MockApiError }));
 const stableRouter = { push };
 vi.mock('next/navigation', () => ({ useRouter: () => stableRouter, useParams: () => ({ id: 't1' }) }));
-vi.mock('@/components/reports/report-panel', () => ({ ReportPanel: () => <div data-testid="report-panel" /> }));
 
 import AdminTeamPage from '@/app/admin/teams/[id]/page';
 

@@ -319,6 +319,7 @@ export const api = {
   createReportJob: (body: CreateReportInput) => request<{ job: ReportJob }>('POST', '/api/reports/jobs', body),
   getReportJob: (id: string) => request<{ job: ReportJob }>('GET', `/api/reports/jobs/${encodeURIComponent(id)}`),
   getReport: (id: string) => request<{ report: ReportMeta }>('GET', `/api/reports/${encodeURIComponent(id)}`),
+  listReports: (teamId?: string) => request<{ reports: ReportMeta[] }>('GET', teamId ? `/api/reports?teamId=${encodeURIComponent(teamId)}` : '/api/reports'),
   /** Report artifacts are authorized per request (session cookie), so they are fetched, not linked. */
   async fetchReportFile(id: string, format: ReportFormat): Promise<Blob> {
     const res = await fetch(`${API_URL}/api/reports/${encodeURIComponent(id)}/file?format=${format}`, { credentials: 'include' });

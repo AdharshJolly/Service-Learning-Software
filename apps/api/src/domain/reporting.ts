@@ -32,7 +32,7 @@ export interface ReportSnapshotMeta<K extends ReportType, P> {
   /** ISO-8601 instant at which generation was requested/started. */
   generatedAt: string;
   /** Who asked. Admin accounts have no profile name; they are shown by role only (their user id is kept in the database row). */
-  generatedBy: { role: 'FACULTY' | 'ADMIN'; name: string };
+  generatedBy: { role: 'STUDENT' | 'FACULTY' | 'ADMIN'; name: string };
   /** ISO-8601 instant of the database snapshot the payload was read under (see docs/reporting.md for what that guarantees). */
   dataCutoff: string;
   schemaVersion: 1;

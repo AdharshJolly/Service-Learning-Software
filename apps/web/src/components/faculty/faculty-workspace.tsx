@@ -292,8 +292,8 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
             <Link id="faculty-report" href="/faculty/reports" className="group flex min-h-11 items-center gap-3 rounded-xl border border-border bg-surface p-4 hover:bg-hover">
               <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary-text"><FileText className="size-5" aria-hidden="true" /></span>
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold group-hover:underline">Faculty reports</span>
-                <span className="mt-0.5 block text-caption text-foreground-muted">PDF and presentation for your teams</span>
+                <span className="block font-semibold group-hover:underline">Student-generated reports</span>
+                <span className="mt-0.5 block text-caption text-foreground-muted">Download reports from your assigned teams</span>
               </span>
               <ArrowRight className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
             </Link>
