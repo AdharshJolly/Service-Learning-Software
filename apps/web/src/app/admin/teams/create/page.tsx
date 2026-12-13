@@ -81,7 +81,11 @@ function checkGrid(grid: GridRow[]) {
   return issues;
 }
 
-function studentIssueColumn(code: string | undefined) {
+function studentIssueColumn(code: string | undefined, cells: string[]) {
+  if (code === 'MISSING_FIELDS') {
+    const missing = [2, 3, 4].find((index) => !cells[index]?.trim());
+    if (missing !== undefined) return missing;
+  }
   if (code?.includes('EMAIL')) return 3;
   if (code?.includes('CLASS')) return 4;
   if (code?.includes('GROUP')) return 5;
@@ -101,11 +105,11 @@ function collectIssues(grid: GridRow[], result: BulkResult) {
     }
     for (const student of team.rows) {
       const row = studentRows.get(student.registerNumber.trim().toLowerCase())?.shift();
-      if (row && student.status === 'ERROR') issues.set(row.id, { column: studentIssueColumn(student.code), message: student.message ?? 'Check this student’s details.' });
+      if (row && student.status === 'ERROR') issues.set(row.id, { column: studentIssueColumn(student.code, row.cells), message: student.message ?? 'Check this student’s details.' });
     }
     if (team.faculty?.status === 'ERROR') {
       const row = rows.find(({ cells }) => cells[6]?.trim().toLowerCase() === team.faculty?.email.toLowerCase());
-      if (row && !issues.has(row.id)) issues.set(row.id, { column: 6, message: team.faculty.message ?? 'Check the faculty email.' });
+      if (row && !issues.has(row.id)) issues.set(row.id, { column: team.errors.some(({ code }) => code === 'FACULTY_NAME_REQUIRED') ? 7 : 6, message: team.faculty.message ?? 'Check the faculty email.' });
     }
     const first = rows.find((row) => !issues.has(row.id));
     if (first && team.errors.length) issues.set(first.id, { column: 0, message: team.errors.map(({ message }) => message).join(' ') });
@@ -245,7 +249,8 @@ export default function BulkCreateTeamsPage() {
       setResult(res);
       setPreviewIssues(collectIssues(grid, res));
       if (!dryRun) {
-        setLastSave(res);
+        // A save that wrote nothing must not replace the earlier successful result and its invite links.
+        if (res.teams.some((t) => t.status === 'OK')) setLastSave(res);
         // Keep only the rows of teams that were NOT saved, so a retry cannot create anything twice.
         const saved = new Set(res.teams.filter((t) => t.status === 'OK').map((t) => t.name.toLowerCase()));
         setGrid((g) => {

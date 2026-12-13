@@ -111,7 +111,10 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
     const params = new URLSearchParams(window.location.search);
     setBrowse(params.get('browse') === 'teams');
     const savedQueue = params.get('queue');
-    if (savedQueue === 'all' || savedQueue === 'faculty' || savedQueue === 'follow-up') setQueue(savedQueue);
+    // Map to literals so URL text never flows into state or links.
+    if (savedQueue === 'all') setQueue('all');
+    else if (savedQueue === 'faculty') setQueue('faculty');
+    else if (savedQueue === 'follow-up') setQueue('follow-up');
   }, []);
 
   function selectQueue(next: QueueFilter) {

@@ -11,6 +11,7 @@ import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { dashboardFor } from '@/lib/routes';
+import { checkOfflineOwner } from '@/lib/offline-student';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -31,6 +32,8 @@ export default function LoginPage() {
 
     try {
       const { user } = await api.login({ email, password });
+      // A different account must not inherit the previous student's offline workspace.
+      checkOfflineOwner(user);
       router.push(dashboardFor(user.role));
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
