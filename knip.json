@@ -1,0 +1,28 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "rules": {
+    "exports": "off",
+    "types": "off",
+    "nsExports": "off",
+    "nsTypes": "off",
+    "enumMembers": "off",
+    "duplicates": "off"
+  },
+  "ignoreBinaries": [
+    "tsc"
+  ],
+  "ignoreDependencies": [
+    "nodemailer",
+    "cross-env",
+    "@radix-ui/react-tabs"
+  ],
+  "ignore": [
+    "apps/web/e2e/support/date-range.ts",
+    "apps/web/public/student-offline*",
+    "apps/web/tests/browser/student-offline.cjs",
+    "apps/web/src/components/data/tabs.tsx",
+    "apps/web/src/components/ui/icon-button.tsx",
+    "apps/web/src/components/ui/separator.tsx",
+    "apps/web/src/components/ui/skeleton.tsx"
+  ]
+}

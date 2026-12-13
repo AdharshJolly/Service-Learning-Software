@@ -160,9 +160,9 @@ describe('FacultyDashboard', () => {
     expect(screen.getByText('No project yet', { selector: 'span.text-sm' })).toBeInTheDocument();
     expect(screen.getByText('No activity yet')).toBeInTheDocument();
     expect(screen.getByText('1 without an active project')).toBeInTheDocument();
-    expect(screen.getByText('Weekly update awaiting your feedback')).toBeInTheDocument();
-    expect(screen.getByText('Team requires action')).toBeInTheDocument();
-    expect(screen.getByText('Faculty report panel')).toBeInTheDocument();
+    expect(screen.getByTestId('stat-pending-reviews')).toHaveTextContent('Pending weekly reviews');
+    expect(screen.getByTestId('stat-needs-attention')).toHaveTextContent('Teams needing attention');
+    expect(screen.getByRole('link', { name: /Faculty reports/ })).toHaveAttribute('href', '/faculty/reports');
   });
 
   it('says so when nothing needs attention and when the project has no community', async () => {
@@ -175,6 +175,31 @@ describe('FacultyDashboard', () => {
     expect(screen.getByText('No community yet')).toBeInTheDocument();
   });
 
+  it('finds the 30th assignment and restores search and page when the dashboard remounts', async () => {
+    const data = overview();
+    const teams = Array.from({ length: 30 }, (_, index) => ({
+      ...data.teams[0], teamId: `t${index + 1}`, name: `Team ${index + 1}`, lastActivityAt: null,
+    }));
+    mockApi.getFacultyOverview.mockResolvedValue({ ...data, teams, summary: { ...data.summary, totalTeams: 30 } });
+    const user = userEvent.setup();
+    const originalUrl = window.location.href;
+    try {
+      const dashboard = render(<FacultyDashboard />);
+      await user.click(await screen.findByRole('button', { name: 'Browse all 30 teams here' }));
+      expect(screen.getByRole('searchbox', { name: 'Search teams' })).toHaveFocus();
+      await user.click(screen.getByRole('button', { name: 'Next page' }));
+      await user.click(screen.getByRole('button', { name: 'Next page' }));
+      expect(screen.getByRole('link', { name: 'Team 30', exact: true })).toHaveAttribute('href', '/faculty/teams/t30');
+      dashboard.unmount();
+      render(<FacultyDashboard />);
+      expect(await screen.findByText('Page 3 of 3')).toBeInTheDocument();
+      await user.type(screen.getByRole('searchbox', { name: 'Search teams' }), 'Team 30');
+      expect(screen.getAllByTestId('overview-team')).toHaveLength(1);
+    } finally {
+      window.history.replaceState(null, '', originalUrl);
+    }
+  });
+
   it('shows the empty state when no teams are assigned', async () => {
     mockApi.getFacultyOverview.mockResolvedValue(overview({
       teams: [], attention: [],
@@ -183,7 +208,7 @@ describe('FacultyDashboard', () => {
     render(<FacultyDashboard />);
 
     expect(await screen.findByText('No teams assigned')).toBeInTheDocument();
-    expect(screen.getByText('All teams are underway')).toBeInTheDocument();
+    expect(screen.getByTestId('stat-total-teams')).toHaveTextContent('0');
     expect(screen.queryByText('Weekly review status')).not.toBeInTheDocument();
   });
 

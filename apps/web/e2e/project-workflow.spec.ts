@@ -83,7 +83,7 @@ test.describe('faculty workflow', () => {
     await arrange(IDS.projectA, 'PROPOSED');
     await uiLogin(page, USERS.faculty1.email);
     await expect(page).toHaveURL(`${APP}/faculty/dashboard`);
-    await page.goto(`/faculty/teams/${IDS.teamA}`);
+    await page.goto(`/faculty/teams/${IDS.teamA}#project-review`);
     await expect(page.getByText('Project A').first()).toBeVisible();
 
     await expect(page.getByRole('button', { name: 'Mark Complete' })).toHaveCount(0); // not offered yet
@@ -93,7 +93,7 @@ test.describe('faculty workflow', () => {
     await page.getByRole('button', { name: 'Start Project' }).click();
     await expect(page.getByRole('button', { name: 'Mark Complete' })).toBeVisible();
     await page.getByRole('button', { name: 'Mark Complete' }).click();
-    await expect(page.getByText('Completed', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: 'Project' }).getByText('Completed', { exact: true }).first()).toBeVisible();
     for (const name of ['Approve', 'Reject', 'Start Project', 'Mark Complete']) {
       await expect(page.getByRole('button', { name })).toHaveCount(0); // COMPLETED is terminal
     }
@@ -104,14 +104,14 @@ test.describe('faculty workflow', () => {
     await arrange(IDS.projectA, 'PROPOSED');
     await uiLogin(page, USERS.faculty1.email);
     await expect(page).toHaveURL(`${APP}/faculty/dashboard`);
-    await page.goto(`/faculty/teams/${IDS.teamA}`);
+    await page.goto(`/faculty/teams/${IDS.teamA}#project-review`);
     await page.getByRole('button', { name: 'Reject' }).click();
     await page.getByRole('button', { name: 'Confirm Rejection' }).click();
     await expect(page.getByText('Please provide a reason for rejecting the project.')).toBeVisible();
     expect((await projectRow(IDS.projectA)).status).toBe('PROPOSED');
     await page.getByPlaceholder(/explain what the team needs to fix/i).fill('Scope is too broad');
     await page.getByRole('button', { name: 'Confirm Rejection' }).click();
-    await expect(page.getByText('Rejected', { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: 'Project' }).getByText('Rejected', { exact: true }).first()).toBeVisible();
     expect(await projectRow(IDS.projectA)).toMatchObject({ status: 'REJECTED', history: ['PROPOSED>REJECTED'] });
   });
 

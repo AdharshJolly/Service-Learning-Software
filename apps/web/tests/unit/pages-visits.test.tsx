@@ -320,6 +320,23 @@ describe('EvidenceUploadForm', () => {
     expect(await screen.findByText('Too big')).toBeInTheDocument();
   });
 
+  it('keeps the chosen file and caption after a connection failure and retries them', async () => {
+    mockApi.uploadEvidence.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ evidence });
+    const onUploaded = vi.fn();
+    const user = userEvent.setup();
+    renderForm(<EvidenceUploadForm visitId="v1" onUploaded={onUploaded} />);
+    const file = png();
+    await user.upload(screen.getByLabelText('File'), file);
+    await user.type(screen.getByLabelText(/Caption/), 'Field notes');
+    await user.click(screen.getByRole('button', { name: 'Attach evidence' }));
+    expect(await screen.findByText(/Your file and details are still selected/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Caption/)).toHaveValue('Field notes');
+    await user.click(screen.getByRole('button', { name: 'Retry upload' }));
+    expect(await screen.findByText('Uploaded photo.png.')).toBeInTheDocument();
+    expect(mockApi.uploadEvidence).toHaveBeenLastCalledWith('v1', file, expect.objectContaining({ caption: 'Field notes' }));
+    expect(onUploaded).toHaveBeenCalledTimes(1);
+  });
+
   it('uses a generic message for a non-Error failure', async () => {
     mockApi.uploadEvidence.mockRejectedValue('x');
     const user = userEvent.setup();

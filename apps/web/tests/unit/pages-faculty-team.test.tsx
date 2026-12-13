@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const { mockApi, MockApiError, push } = vi.hoisted(() => {
@@ -83,7 +83,8 @@ function monitoring(over: Record<string, unknown> = {}) {
   };
 }
 
-function renderPage() {
+function renderPage(section?: string) {
+  if (section) window.history.replaceState(null, '', '#' + section);
   return render(<FacultyTeamMonitoringPage />);
 }
 
@@ -112,7 +113,7 @@ describe('FacultyTeamMonitoringPage', () => {
   it('hands a roster member to the change-request panel, once per click', async () => {
     mockApi.getTeamMonitoring.mockResolvedValue(monitoring());
     const user = userEvent.setup();
-    renderPage();
+    renderPage('team-roster');
     const button = await screen.findByRole('button', { name: 'Request team change for Asha' });
     expect(screen.getByTestId('cr-panel')).toHaveTextContent('none');
     await user.click(button);
@@ -131,7 +132,7 @@ describe('FacultyTeamMonitoringPage', () => {
       }),
     );
     renderPage();
-    expect(await screen.findByText('No project yet')).toBeInTheDocument();
+    expect((await screen.findAllByText('No project yet')).length).toBeGreaterThan(0);
     expect(screen.getByText('No members assigned.')).toBeInTheDocument();
     expect(screen.getByText('None')).toBeInTheDocument();
     expect(screen.getByText('Monitoring')).toBeInTheDocument();
@@ -149,7 +150,7 @@ describe('FacultyTeamMonitoringPage', () => {
     renderPage();
     const items = await screen.findAllByTestId('attention-item');
     expect(items).toHaveLength(2);
-    expect(items[0]).toHaveTextContent(/since/);
+    expect(items[0]).toHaveTextContent(/since/i);
     expect(items[1]).not.toHaveTextContent(/since/);
   });
 
@@ -190,7 +191,7 @@ describe('FacultyTeamMonitoringPage', () => {
     mockApi.getTeamMonitoring.mockResolvedValue(monitoring());
     mockApi.updateProjectStatus.mockResolvedValue({});
     const user = userEvent.setup();
-    renderPage();
+    renderPage('project-review');
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     await waitFor(() =>
       expect(mockApi.updateProjectStatus).toHaveBeenCalledWith('p1', { status: 'APPROVED', feedback: undefined }),
@@ -202,7 +203,7 @@ describe('FacultyTeamMonitoringPage', () => {
     mockApi.getTeamMonitoring.mockResolvedValue(monitoring({ availableTransitions: ['IN_PROGRESS', 'COMPLETED'] }));
     mockApi.updateProjectStatus.mockResolvedValue({});
     const user = userEvent.setup();
-    renderPage();
+    renderPage('project-review');
     await user.click(await screen.findByRole('button', { name: 'Start project' }));
     await waitFor(() =>
       expect(mockApi.updateProjectStatus).toHaveBeenCalledWith('p1', { status: 'IN_PROGRESS', feedback: undefined }),
@@ -214,7 +215,7 @@ describe('FacultyTeamMonitoringPage', () => {
     mockApi.getTeamMonitoring.mockResolvedValue(monitoring());
     mockApi.updateProjectStatus.mockResolvedValue({});
     const user = userEvent.setup();
-    renderPage();
+    renderPage('project-review');
     await user.click(await screen.findByRole('button', { name: 'Reject' }));
     await user.click(screen.getByRole('button', { name: 'Confirm rejection' }));
     expect(await screen.findByText(/provide a reason/i)).toBeInTheDocument();
@@ -230,7 +231,7 @@ describe('FacultyTeamMonitoringPage', () => {
   it('cancels a rejection', async () => {
     mockApi.getTeamMonitoring.mockResolvedValue(monitoring());
     const user = userEvent.setup();
-    renderPage();
+    renderPage('project-review');
     await user.click(await screen.findByRole('button', { name: 'Reject' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText('Reason for rejection')).not.toBeInTheDocument();
@@ -241,7 +242,7 @@ describe('FacultyTeamMonitoringPage', () => {
     mockApi.getTeamMonitoring.mockResolvedValue(monitoring());
     mockApi.updateProjectStatus.mockRejectedValue(new Error('Nope'));
     const user = userEvent.setup();
-    renderPage();
+    renderPage('project-review');
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     expect(await screen.findByText('Nope')).toBeInTheDocument();
   });
@@ -250,7 +251,7 @@ describe('FacultyTeamMonitoringPage', () => {
     mockApi.getTeamMonitoring.mockResolvedValue(monitoring());
     mockApi.updateProjectStatus.mockRejectedValue('x');
     const user = userEvent.setup();
-    renderPage();
+    renderPage('project-review');
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     expect(await screen.findByText('Could not change the project status')).toBeInTheDocument();
   });
@@ -273,7 +274,7 @@ describe('FacultyTeamMonitoringPage', () => {
         },
       }),
     );
-    renderPage();
+    renderPage('weekly-progress');
     const rows = await screen.findAllByTestId('weekly-row');
     expect(rows).toHaveLength(5);
     expect(screen.getByText('No update was submitted for this week.')).toBeInTheDocument();
@@ -282,7 +283,12 @@ describe('FacultyTeamMonitoringPage', () => {
     expect(screen.getByText('Hard')).toBeInTheDocument();
     expect(screen.getAllByText('None reported.').length).toBeGreaterThan(0);
     expect(screen.getByText(/"Good"/)).toBeInTheDocument();
-    expect(rows[3]).toHaveAttribute('data-late', 'true');
+    expect(rows.find((row) => row.id === 'week-4')).toBeVisible();
+    expect(rows.find((row) => row.id === 'week-4')).toHaveAttribute('data-late', 'true');
+    expect(screen.getByText(/"Good"/)).not.toBeVisible();
+    await userEvent.setup().selectOptions(screen.getByLabelText('Reporting week'), '5');
+    expect(screen.getByText(/"Good"/)).toBeVisible();
+    expect(screen.getByText('Hard')).not.toBeVisible();
     expect(screen.getByText(/5 expected, 1 reviewed/)).toBeInTheDocument();
   });
 
@@ -299,7 +305,7 @@ describe('FacultyTeamMonitoringPage', () => {
     mockApi.getTeamMonitoring.mockResolvedValue(reviewable());
     mockApi.reviewWeeklyUpdate.mockResolvedValue({});
     const user = userEvent.setup();
-    renderPage();
+    renderPage('weekly-progress');
     await user.click(await screen.findByRole('button', { name: 'Review' }));
     await user.type(screen.getByPlaceholderText(/constructive feedback/), 'Nice work');
     await user.click(screen.getByRole('button', { name: 'Submit review' }));
@@ -313,7 +319,7 @@ describe('FacultyTeamMonitoringPage', () => {
     mockApi.getTeamMonitoring.mockResolvedValue(reviewable());
     mockApi.reviewWeeklyUpdate.mockRejectedValue(new Error('Review failed'));
     const user = userEvent.setup();
-    renderPage();
+    renderPage('weekly-progress');
     await user.click(await screen.findByRole('button', { name: 'Review' }));
     await user.type(screen.getByPlaceholderText(/constructive feedback/), 'x');
     await user.click(screen.getByRole('button', { name: 'Submit review' }));
@@ -326,7 +332,7 @@ describe('FacultyTeamMonitoringPage', () => {
     mockApi.getTeamMonitoring.mockResolvedValue(reviewable());
     mockApi.reviewWeeklyUpdate.mockRejectedValue('x');
     const user = userEvent.setup();
-    renderPage();
+    renderPage('weekly-progress');
     await user.click(await screen.findByRole('button', { name: 'Review' }));
     await user.type(screen.getByPlaceholderText(/constructive feedback/), 'x');
     await user.click(screen.getByRole('button', { name: 'Submit review' }));
@@ -364,11 +370,12 @@ describe('FacultyTeamMonitoringPage', () => {
         recentActivity: [{ at: past, label: 'Visit logged' }],
       }),
     );
-    renderPage();
+    renderPage('field-visits');
     expect(await screen.findByText('Village visit')).toBeInTheDocument();
     expect(screen.getAllByTestId('faculty-visit')).toHaveLength(2);
     expect(screen.getByText(/recorded by Asha/)).toBeInTheDocument();
-    expect(screen.getByText('Done')).toBeInTheDocument();
+    expect(screen.getByText('Done')).toBeVisible();
+    expect(screen.getAllByText('Evidence (0)')[0]?.closest('details')).not.toHaveAttribute('open');
     expect(screen.getByText(/Showing the 2 most recent of 3 visits/)).toBeInTheDocument();
     expect(screen.getByText(/last visit/)).toBeInTheDocument();
     expect(screen.getByText('Visit logged')).toBeInTheDocument();
@@ -381,7 +388,7 @@ describe('FacultyTeamMonitoringPage', () => {
     const row = (await screen.findAllByTestId('weekly-row'))[0];
     await waitFor(() => expect(document.activeElement).toBe(row));
     window.location.hash = '#visit-nothing';
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    fireEvent(window, new HashChangeEvent('hashchange'));
     expect(row).toBeInTheDocument();
   });
 

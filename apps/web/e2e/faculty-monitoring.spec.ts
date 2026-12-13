@@ -69,23 +69,28 @@ test.describe('faculty monitoring', () => {
     await page.goto(`/faculty/teams/${IDS.teamA}`);
 
     await expect(page.getByRole('heading', { name: 'Team A' })).toBeVisible();
+    await expect(page.getByTestId('attention-item').filter({ hasText: 'waiting for review' }).first()).toBeVisible();
+    await expect(page.getByTestId('recent-activity')).toContainText('Field visit recorded: Monitoring visit A');
+    await page.getByRole('tab', { name: 'Project', exact: true }).click();
     // project, community, team and assignment
     await expect(page.getByText('Project A').first()).toBeVisible();
     await expect(page.getByTestId('monitoring-community')).toContainText('Community A');
+    await page.getByRole('tab', { name: 'Roster', exact: true }).click();
     await expect(page.getByTestId('team-members')).toContainText('Student A');
     await expect(page.getByTestId('assigned-faculty')).not.toContainText('None');
     // field work + evidence metadata (read-only)
+    await page.getByRole('tab', { name: 'Field visits', exact: true }).click();
     const visit = page.getByTestId('faculty-visit');
+    await visit.getByText(/Evidence \(/).click();
     await expect(visit).toHaveCount(1);
     await expect(visit).toContainText('Monitoring visit A');
     await expect(visit).toContainText('monitor-a.png');
     await expect(visit).toContainText('Team A caption');
     await expect(page.getByRole('button', { name: /^Delete / })).toHaveCount(0);
-    // weekly progress, attention and activity
+    await page.getByRole('tab', { name: 'Weekly progress', exact: true }).click();
+    // weekly progress
     const row = page.getByTestId('weekly-row').filter({ hasText: 'Monitoring summary A' });
     await expect(row).toHaveAttribute('data-progress', 'SUBMITTED');
-    await expect(page.getByTestId('attention-item').filter({ hasText: 'waiting for review' }).first()).toBeVisible();
-    await expect(page.getByTestId('recent-activity')).toContainText('Field visit recorded: Monitoring visit A');
 
     // The existing review workflow, reached from the monitoring view.
     await row.getByRole('button', { name: 'Review', exact: true }).click();

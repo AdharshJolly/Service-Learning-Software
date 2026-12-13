@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { ArrowLeftRight, BookOpen, ClipboardCheck, LayoutDashboard, MapPin, Settings, UserCog, Users } from 'lucide-react';
+import { ArrowLeftRight, BookOpen, ClipboardCheck, FileText, LayoutDashboard, MapPin, Settings, UserCog, Users } from 'lucide-react';
 import type { Role } from '@/lib/api';
 
 export interface NavItem {
@@ -31,7 +31,12 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Progress', href: '/student/progress', icon: ClipboardCheck, match: ['/student/progress'], requiresApprovedProject: true },
     { label: 'Field visits', href: '/student/visits', icon: MapPin, match: ['/student/visits'], requiresApprovedProject: true },
   ],
-  FACULTY: [{ label: 'Dashboard', href: '/faculty/dashboard', icon: LayoutDashboard, match: ['/faculty/dashboard', '/faculty/teams'] }],
+  FACULTY: [
+    { label: 'Dashboard', href: '/faculty/dashboard', icon: LayoutDashboard, match: ['/faculty/dashboard'], exact: true },
+    { label: 'Reviews', href: '/faculty/reviews', icon: ClipboardCheck, match: ['/faculty/reviews'] },
+    { label: 'Teams', href: '/faculty/teams', icon: Users, match: ['/faculty/teams'] },
+    { label: 'Reports', href: '/faculty/reports', icon: FileText, match: ['/faculty/reports'] },
+  ],
   ADMIN: [
     { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard, match: ['/admin/dashboard'], exact: true },
     { label: 'Teams', href: '/admin/teams', icon: Users, match: ['/admin/teams'] },

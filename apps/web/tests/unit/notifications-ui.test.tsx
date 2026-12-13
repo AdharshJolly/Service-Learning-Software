@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -43,6 +43,22 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 describe('NotificationCenter', () => {
+  it('filters to student actions and restores the filtered inbox and focus on Back', async () => {
+    setState({ items: [
+      item('review', { type: 'WEEKLY_UPDATE_REVISION_REQUESTED', metadata: { weekNumber: 4 }, title: 'Revise week 4' }),
+      item('visit', { type: 'FIELD_VISIT_RECORDED', title: 'Visit recorded' }),
+    ] });
+    const user = userEvent.setup();
+    render(<NotificationCenter role="STUDENT" />);
+    await user.click(screen.getByTestId('notification-bell'));
+    await user.click(screen.getByRole('button', { name: 'Action needed' }));
+    expect(screen.queryByText('Visit recorded')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Revise week 4/ }));
+    expect(h.push).toHaveBeenCalledWith('/student/progress#week-4');
+    fireEvent.popState(window);
+    expect(screen.getByRole('button', { name: 'Action needed' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(screen.getByRole('button', { name: /Revise week 4/ })).toHaveFocus());
+  });
   it('starts and stops the store, shows no badge when nothing is unread', () => {
     const { unmount } = render(<NotificationCenter role="STUDENT" />);
     expect(h.store.start).toHaveBeenCalled();

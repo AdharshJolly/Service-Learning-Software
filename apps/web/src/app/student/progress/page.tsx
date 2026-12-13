@@ -15,6 +15,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
 import { ChevronDown, MessageSquareText } from 'lucide-react';
 import { formatDateOnly, formatWeekDeadline, formatWeekLabel, formatWeekRange } from '@/lib/datetime';
+import { OfflineStudentButton } from '@/components/field-work/offline-student-button';
 
 const DRAFT_FIELDS = ['summary', 'workCompleted', 'challenges', 'nextSteps'] as const;
 
@@ -109,14 +110,23 @@ export default function StudentProgressPage() {
         action,
       });
 
-      try { sessionStorage.removeItem(draftKey(data.userId, data.teamId, weekNumber)); } catch { /* Storage can be unavailable. */ }
+      const key = draftKey(data.userId, data.teamId, weekNumber);
+      // Only drop the local draft this request actually sent; newer edits (another tab) stay.
+      try {
+        const stored = JSON.parse(localStorage.getItem(key) ?? 'null');
+        const sent = DRAFT_FIELDS.every((name) => stored?.fields?.[name] === fd.get(name));
+        if (!stored || sent) localStorage.removeItem(key);
+      } catch { /* Storage can be unavailable. */ }
+      try { sessionStorage.removeItem(key); } catch { /* Storage can be unavailable. */ }
       setData((current) => current && ({
         ...current,
         updates: [...current.updates.filter((item) => item.id !== update.id), update],
       }));
       setNotice({ weekNumber, text: action === 'DRAFT' ? 'Draft saved.' : 'Update submitted for review.', saved: true });
     } catch (err: unknown) {
-      setNotice({ weekNumber, text: err instanceof Error ? err.message : 'Could not save the update' });
+      setNotice({ weekNumber, text: err instanceof TypeError
+        ? 'Connection interrupted. Your changes are still in this form. Reconnect and try again.'
+        : err instanceof Error ? err.message : 'Could not save the update' });
       if (err instanceof ApiError && err.status === 409) {
         // The update changed under us (e.g. a teammate submitted it): show the current server state.
         const updatesData = await api.getWeeklyUpdates(data.teamId).catch(() => null);
@@ -137,7 +147,8 @@ export default function StudentProgressPage() {
 
   const currentWeekNumber = data.weeks[0]?.weekNumber;
   const linkedWeek = data.weeks.find((week) => targetAnchor === `#week-${week.weekNumber}`);
-  const firstOpenWeek = (linkedWeek ?? data.weeks[0])?.weekNumber;
+  const revisionWeek = data.weeks.find((week) => data.updates.some((update) => update.weekNumber === week.weekNumber && update.status === 'NEEDS_REVISION'));
+  const firstOpenWeek = (linkedWeek ?? revisionWeek ?? data.weeks[0])?.weekNumber;
   const reviewsByUpdate = new Map<string, FacultyReview[]>();
   for (const review of [...data.reviews].sort((a, b) =>
     Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id.localeCompare(a.id)
@@ -150,7 +161,7 @@ export default function StudentProgressPage() {
 
   return (
     <div className="space-y-2">
-      <PageHeader title="Weekly progress" />
+      <PageHeader title="Weekly progress"><OfflineStudentButton /></PageHeader>
 
       <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div>
@@ -267,23 +278,58 @@ function WeekReport({ week, current, update, reviews, initiallyOpen, linked, sto
   const savedVersion = update?.updatedAt ?? null;
   const [open, setOpen] = useState(initiallyOpen);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [localDraft, setLocalDraft] = useState<'saved' | 'restored' | 'unavailable' | null>(null);
+  const conflictKey = `${storageKey}:conflict`;
+  const [conflict, setConflict] = useState<Record<string, string> | null>(null);
 
   useEffect(() => {
     const form = formRef.current;
     if (!form || isLocked) return;
+    setLocalDraft(null);
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(storageKey); } catch { /* Try the previous storage on this tab. */ }
     try {
-      const raw = sessionStorage.getItem(storageKey);
-      if (!raw) return;
-      const cached = JSON.parse(raw);
-      if (cached.version !== savedVersion) return;
+      const cached = raw ? JSON.parse(raw) : JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
+      if (!cached || (raw && cached.weekStart !== week.start)) return;
+      if (cached.version !== savedVersion) {
+        // The saved report changed since this draft was made. Keep the old text so autosave cannot overwrite it.
+        try { localStorage.setItem(conflictKey, JSON.stringify(cached.fields ?? {})); } catch { /* Storage can be unavailable. */ }
+        setConflict(cached.fields ?? null);
+        return;
+      }
       for (const name of DRAFT_FIELDS) {
         const field = form.elements.namedItem(name);
         if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && typeof cached.fields?.[name] === 'string') {
           field.value = cached.fields[name];
         }
       }
+      setLocalDraft('restored');
     } catch { /* Storage may be unavailable. */ }
-  }, [isLocked, savedVersion, storageKey]);
+  }, [isLocked, savedVersion, storageKey, conflictKey, week.start]);
+
+  useEffect(() => {
+    try {
+      const kept = JSON.parse(localStorage.getItem(conflictKey) ?? 'null');
+      if (kept && typeof kept === 'object') setConflict(kept);
+    } catch { /* Storage can be unavailable. */ }
+  }, [conflictKey]);
+
+  function dropConflict() {
+    try { localStorage.removeItem(conflictKey); } catch { /* Storage can be unavailable. */ }
+    setConflict(null);
+  }
+
+  function restoreConflict() {
+    const form = formRef.current;
+    if (form && conflict) {
+      for (const name of DRAFT_FIELDS) {
+        const field = form.elements.namedItem(name);
+        if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && typeof conflict[name] === 'string') field.value = conflict[name];
+      }
+      form.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    dropConflict();
+  }
 
   function validateField(event: React.FormEvent<HTMLFormElement>) {
     const field = event.target;
@@ -355,8 +401,11 @@ function WeekReport({ week, current, update, reviews, initiallyOpen, linked, sto
               const formData = new FormData(event.currentTarget);
               try {
                 const fields = Object.fromEntries(DRAFT_FIELDS.map((name) => [name, formData.get(name)]));
-                sessionStorage.setItem(storageKey, JSON.stringify({ version: savedVersion, fields }));
-              } catch { /* Saving to the server remains available. */ }
+                localStorage.setItem(storageKey, JSON.stringify({ version: savedVersion, weekStart: week.start, fields }));
+                setLocalDraft('saved');
+              } catch {
+                setLocalDraft('unavailable');
+              }
               const field = event.target;
               if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && fieldErrors[field.name]) {
                 setFieldErrors((errors) => ({ ...errors, [field.name]: field.validationMessage }));
@@ -368,6 +417,20 @@ function WeekReport({ week, current, update, reviews, initiallyOpen, linked, sto
             }}
           >
             <input type="hidden" name="weekNumber" value={week.weekNumber} />
+            <p role="status" className="text-caption text-foreground-muted">
+              {localDraft === 'restored' ? 'Restored unsent changes from this browser.'
+                : localDraft === 'saved' ? 'Changes kept in this browser. Save draft to share them with your team.'
+                : localDraft === 'unavailable' ? 'This browser could not keep your edits. Save a draft before leaving.'
+                : 'Save draft to keep work for your team. Submit when it’s ready for faculty review.'}
+            </p>
+
+            {conflict && (
+              <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface-sunken p-3 text-sm">
+                <p className="flex-1">This report changed since you started editing offline. Your earlier unsent text is kept on this device.</p>
+                <Button type="button" variant="outline" size="sm" onClick={restoreConflict}>Use my earlier text</Button>
+                <Button type="button" variant="ghost" size="sm" onClick={dropConflict}>Discard it</Button>
+              </div>
+            )}
 
             {late && (
               <p className="text-sm text-foreground-muted">This week has ended. You can still file it, and it will show as Late.</p>

@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
 import { Section } from '@/components/layout/section';
+import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
 
 type Member = { id: string; name: string; rollNumber: string };
 type Target = { id: string; name: string; fill: TeamFill };
@@ -16,7 +17,7 @@ type Target = { id: string; name: string; fill: TeamFill };
 const STATUS_BADGE = { PENDING: 'warning', APPROVED: 'success', REJECTED: 'danger', CANCELLED: 'neutral' } as const;
 
 /** A member picked from the roster; the nonce lets the same student be picked twice in a row. */
-export type ChangeRequestPreselect = { studentId: string; nonce: number };
+export type ChangeRequestPreselect = { studentId: string; nonce: number; opener?: HTMLButtonElement };
 
 /**
  * Faculty view: ask the admin to move a student to another team, and track those requests. Faculty never edit rosters directly.
@@ -36,7 +37,8 @@ export function ChangeRequestsPanel({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loaded, setLoaded] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const targetRef = useRef<HTMLSelectElement>(null);
 
   const load = useCallback(async () => {
@@ -53,37 +55,31 @@ export function ChangeRequestsPanel({
 
   useEffect(() => { load(); }, [load]);
 
-  const pendingFor = new Set(requests.filter((r) => r.status === 'PENDING').map((r) => r.student.id));
-  const eligible = members.filter((m) => !pendingFor.has(m.id));
-
-  // A roster "Request team change" click: fill in the student, bring the form into view and move focus to the next field.
-  const preselectNonce = preselect?.nonce;
-  // Wait until the requests have loaded, or a student with a pending request would look eligible.
+  const selected = members.find((m) => m.id === studentId);
+  const pending = requests.some((request) => request.status === 'PENDING' && request.student.id === studentId);
+  const pendingMemberExists = members.some((m) => m.id === preselect?.studentId);
   useEffect(() => {
-    if (!preselect || !loaded) return;
-    const member = members.find((m) => m.id === preselect.studentId);
-    if (!member) return;
-    if (pendingFor.has(member.id)) {
-      setNotice(`${member.name} already has a pending request. Cancel it below to send a new one.`);
-    } else {
-      setNotice('');
-      setStudentId(member.id);
-    }
-    rootRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
-    targetRef.current?.focus();
-    // Runs once per click (or once the first load finishes); pendingFor and members are read at that moment on purpose.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preselectNonce, loaded]);
+    if (!preselect || !pendingMemberExists) return;
+    opener.current = preselect.opener ?? null;
+    setStudentId(preselect.studentId);
+    setToTeamId('');
+    setReason('');
+    setOpen(true);
+  }, [preselect, pendingMemberExists]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy || !loaded || pending || !selected || !toTeamId || reason.trim().length < 3) return;
     setBusy(true);
     setError('');
     try {
       await api.createTeamChangeRequest({ studentId, toTeamId, reason: reason.trim() });
       setStudentId(''); setToTeamId(''); setReason('');
+      setOpen(false);
+      setNotice('Team change request sent.');
       // The create response is only { id, status }; refetch the list for the full row. Target fills are unchanged by a request.
-      setRequests((await api.getMyTeamChangeRequests()).requests);
+      try { setRequests((await api.getMyTeamChangeRequests()).requests); }
+      catch { setError('The request was sent. Refresh to see it in the request history.'); }
     } catch (err: unknown) {
       setError(err instanceof ApiError ? err.message : 'Could not send the request.');
     } finally {
@@ -102,31 +98,47 @@ export function ChangeRequestsPanel({
   }
 
   return (
-    <div data-testid="change-requests" ref={rootRef} className="scroll-mt-4">
-      <Section title="Team change requests" description="Ask the admin to move a student. Only the admin changes teams.">
+    <div data-testid="change-requests" className="min-w-0 rounded-xl border border-border bg-surface p-4">
+      <Section title="Team change requests" description="Track requests you have sent across your teams.">
         <div className="space-y-4">
-          {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-          {notice && <InlineAlert tone="warning">{notice}</InlineAlert>}
-          <form onSubmit={submit} className="max-w-prose space-y-3">
-            <Field label="Student">
-              <Select value={studentId} onChange={(e) => { setStudentId(e.target.value); setNotice(''); }} required>
-                <option value="">Choose a student</option>
-                {eligible.map((m) => <option key={m.id} value={m.id}>{m.name} ({m.rollNumber})</option>)}
-              </Select>
-            </Field>
-            <Field label="Move to">
-              <Select ref={targetRef} value={toTeamId} onChange={(e) => setToTeamId(e.target.value)} required>
-                <option value="">Choose a team</option>
-                {targets.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name} ({t.fill.size} / {t.fill.max}{t.fill.full ? ', full' : ''})</option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Reason">
-              <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} required />
-            </Field>
-            <Button type="submit" size="sm" loading={busy} disabled={!studentId || !toTeamId || reason.trim().length < 3}>Send request</Button>
-          </form>
+          {!open && error && <InlineAlert tone="danger">{error}</InlineAlert>}
+          {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
+          {loaded && !error && requests.length === 0 && <p className="text-sm text-foreground-muted">No requests sent yet.</p>}
+          <Dialog open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
+            <DialogContent title="Request a move" description="Choose a destination and explain the request to the coordinator."
+              onOpenAutoFocus={(event) => { if (targetRef.current) { event.preventDefault(); targetRef.current.focus(); } }}
+              onCloseAutoFocus={(event) => { if (opener.current?.isConnected) { event.preventDefault(); opener.current.focus(); } }}>
+              <div className="space-y-4">
+                {selected && <p className="text-sm font-semibold">{selected.name} · {selected.rollNumber}</p>}
+                {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+                {pending ? (
+                  <InlineAlert tone="warning">{selected?.name} already has a pending request. Cancel it in request history before sending another.</InlineAlert>
+                ) : !loaded ? (
+                  <p role="status">Loading destination teams…</p>
+                ) : targets.length === 0 ? (
+                  <p className="text-sm text-foreground-muted">There are no other teams available in this cycle.</p>
+                ) : (
+                  <form onSubmit={submit} className="space-y-4">
+                    <Field label="Move to">
+                      <Select ref={targetRef} value={toTeamId} onChange={(e) => setToTeamId(e.target.value)} required disabled={busy} className="[&_option]:bg-surface [&_option]:text-foreground">
+                        <option value="">Choose a team</option>
+                        {targets.map((t) => (
+                          <option key={t.id} value={t.id}>{t.name} · {t.fill.size} of {t.fill.max} places filled{t.fill.full ? ' · Full' : ''}</option>
+                        ))}
+                      </Select>
+                    </Field>
+                    <Field label="Reason">
+                      <Textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} required disabled={busy} />
+                    </Field>
+                    <DialogFooter>
+                      <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>Cancel</Button>
+                      <Button type="submit" loading={busy} disabled={busy || !toTeamId || reason.trim().length < 3}>Send request</Button>
+                    </DialogFooter>
+                  </form>
+                )}
+              </div>
+            </DialogContent>
+          </Dialog>
           {requests.length > 0 && (
             <div className="space-y-2">
               <h3 className="text-sm font-medium text-foreground">My requests, all teams</h3>

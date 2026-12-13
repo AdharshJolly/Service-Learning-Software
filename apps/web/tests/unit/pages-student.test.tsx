@@ -72,6 +72,7 @@ const review = (over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
+  localStorage.clear();
   window.location.hash = '';
   mockApi.getMe.mockResolvedValue({ user: { id: 'stu1', teamId: 't1', profile: { name: 'Asha Rao' } } });
 });
@@ -214,6 +215,23 @@ describe('StudentProgressPage', () => {
     render(<StudentProgressPage />);
     await screen.findByTestId('week-report-1');
     await waitFor(() => expect(field('summary').value).toBe('Cached summary'));
+  });
+
+  it('recovers unsent changes across visits after an interrupted draft save', async () => {
+    progress([week(1)], [update({ status: 'DRAFT' })]);
+    mockApi.saveWeeklyUpdate.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const user = userEvent.setup();
+    const page = render(<StudentProgressPage />);
+    await screen.findByTestId('week-report-1');
+    await user.clear(field('summary'));
+    await user.type(field('summary'), 'Work done today');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    expect(await screen.findByText(/Connection interrupted/)).toBeInTheDocument();
+    page.unmount();
+    sessionStorage.clear();
+    render(<StudentProgressPage />);
+    expect(await screen.findByText('Restored unsent changes from this browser.')).toBeInTheDocument();
+    expect(field('summary')).toHaveValue('Work done today');
   });
 });
 

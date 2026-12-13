@@ -1,5 +1,7 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
 import { api, ApiError, type MonitoringWeeklyRow, type TeamMonitoring, type WeeklyProgress } from '@/lib/api';
 import { useParams, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -18,6 +20,13 @@ import { ReportPanel } from '@/components/reports/report-panel';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType, STATUS_REGISTRY } from '@/components/ui/status-badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/data/tabs';
+import { facultyAttentionAction, facultyAttentionTarget } from '@/lib/faculty-attention';
+
+const TEAM_SECTIONS = [
+  ['overview', 'Overview'], ['project-review', 'Project'], ['weekly-progress', 'Weekly progress'],
+  ['field-visits', 'Field visits'], ['team-roster', 'Roster'], ['team-report', 'Reports'],
+] as const;
 
 const statusLabel = (s: string) => STATUS_REGISTRY[s as StatusType]?.label ?? s;
 
@@ -31,7 +40,7 @@ type MonitoringProject = NonNullable<TeamMonitoring['project']>;
 function anchorFallback(anchor: string): string {
   if (anchor.startsWith('visit-')) return 'field-visits';
   if (anchor.startsWith('week-') || anchor.startsWith('update-')) return 'weekly-progress';
-  return '';
+  return TEAM_SECTIONS.find(([id]) => id === anchor)?.[0] ?? 'overview';
 }
 
 function plural(count: number, noun: string): string {
@@ -56,9 +65,11 @@ function AttentionPanel({ attention }: Readonly<{ attention: TeamMonitoring['att
         ) : (
           <ul className="divide-y divide-border border-y border-border">
             {attention.map((a, i) => (
-              <li key={`${a.code}-${a.weekNumber ?? i}`} data-testid="attention-item" data-code={a.code} className="py-3 text-sm">
-                <span className="font-medium text-foreground">{a.message}</span>
-                {a.since ? <span className="text-foreground-muted">, since {fmtDate(a.since)}</span> : null}
+              <li key={`${a.code}-${a.weekNumber ?? i}`} data-testid="attention-item" data-code={a.code} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-sm">
+                <p className="min-w-0 break-words font-medium">{a.message}{a.since && <span className="font-normal text-foreground-muted"> · Since {fmtDate(a.since)}</span>}</p>
+                <a href={facultyAttentionTarget(a.weekNumber)} className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary-text hover:underline">
+                  {facultyAttentionAction(a.code).label}<ArrowRight className="size-4" aria-hidden="true" />
+                </a>
               </li>
             ))}
           </ul>
@@ -199,9 +210,9 @@ function TeamSection({
   members,
   faculty,
   onRequestChange,
-}: Readonly<{ members: TeamMonitoring['members']; faculty: TeamMonitoring['faculty']; onRequestChange: (studentId: string) => void }>) {
+}: Readonly<{ members: TeamMonitoring['members']; faculty: TeamMonitoring['faculty']; onRequestChange: (studentId: string, opener: HTMLButtonElement) => void }>) {
   return (
-    <Section title="Team" description={plural(members.length, 'member')}>
+    <Section title="Team" description={plural(members.length, 'member')} className="min-w-0">
       <div data-testid="team-members">
         {members.length === 0 ? (
           <p className="text-sm text-foreground-muted">No members assigned.</p>
@@ -225,8 +236,8 @@ function TeamSection({
                   <TableCell>{m.rollNumber}</TableCell>
                   <TableCell>{m.className ?? ''}</TableCell>
                   <TableCell className="text-right">
-                    <Button size="sm" variant="ghost" aria-label={`Request team change for ${m.name}`} onClick={() => onRequestChange(m.id)}>
-                      Request team change
+                    <Button size="sm" variant="ghost" aria-label={`Request team change for ${m.name}`} onClick={(event) => onRequestChange(m.id, event.currentTarget)}>
+                      Request move
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -278,11 +289,14 @@ function ReviewForm({ submitting, error, onSubmit, onCancel }: Readonly<{
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void;
   onCancel: () => void;
 }>) {
+  const remarksRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { remarksRef.current?.focus(); }, []);
   return (
     <form onSubmit={onSubmit} className="space-y-4 border-l-2 border-border-strong pl-4">
       <h4 className="text-h3 text-foreground">Provide feedback</h4>
       <Field label="Remarks">
         <Textarea
+          ref={remarksRef}
           name="remarks"
           required
           disabled={submitting}
@@ -307,6 +321,7 @@ function ReviewForm({ submitting, error, onSubmit, onCancel }: Readonly<{
 
 type WeeklyRowProps = Readonly<{
   row: MonitoringWeeklyRow;
+  selected: boolean;
   reviewingId: string | null;
   submitting: boolean;
   reviewError: string | null;
@@ -315,13 +330,13 @@ type WeeklyRowProps = Readonly<{
   onSubmitReview: (e: React.FormEvent<HTMLFormElement>, updateId: string) => void;
 }>;
 
-function WeeklyRow({ row, reviewingId, submitting, reviewError, onStartReview, onCancelReview, onSubmitReview }: WeeklyRowProps) {
+function WeeklyRow({ row, selected, reviewingId, submitting, reviewError, onStartReview, onCancelReview, onSubmitReview }: WeeklyRowProps) {
   const { update, review, week, progress, late } = row;
   const open = Date.parse(week.end) >= Date.now();
   const submittedNote = update?.submittedAt ? `, submitted ${fmtDateTime(update.submittedAt)}` : '';
   const note = WEEK_NOTES[progress];
   return (
-    <div id={`week-${week.weekNumber}`} tabIndex={-1} data-testid="weekly-row" data-progress={progress} data-late={late ? 'true' : 'false'} className="scroll-mt-4 space-y-5 py-5">
+    <div id={`week-${week.weekNumber}`} hidden={!selected} tabIndex={-1} data-testid="weekly-row" data-progress={progress} data-late={late ? 'true' : 'false'} className="min-w-0 scroll-mt-4 space-y-5 rounded-xl border border-border bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1.5">
           <h3 className="text-h3 text-foreground">{formatWeekLabel(week.weekNumber)}</h3>
@@ -369,7 +384,7 @@ function fieldWorkDescription(fieldWork: TeamMonitoring['fieldWork']): string {
   return `${plural(fieldWork.visitCount, 'visit')}, ${plural(fieldWork.evidenceCount, 'evidence file')}${last}. Read-only.`;
 }
 
-function FieldVisitsSection({ fieldWork }: Readonly<{ fieldWork: TeamMonitoring['fieldWork'] }>) {
+function FieldVisitsSection({ fieldWork, anchor }: Readonly<{ fieldWork: TeamMonitoring['fieldWork']; anchor: string }>) {
   const { recentVisits, visitCount } = fieldWork;
   return (
     <Section id="field-visits" tabIndex={-1} className="scroll-mt-4" title="Field visits and evidence" description={fieldWorkDescription(fieldWork)}>
@@ -386,7 +401,10 @@ function FieldVisitsSection({ fieldWork }: Readonly<{ fieldWork: TeamMonitoring[
                 </div>
                 <p className="max-w-prose whitespace-pre-wrap text-sm text-foreground">{v.purpose}</p>
                 {v.outcome && <p className="max-w-prose whitespace-pre-wrap border-l-2 border-border-strong pl-3 text-sm text-foreground-muted">{v.outcome}</p>}
-                <EvidenceList evidence={v.evidence} />
+                <details open={anchor === `visit-${v.id}` || undefined} className="rounded-lg border border-border bg-surface">
+                  <summary className="min-h-11 cursor-pointer px-3 py-2.5 font-semibold text-primary-text">Evidence ({v.evidence.length})</summary>
+                  <div className="border-t border-border p-3"><EvidenceList evidence={v.evidence} /></div>
+                </details>
               </li>
             ))}
           </ul>
@@ -428,6 +446,7 @@ export default function FacultyTeamMonitoringPage() {
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [location, setLocation] = useState({ anchor: '', focus: false });
 
   const [rejectingProject, setRejectingProject] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
@@ -447,24 +466,31 @@ export default function FacultyTeamMonitoringPage() {
 
   useEffect(() => { load(); }, [load]);
 
+  useEffect(() => {
+    const readLocation = () => setLocation({ anchor: window.location.hash.slice(1), focus: true });
+    readLocation();
+    window.addEventListener('hashchange', readLocation);
+    return () => window.removeEventListener('hashchange', readLocation);
+  }, [teamId]);
+
+  const linkedUpdate = location.anchor.startsWith('update-')
+    ? data?.weekly.weeks.find((item) => item.update?.id === location.anchor.slice(7))
+    : undefined;
+  const anchor = linkedUpdate ? `week-${linkedUpdate.week.weekNumber}` : location.anchor;
+  const activeSection = anchorFallback(anchor);
   const loadedTeamId = data?.team.id;
   useEffect(() => {
-    const focusTarget = () => {
-      if (!loadedTeamId) return;
-      const requested = window.location.hash.slice(1);
-      const row = requested.startsWith('update-')
-        ? data?.weekly.weeks.find((item) => item.update?.id === requested.slice(7))
-        : undefined;
-      const anchor = row ? `week-${row.week.weekNumber}` : requested;
-      const fallback = anchorFallback(anchor);
-      const target = document.getElementById(anchor) ?? document.getElementById(fallback);
-      target?.focus({ preventScroll: true });
-      target?.scrollIntoView({ block: 'start' });
-    };
-    focusTarget();
-    window.addEventListener('hashchange', focusTarget);
-    return () => window.removeEventListener('hashchange', focusTarget);
-  }, [loadedTeamId, data?.weekly.weeks]);
+    if (!loadedTeamId || !location.focus || !anchor) return;
+    if (document.querySelector('[role="dialog"]')) return;
+    const target = document.getElementById(anchor) ?? document.getElementById(activeSection);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'start' });
+  }, [loadedTeamId, location, anchor, activeSection]);
+
+  function showSection(nextAnchor: string) {
+    if (window.location.hash !== `#${nextAnchor}`) window.history.pushState(null, '', `#${nextAnchor}`);
+    setLocation({ anchor: nextAnchor, focus: false });
+  }
 
   async function handleReviewSubmit(e: React.FormEvent<HTMLFormElement>, updateId: string) {
     e.preventDefault();
@@ -518,18 +544,42 @@ export default function FacultyTeamMonitoringPage() {
   const cycle = data.team.cycle;
   const transitions: string[] = data.availableTransitions;
   const cycleSuffix = cycle ? `, ${cycle.name} (${cycle.academicYear})` : '';
+  const weeks = [...weekly.weeks].sort((a, b) => b.week.weekNumber - a.week.weekNumber);
+  const openReview = weeks.find((row) => row.update?.id === reviewingId)?.week.weekNumber;
+  const selectedWeek = weeks.find(({ week }) => anchor === `week-${week.weekNumber}`)?.week.weekNumber
+    ?? openReview ?? (weeks.find((row) => row.progress === 'SUBMITTED') ?? weeks[0])?.week.weekNumber;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-5">
       <PageHeader
         title={data.team.name}
         description={`Monitoring${cycleSuffix}`}
-      />
+      >
+        <Link href="/faculty/reviews" className="inline-flex min-h-11 items-center font-semibold text-primary-text hover:underline">Review queue</Link>
+      </PageHeader>
 
-      <AttentionPanel attention={data.attention} />
-
-      <div className="grid grid-cols-1 gap-x-12 gap-y-8 2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <div className="space-y-8">
+      <Tabs value={activeSection} activationMode="manual" onValueChange={showSection}>
+        <TabsList aria-label="Team sections" className="grid h-auto grid-cols-2 gap-1 rounded-xl border border-border bg-surface p-1.5 sm:grid-cols-3 lg:grid-cols-6">
+          {TEAM_SECTIONS.map(([id, title]) => (
+            <TabsTrigger key={id} value={id} className="h-auto min-h-11 min-w-0 justify-center whitespace-normal rounded-lg border-b-0 px-2 py-2 text-center data-[state=active]:bg-selected">
+              {title}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="overview" forceMount hidden={activeSection !== 'overview'}>
+          <div id="overview" tabIndex={-1} className="space-y-5">
+            <dl className="grid gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3">
+              <div className="bg-surface p-4"><dt className="text-caption text-foreground-muted">Project status</dt><dd className="mt-1 font-semibold">{project ? <StatusBadge status={project.status} /> : 'No project yet'}</dd></div>
+              <div className="bg-surface p-4"><dt className="text-caption text-foreground-muted">Waiting for review</dt><dd className="mt-1 font-semibold">{weekly.summary.submitted}</dd></div>
+              <div className="bg-surface p-4"><dt className="text-caption text-foreground-muted">Field visits recorded</dt><dd className="mt-1 font-semibold">{fieldWork.visitCount}</dd></div>
+            </dl>
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+              <div className="rounded-xl border border-border bg-surface p-4 sm:p-5"><AttentionPanel attention={data.attention} /></div>
+              <div className="rounded-xl border border-border bg-surface p-4 sm:p-5"><RecentActivitySection activity={data.recentActivity} /></div>
+            </div>
+          </div>
+        </TabsContent>
+        <TabsContent value="project-review" forceMount hidden={activeSection !== 'project-review'}>
           <ProjectSection
             project={project}
             community={community}
@@ -543,32 +593,52 @@ export default function FacultyTeamMonitoringPage() {
             onCancelReject={() => { setRejectingProject(false); setRejectReason(''); }}
           />
 
-          <TeamSection
+        </TabsContent>
+        <TabsContent value="team-roster" forceMount hidden={activeSection !== 'team-roster'}>
+          <div id="team-roster" tabIndex={-1} className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            <TeamSection
             members={data.members}
             faculty={data.faculty}
-            onRequestChange={(studentId) => setRequestFor((prev) => ({ studentId, nonce: (prev?.nonce ?? 0) + 1 }))}
+            onRequestChange={(studentId, opener) => setRequestFor((prev) => ({ studentId, opener, nonce: (prev?.nonce ?? 0) + 1 }))}
           />
 
-          <ChangeRequestsPanel teamId={teamId} members={data.members} preselect={requestFor} />
+            <ChangeRequestsPanel teamId={teamId} members={data.members} preselect={requestFor} />
+          </div>
+        </TabsContent>
+        <TabsContent value="team-report" forceMount hidden={activeSection !== 'team-report'}>
+          <div id="team-report" tabIndex={-1}>
+            <ReportPanel testId="team-report-panel" title="Team report" description="Download a dated snapshot of this team's project, progress and fieldwork." scope={{ reportType: 'TEAM', teamId }} />
+          </div>
+        </TabsContent>
 
-          <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId }} />
-        </div>
-
-        <div className="space-y-8">
+        <TabsContent value="weekly-progress" forceMount hidden={activeSection !== 'weekly-progress'}>
           <Section id="weekly-progress" tabIndex={-1} className="scroll-mt-4" title="Weekly progress" description={weeklyDescription(weekly.summary)}>
             {weekly.weeks.length === 0 ? (
               <EmptyState title="No weeks yet" description="Weekly updates appear here once the project is In progress." />
             ) : (
-              <div className="divide-y divide-border border-y border-border">
-                {weekly.weeks.map((row) => (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Field label="Reporting week" className="w-full sm:max-w-72">
+                    <Select value={selectedWeek} onChange={(event) => showSection(`week-${event.target.value}`)}>
+                      {weeks.map(({ week, progress }) => (
+                        <option key={week.weekNumber} value={week.weekNumber}>{formatWeekLabel(week.weekNumber)} · {progress === 'SUBMITTED' ? 'Awaiting review' : statusLabel(progress === 'NOT_STARTED' ? 'Not started' : progress === 'MISSING' ? 'Missing' : progress)}</option>
+                      ))}
+                    </Select>
+                  </Field>
+                  {openReview !== undefined && openReview !== selectedWeek && (
+                    <a href={`#week-${openReview}`} className="inline-flex min-h-11 items-center font-semibold text-primary-text hover:underline">Return to open review</a>
+                  )}
+                </div>
+                {weeks.map((row) => (
                   <WeeklyRow
                     key={row.week.weekNumber}
                     row={row}
+                    selected={row.week.weekNumber === selectedWeek}
                     reviewingId={reviewingId}
                     submitting={submitting}
                     reviewError={reviewError}
-                    onStartReview={(updateId) => { setReviewingId(updateId); setReviewError(null); }}
-                    onCancelReview={() => setReviewingId(null)}
+                    onStartReview={(updateId) => { showSection(`week-${row.week.weekNumber}`); setReviewingId(updateId); setReviewError(null); }}
+                    onCancelReview={() => { setReviewingId(null); document.getElementById(`week-${row.week.weekNumber}`)?.focus(); }}
                     onSubmitReview={handleReviewSubmit}
                   />
                 ))}
@@ -576,11 +646,11 @@ export default function FacultyTeamMonitoringPage() {
             )}
           </Section>
 
-          <FieldVisitsSection fieldWork={fieldWork} />
-
-          <RecentActivitySection activity={data.recentActivity} />
-        </div>
-      </div>
+        </TabsContent>
+        <TabsContent value="field-visits" forceMount hidden={activeSection !== 'field-visits'}>
+          <FieldVisitsSection fieldWork={fieldWork} anchor={anchor} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

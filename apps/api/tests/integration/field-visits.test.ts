@@ -26,6 +26,16 @@ const visitRows = (projectId: string) => rows<{ id: string; title: string; creat
 const MISSING = '00000000-0000-4000-8000-0000000fffff';
 
 describe('create: validation', () => {
+  it('replays an offline visit with the same client ID exactly once', async () => {
+    const clientId = crypto.randomUUID();
+    const body = visitBody({ clientId });
+    const [first, retry] = await Promise.all([create(studentA, FX.projectA, body), create(studentA, FX.projectA, body)]);
+    expect(first.status).toBe(200);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(await first.json());
+    expect((await visitRows(FX.projectA)).map(({ id }) => id)).toEqual([clientId]);
+    expect((await create(studentB, FX.projectB, body)).status).toBe(409);
+  });
   it('records a visit owned by the project, attributed to the session student (never to a body field)', async () => {
     const res = await create(studentA, FX.projectA, visitBody({ outcome: '  Agreed on a schedule ' }));
     expect(res.status).toBe(200);

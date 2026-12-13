@@ -128,7 +128,7 @@ test.describe('faculty', () => {
     const foreign = await apiFetch(page, `/api/weekly-updates/${IDS.updateB}/review`, { method: 'POST', csrf, body: { remarks: 'x', status: 'REVIEWED' } });
     expect(foreign.status).toBe(403);
 
-    await page.goto(`/faculty/teams/${IDS.teamA}`);
+    await page.goto(`/faculty/teams/${IDS.teamA}#weekly-progress`);
     await expect(page.getByText('Please review me')).toBeVisible();
     await page.getByTestId('weekly-row').filter({ hasText: 'Please review me' }).getByRole('button', { name: 'Review', exact: true }).click();
     await page.getByLabel('Remarks').fill('Well done');

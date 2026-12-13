@@ -54,13 +54,13 @@ jobs:
       - if: steps.changes.outputs.code == 'true'
         run: cd apps/web && bun run lint
       - if: steps.changes.outputs.code == 'true'
-        run: cd apps/web && bun run test:unit
+        run: cd apps/web && bun run test:unit --coverage
       - if: steps.changes.outputs.code == 'true'
         run: cd packages/db && bun run src/migrate.ts
       # Storage contract tests run against a dedicated Cloudflare R2 test bucket (same backend as staging/production).
       # The secrets are scoped to this step only, not the whole job.
       - if: steps.changes.outputs.code == 'true'
-        run: cd apps/api && bun run test
+        run: cd apps/api && bun run test --coverage
         env:
           TEST_S3_ENDPOINT: ${{ secrets.TEST_S3_ENDPOINT }}
           TEST_S3_BUCKET: ${{ secrets.TEST_S3_BUCKET }}

@@ -242,20 +242,20 @@ describe('ChangeRequestsPanel', () => {
     { id: 's2', name: 'Ben Roy', rollNumber: '2302' },
   ];
 
-  it('submits a request and clears the form', async () => {
+  it('opens from the roster and closes after sending', async () => {
     mockApi.getMyTeamChangeRequests.mockResolvedValue({ requests: [] });
     mockApi.getChangeTargets.mockResolvedValue({
       teams: [{ id: 't2', name: 'Beta', fill: { ...fill, full: true } }],
     });
     mockApi.createTeamChangeRequest.mockResolvedValue({});
     const user = userEvent.setup();
-    render(<ChangeRequestsPanel teamId="t1" members={members} />);
-
-    const send = screen.getByRole('button', { name: 'Send request' }) as HTMLButtonElement;
+    const { rerender } = render(<ChangeRequestsPanel teamId="t1" members={members} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    rerender(<ChangeRequestsPanel teamId="t1" members={members} preselect={{ studentId: 's1', nonce: 1 }} />);
+    const send = await screen.findByRole('button', { name: 'Send request' }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);
     await screen.findByRole('option', { name: /Beta/ });
 
-    await user.selectOptions(screen.getByLabelText('Student'), 's1');
     await user.selectOptions(screen.getByLabelText('Move to'), 't2');
     await user.type(screen.getByLabelText('Reason'), '  Better fit  ');
     expect(send.disabled).toBe(false);
@@ -264,7 +264,7 @@ describe('ChangeRequestsPanel', () => {
     await waitFor(() =>
       expect(mockApi.createTeamChangeRequest).toHaveBeenCalledWith({ studentId: 's1', toTeamId: 't2', reason: 'Better fit' }),
     );
-    await waitFor(() => expect((screen.getByLabelText('Reason') as HTMLTextAreaElement).value).toBe(''));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('preselects a roster member, and warns when that member already has a pending request', async () => {
@@ -274,16 +274,16 @@ describe('ChangeRequestsPanel', () => {
     await screen.findByTestId('my-requests');
 
     rerender(<ChangeRequestsPanel teamId="t1" members={members} preselect={{ studentId: 's2', nonce: 1 }} />);
-    await waitFor(() => expect((screen.getByLabelText('Student') as HTMLSelectElement).value).toBe('s2'));
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Ben Roy');
     expect(document.activeElement).toBe(screen.getByLabelText('Move to'));
 
     rerender(<ChangeRequestsPanel teamId="t1" members={members} preselect={{ studentId: 's1', nonce: 2 }} />);
     expect(await screen.findByText(/Asha Rao already has a pending request/)).toBeTruthy();
-    expect((screen.getByLabelText('Student') as HTMLSelectElement).value).toBe('s2');
+    expect(screen.queryByLabelText('Move to')).toBeNull();
 
     // A student outside this roster is ignored.
     rerender(<ChangeRequestsPanel teamId="t1" members={members} preselect={{ studentId: 'nobody', nonce: 3 }} />);
-    expect((screen.getByLabelText('Student') as HTMLSelectElement).value).toBe('s2');
+    expect(screen.queryByLabelText('Move to')).toBeNull();
   });
 
   it('waits for the requests to load before preselecting, so a pending student is not selected', async () => {
@@ -292,7 +292,7 @@ describe('ChangeRequestsPanel', () => {
     // The click arrives with the first render, before the requests have come back.
     render(<ChangeRequestsPanel teamId="t1" members={members} preselect={{ studentId: 's1', nonce: 1 }} />);
     expect(await screen.findByText(/Asha Rao already has a pending request/)).toBeTruthy();
-    expect((screen.getByLabelText('Student') as HTMLSelectElement).value).toBe('');
+    expect(screen.queryByLabelText('Move to')).toBeNull();
   });
 
   it('lists own requests across all teams, hides students with a pending one, and cancels', async () => {
@@ -323,7 +323,7 @@ describe('ChangeRequestsPanel', () => {
     expect(screen.getByText(/Other: Other team to/)).toBeTruthy();
     expect(screen.getByText(/Admin note: Done/)).toBeTruthy();
     expect(screen.queryByRole('option', { name: /Asha Rao/ })).toBeNull();
-    expect(screen.getByRole('option', { name: /Ben Roy/ })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
 
     await user.click(screen.getAllByRole('button', { name: 'Cancel' })[0]);
     await waitFor(() => expect(mockApi.cancelTeamChangeRequest).toHaveBeenCalledWith('a'));
@@ -345,13 +345,13 @@ describe('ChangeRequestsPanel', () => {
     mockApi.cancelTeamChangeRequest.mockRejectedValueOnce(new Error('x'));
     mockApi.createTeamChangeRequest.mockRejectedValueOnce(new Error('y'));
     const user = userEvent.setup();
-    render(<ChangeRequestsPanel teamId="t1" members={members} />);
+    const { rerender } = render(<ChangeRequestsPanel teamId="t1" members={members} />);
     await screen.findByTestId('my-requests');
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByText('Could not cancel the request.')).toBeTruthy();
 
-    await user.selectOptions(screen.getByLabelText('Student'), 's2');
+    rerender(<ChangeRequestsPanel teamId="t1" members={members} preselect={{ studentId: 's2', nonce: 1 }} />);
     await user.selectOptions(screen.getByLabelText('Move to'), 't2');
     await user.type(screen.getByLabelText('Reason'), 'because');
     await user.click(screen.getByRole('button', { name: 'Send request' }));

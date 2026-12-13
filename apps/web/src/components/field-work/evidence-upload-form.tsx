@@ -10,7 +10,7 @@ import { Camera, MapPin, Mic } from 'lucide-react';
 import { GeotagCamera } from './geotag-camera';
 import { AudioRecorderPanel } from './media-recorder';
 import { EVIDENCE_ACCEPT_ATTRIBUTE, EVIDENCE_MAX_BYTES, EVIDENCE_MAX_BYTES_BY_KIND, evidenceKindOfFile, evidenceSizeProblem, formatMegabytes } from '@/lib/api/limits';
-import { api, type EvidenceItem, type LocationSource } from '@/lib/api';
+import { api, ApiError, type EvidenceItem, type LocationSource } from '@/lib/api';
 
 const UNSUPPORTED_TYPE_MESSAGE = 'Only photos (JPEG, PNG, WebP), PDF, video (MP4, MOV, WebM) or audio (WebM, Ogg, MP3, M4A, WAV) files are accepted.';
 
@@ -39,6 +39,8 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
   const captureOpen = cameraOpen || recorderOpen;
   const [uploaded, setUploaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [canRetry, setCanRetry] = useState(false);
+  const [uploadedFile, setUploadedFile] = useState<string | null>(null);
   const [missingCoordinate, setMissingCoordinate] = useState<'latitude' | 'longitude' | null>(null);
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
@@ -61,6 +63,8 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
 
   function checkChosenFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    setCanRetry(false);
+    setUploadedFile(null);
     setError(file ? fileProblem(file) : null);
   }
 
@@ -112,18 +116,34 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
 
     setBusy(true);
     setError(null);
+    setCanRetry(false);
+    setUploadedFile(null);
+    let evidence: EvidenceItem;
     try {
-      const { evidence } = await api.uploadEvidence(visitId, file, {
+      if (!navigator.onLine) throw new TypeError('Offline');
+      ({ evidence } = await api.uploadEvidence(visitId, file, {
         caption: String(fd.get('caption') ?? '').trim() || undefined,
         capturedAt: capturedAt ?? undefined,
         ...(hasCoords ? { latitude: Number(lat), longitude: Number(lng), locationSource: source } : {}),
-      });
-      formRef.current?.reset();
-      setLat(''); setLng(''); setSource('MANUAL'); setCapturedAt(null);
-      await onUploaded(evidence);
-      setUploaded(true);
+      }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Upload failed');
+      const retryable = err instanceof TypeError || (err instanceof ApiError && err.status >= 500);
+      setCanRetry(retryable);
+      setError(retryable
+        ? 'The upload could not be confirmed. Your file and details are still selected. Check the visit’s evidence if the connection dropped mid-upload, then retry if needed.'
+        : err instanceof Error ? err.message : 'Upload failed');
+      setBusy(false);
+      return;
+    }
+
+    formRef.current?.reset();
+    setLat(''); setLng(''); setSource('MANUAL'); setCapturedAt(null);
+    setUploaded(true);
+    setUploadedFile(evidence.fileName);
+    try {
+      await onUploaded(evidence);
+    } catch {
+      setError('The file was uploaded. Refresh the visit if it hasn’t appeared in the evidence list.');
     } finally {
       setBusy(false);
     }
@@ -145,7 +165,7 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
           </Button>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={`File (photo or PDF up to ${formatMegabytes(EVIDENCE_MAX_BYTES_BY_KIND.PHOTO)}, audio up to ${formatMegabytes(EVIDENCE_MAX_BYTES_BY_KIND.AUDIO)}, video up to ${formatMegabytes(EVIDENCE_MAX_BYTES_BY_KIND.VIDEO)})`}>
+          <Field label="File" description={`Photos and PDF up to ${formatMegabytes(EVIDENCE_MAX_BYTES_BY_KIND.PHOTO)}. Audio up to ${formatMegabytes(EVIDENCE_MAX_BYTES_BY_KIND.AUDIO)}. Video up to ${formatMegabytes(EVIDENCE_MAX_BYTES_BY_KIND.VIDEO)}.`}>
             <Input name="file" type="file" required accept={EVIDENCE_ACCEPT_ATTRIBUTE} disabled={busy} onChange={checkChosenFile} />
           </Field>
           <Field label="Caption" optional>
@@ -171,8 +191,9 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
         </fieldset>
 
         {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+        {uploadedFile && <p role="status" className="break-words text-sm text-success-text">Uploaded {uploadedFile}.</p>}
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" loading={busy}>{busy ? 'Uploading…' : 'Attach evidence'}</Button>
+          <Button type="submit" loading={busy} disabled={busy}>{busy ? 'Uploading…' : canRetry ? 'Retry upload' : 'Attach evidence'}</Button>
           {onAddLater && <Button type="button" variant="outline" disabled={busy} onClick={onAddLater}>{uploaded ? 'Done' : 'Add later'}</Button>}
         </div>
         <span className="sr-only" aria-live="polite">{busy ? 'Uploading evidence' : ''}</span>

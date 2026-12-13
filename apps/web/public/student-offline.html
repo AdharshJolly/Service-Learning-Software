@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offline workspace | Service Learning</title>
+  <link rel="stylesheet" href="/student-offline.css">
+  <script src="/student-offline.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <p>CHRIST University · Service Learning</p>
+      <a href="/student/dashboard">Back to dashboard</a>
+    </div>
+  </header>
+  <main class="wrap">
+    <h1>Offline workspace</h1>
+    <p>Write weekly drafts and save field visits on this device. Reconnect to send your work to the team.</p>
+    <p id="connection" role="status"></p>
+    <div id="workspace" hidden>
+      <section aria-labelledby="draft-heading">
+        <h2 id="draft-heading">Weekly draft</h2>
+        <p id="no-weeks" hidden>There are no editable weeks in the last downloaded report list.</p>
+        <form id="draft" hidden>
+          <label for="week">Week</label>
+          <select id="week"></select>
+          <label for="summary">Summary of progress</label>
+          <textarea id="summary" name="summary" maxlength="5000" rows="2"></textarea>
+          <label for="workCompleted">Work completed</label>
+          <textarea id="workCompleted" name="workCompleted" maxlength="5000" rows="4"></textarea>
+          <label for="challenges">Challenges and blockers</label>
+          <textarea id="challenges" name="challenges" maxlength="5000" rows="2"></textarea>
+          <label for="nextSteps">Next steps</label>
+          <textarea id="nextSteps" name="nextSteps" maxlength="5000" rows="2"></textarea>
+          <p id="draft-status" class="notice" role="status"></p>
+          <button id="sync-draft" type="submit">Save team draft</button>
+          <a class="report-link" href="/student/progress">Open Weekly progress</a>
+        </form>
+      </section>
+      <section aria-labelledby="visit-heading">
+        <h2 id="visit-heading">Field visit</h2>
+        <p id="no-visits" hidden>Visit recording was unavailable when this workspace was prepared.</p>
+        <form id="visit" hidden>
+          <p>The visit uses the time you save it on this device.</p>
+          <label for="title">Visit title</label>
+          <input id="title" name="title" maxlength="255" required>
+          <label for="purpose">Purpose</label>
+          <textarea id="purpose" name="purpose" rows="3" maxlength="2000" required></textarea>
+          <label for="outcome">Outcome (optional)</label>
+          <textarea id="outcome" name="outcome" rows="3" maxlength="5000"></textarea>
+          <label for="photos">Photos (optional)</label>
+          <input id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple aria-describedby="photo-help">
+          <p id="photo-help">Up to 5 JPEG, PNG or WebP files per visit, 5 MB each.</p>
+          <p id="visit-status" class="notice" role="status"></p>
+          <button type="submit">Save visit on this device</button>
+        </form>
+      </section>
+      <section aria-labelledby="pending-heading">
+        <h2 id="pending-heading" tabindex="-1">Pending visits and photos</h2>
+        <p id="queue-status" class="notice" role="status"></p>
+        <ul id="pending"></ul>
+      </section>
+    </div>
+    <p id="blocked" role="status" hidden></p>
+  </main>
+</body>
+</html>

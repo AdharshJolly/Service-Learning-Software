@@ -133,12 +133,20 @@ export async function saveWeeklyUpdate(user: UserRow, body: WeeklyUpdateInput) {
     const project = await requireStartedProject(tx, body.teamId);
     const week = weekFor(project.startedAt, project.completedAt, new Date(), body.weekNumber);
     if (!week) throw new HttpError(400, 'That week does not exist yet', 'INVALID_WEEK');
+    if (body.expectedWeekStart !== undefined && Date.parse(body.expectedWeekStart) !== week.start.getTime()) throw WEEKLY_CONFLICT();
     weekEnd = week.end;
 
     const [existing] = await tx.select().from(schema.weeklyUpdates)
       .where(and(eq(schema.weeklyUpdates.teamId, body.teamId), eq(schema.weeklyUpdates.weekNumber, body.weekNumber)))
       .limit(1)
       .for('update');
+
+    if (body.expectedUpdatedAt !== undefined && body.expectedUpdatedAt !== (existing?.updatedAt.toISOString() ?? null)) {
+      if (existing && body.action === 'DRAFT' && (existing.status === 'DRAFT' || existing.status === 'NEEDS_REVISION')
+        && existing.summary === values.summary && existing.workCompleted === values.workCompleted
+        && (existing.challenges ?? '') === (values.challenges ?? '') && existing.nextSteps === values.nextSteps) return existing;
+      throw WEEKLY_CONFLICT();
+    }
 
     return existing
       ? updateExistingWeekly(tx, emit, user, team.id, body, existing, values)

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Bell, CheckCheck } from 'lucide-react';
 import { notifyMeChanged, type NotificationItem, type Role } from '@/lib/api';
 import { notificationStore } from '@/lib/notifications/runtime';
-import { notificationHref } from '@/lib/notifications/navigation';
+import { notificationHref, notificationNeedsAction } from '@/lib/notifications/navigation';
 import { useNotifications } from '@/lib/notifications/use-notifications';
 import { ToastViewport } from './toast-viewport';
 
@@ -24,9 +24,12 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
   const router = useRouter();
   const state = useNotifications();
   const [open, setOpen] = useState(false);
+  const [actionOnly, setActionOnly] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const bellRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const returnPoint = useRef<{ href: string; item: string; scroll: number } | null>(null);
+  const restorePoint = useRef<{ item: string; scroll: number } | null>(null);
   const panelId = 'notification-panel';
 
   useEffect(() => {
@@ -47,8 +50,34 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
   }, [open]);
 
   useEffect(() => {
-    if (open) panelRef.current?.focus();
+    if (!open) return;
+    const restore = restorePoint.current;
+    if (!restore) {
+      panelRef.current?.focus();
+      return;
+    }
+    // History traversal also dispatches hashchange. Restore focus after the destination has handled its anchor.
+    const frame = requestAnimationFrame(() => {
+      restorePoint.current = null;
+      const list = panelRef.current?.querySelector<HTMLElement>('[data-inbox-list]');
+      const item = Array.from(list?.querySelectorAll<HTMLElement>('[data-notification-id]') ?? []).find((node) => node.dataset.notificationId === restore.item);
+      if (list) list.scrollTop = restore.scroll;
+      (item?.querySelector('button') ?? panelRef.current)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [open]);
+
+  useEffect(() => {
+    const restoreInbox = () => {
+      const point = returnPoint.current;
+      if (!point || point.href !== window.location.href) return;
+      returnPoint.current = null;
+      restorePoint.current = point;
+      setOpen(true);
+    };
+    window.addEventListener('popstate', restoreInbox);
+    return () => window.removeEventListener('popstate', restoreInbox);
+  }, []);
 
   // A fresh notification (e.g. "proposal approved") may change what /api/me reports, so the shell re-reads it.
   // Keyed on the store's arrival counter, not on the top item or on toasts: a recovered notification can sort below
@@ -66,6 +95,11 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
     setOpen(false);
     const href = notificationHref(n, role);
     const target = new URL(href, window.location.origin);
+    returnPoint.current = target.href === window.location.href ? null : {
+      href: window.location.href,
+      item: n.id,
+      scroll: panelRef.current?.querySelector('[data-inbox-list]')?.scrollTop ?? 0,
+    };
     if (target.pathname === window.location.pathname && target.hash) {
       if (target.hash === window.location.hash) window.dispatchEvent(new HashChangeEvent('hashchange'));
       else window.location.hash = target.hash;
@@ -124,7 +158,17 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
                 <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> Mark all as read
               </button>
             </div>
-            <PanelBody state={state} onOpen={openItem} />
+            {role !== 'ADMIN' && (
+              <div aria-label="Notification filter" role="group" className="flex gap-2 border-b border-border px-3 py-1.5">
+                {([{ only: false, label: 'All' }, { only: true, label: 'Action needed' }]).map(({ only, label }) => (
+                  <button key={label} type="button" aria-pressed={actionOnly === only} onClick={() => setActionOnly(only)}
+                    className="min-h-11 rounded-md px-3 text-sm font-medium text-foreground-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-primary-text">
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <PanelBody state={state} onOpen={openItem} actionOnly={actionOnly && role !== 'ADMIN'} role={role} />
           </div>
         )}
       </div>
@@ -133,17 +177,23 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
   );
 }
 
-function PanelBody({ state, onOpen }: Readonly<{ state: ReturnType<typeof useNotifications>; onOpen: (n: NotificationItem) => void }>) {
-  const sentinel = useRef<HTMLDivElement>(null);
+function PanelBody({ state, onOpen, actionOnly, role }: Readonly<{
+  state: ReturnType<typeof useNotifications>;
+  onOpen: (n: NotificationItem) => void;
+  actionOnly: boolean;
+  role: Role;
+}>) {
+  const sentinel = useRef<HTMLLIElement>(null);
   const loadMore = useCallback(() => { void notificationStore.loadMore(); }, []);
+  const items = actionOnly ? state.items.filter((item) => notificationNeedsAction(item.type, role)) : state.items;
 
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !state.nextCursor || state.moreError || typeof IntersectionObserver === 'undefined') return;
+    if (!el || actionOnly || !state.nextCursor || state.moreError || typeof IntersectionObserver === 'undefined') return;
     const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: '80px' });
     io.observe(el);
     return () => io.disconnect();
-  }, [state.nextCursor, state.moreError, state.items.length, loadMore]);
+  }, [actionOnly, state.nextCursor, state.moreError, state.items.length, loadMore]);
 
   if (state.load === 'idle' || state.load === 'loading') {
     return <p className="px-4 py-8 text-center text-sm text-foreground-muted" data-testid="notification-loading">Loading notifications…</p>;
@@ -160,8 +210,9 @@ function PanelBody({ state, onOpen }: Readonly<{ state: ReturnType<typeof useNot
     return <p className="px-4 py-8 text-center text-sm text-foreground-muted" data-testid="notification-empty">You&apos;re all caught up. No notifications yet.</p>;
   }
   return (
-    <ul className="max-h-[26rem] divide-y divide-border overflow-y-auto" data-testid="notification-list">
-      {state.items.map((n) => {
+    <ul className="max-h-[min(26rem,60dvh)] divide-y divide-border overflow-y-auto" data-inbox-list data-testid="notification-list">
+      {items.length === 0 && <li className="px-4 py-6 text-center text-sm text-foreground-muted">{state.nextCursor ? 'No actions in the notifications loaded so far.' : 'No action notifications.'}</li>}
+      {items.map((n) => {
         const unread = n.readAt === null;
         return (
           <li key={n.id} data-testid="notification-item" data-unread={unread ? 'true' : 'false'} data-notification-id={n.id}>
@@ -184,7 +235,7 @@ function PanelBody({ state, onOpen }: Readonly<{ state: ReturnType<typeof useNot
         );
       })}
       {state.nextCursor && (
-        <li ref={sentinel as never} className="px-4 py-3 text-center">
+        <li ref={sentinel} className="px-4 py-3 text-center">
           {state.moreError ? (
             <button type="button" onClick={loadMore} className="rounded-md border border-border px-3 py-1 text-sm hover:bg-hover">Could not load more. Retry</button>
           ) : (

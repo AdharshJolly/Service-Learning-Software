@@ -74,6 +74,15 @@ export function formatDateTimeLocal(iso: string | null | undefined): string {
   return `${dateTimeFmt.format(d)} ${timeZoneLabel(d)}`;
 }
 
+const instantDateFmt = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+
+/** "01 Jan 2030" for an ISO instant, in the browser zone. Empty string when missing or invalid. */
+export function formatInstantDate(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : instantDateFmt.format(d);
+}
+
 export interface LocalParts { key: DateKey; hour: number; minute: number }
 
 export function isoToLocalParts(iso: string | null | undefined): LocalParts | null {

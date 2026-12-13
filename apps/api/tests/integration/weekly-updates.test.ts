@@ -35,6 +35,21 @@ describe('ownership', () => {
 });
 
 describe('weeks', () => {
+  it('replays a previously synced draft and rejects a stale overwrite of different work', async () => {
+    const w = 10;
+    const response = await call(`/api/teams/${FX.teamA}/weekly-updates`, { session: studentA });
+    const { weeks } = await response.json() as { weeks: { weekNumber: number; start: string }[] };
+    const start = weeks.find(({ weekNumber }) => weekNumber === w)!.start;
+    const local = { ...weeklyBody(FX.teamA, w, 'DRAFT', 'Offline draft'), expectedWeekStart: start, expectedUpdatedAt: null };
+    const first = await mutate('/api/weekly-updates', studentA, 'POST', local);
+    expect(first.status).toBe(200);
+    const retry = await mutate('/api/weekly-updates', studentA, 'POST', local);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(await first.json());
+    const stale = await mutate('/api/weekly-updates', studentA, 'POST', { ...local, summary: 'Stale update' });
+    expect(stale.status).toBe(409);
+    expect((await state(FX.teamA, w))?.summary).toBe('Offline draft');
+  });
   it('a week that has not started yet is refused (400 INVALID_WEEK) and nothing is written', async () => {
     const res = await save(studentA, FX.teamA, 40, 'DRAFT');
     expect(res.status).toBe(400);
