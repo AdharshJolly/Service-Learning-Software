@@ -103,8 +103,9 @@ test.describe('reporting', () => {
     }
   });
 
-  test('60. the faculty dashboard generates a faculty report that contains only that faculty member\'s teams', async ({ page }) => {
+  test('60. Reports opens from the faculty dashboard and reports on assigned teams', async ({ page }) => {
     await signIn(page, USERS.faculty1.email, '/faculty/dashboard');
+    await page.getByRole('link', { name: /Faculty reports/ }).click();
     const panel = page.getByTestId('faculty-report-panel');
     await panel.getByTestId('report-generate').click();
     await expect(panel).toHaveAttribute('data-phase', 'generated');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { visibleNav } from '@/lib/nav';
+import { isActive, visibleNav } from '@/lib/nav';
 
 const labels = (status: string | null) => visibleNav('STUDENT', status).map((i) => i.label);
 
@@ -16,7 +16,10 @@ describe('visibleNav', () => {
     }
   });
 
-  it('leaves other roles untouched', () => {
+  it('links to faculty workspaces and marks only the matching section active', () => {
+    const items = visibleNav('FACULTY', null);
+    expect(items.map((item) => item.label)).toEqual(['Dashboard', 'Reviews', 'Teams', 'Reports']);
+    expect(items.filter((item) => isActive(item, '/faculty/teams/team-30')).map((item) => item.label)).toEqual(['Teams']);
     expect(visibleNav('ADMIN', null).length).toBeGreaterThan(1);
     expect(visibleNav(undefined, null)).toEqual([]);
   });

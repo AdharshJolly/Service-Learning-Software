@@ -1,0 +1,299 @@
+"use client";
+
+import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { api, ApiError } from '@/lib/api';
+import type { FacultyOverview } from '@/lib/api/types';
+import { Badge } from '@/components/ui/badge';
+import { Button, buttonClasses } from '@/components/ui/button';
+import { PageHeader } from '@/components/layout/page-header';
+import { Section } from '@/components/layout/section';
+import { ArrowRight, CheckCircle2, FileText, Search } from 'lucide-react';
+import { BarChart } from '@/components/ui/charts';
+import { LoadingState, ErrorState } from '@/components/ui/states';
+import { EmptyState } from '@/components/ui/empty-state';
+import { Select } from '@/components/ui/select';
+import { Field } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { facultyAttentionAction, facultyAttentionTarget } from '@/lib/faculty-attention';
+import { formatInstantDate } from '@/lib/datetime';
+import { cn } from '@/lib/utils';
+import { FacultyTeamDirectory } from './faculty-team-directory';
+
+const fmt = (iso?: string | null) => (iso ? formatInstantDate(iso) : null);
+const DASHBOARD_QUEUE_LIMIT = 4;
+const RECENT_TEAM_LIMIT = 3;
+type QueueFilter = 'all' | 'faculty' | 'follow-up';
+
+const itemsNeedAttention = (n: number) => `${n} ${n === 1 ? 'item needs' : 'items need'} attention`;
+
+const VIEW = {
+  dashboard: { title: 'Faculty dashboard', description: 'Review submissions and keep track of your assigned teams.' },
+  reviews: { title: 'Review queue', description: 'Find proposals and weekly updates that need a decision, or check what teams still owe.' },
+  teams: { title: 'Your teams', description: 'Open a team to see its project, weekly reports, field visits and evidence.' },
+} as const;
+
+function FacultySnapshot({ summary, teams }: Readonly<Pick<FacultyOverview, 'summary' | 'teams'>>) {
+  const metrics = [
+    { id: 'total-teams', label: 'Total teams', value: summary.totalTeams },
+    {
+      id: 'active-projects', label: 'Active projects', value: summary.activeProjects,
+      detail: summary.teamsWithoutActiveProject ? `${summary.teamsWithoutActiveProject} without an active project` : undefined,
+    },
+    { id: 'pending-reviews', label: 'Pending weekly reviews', value: summary.pendingReviews },
+    { id: 'needs-attention', label: 'Teams needing attention', value: summary.teamsNeedingAttention },
+  ];
+  const totals = teams.reduce((total, team) => ({
+    reviewed: total.reviewed + team.weekly.reviewed,
+    pending: total.pending + team.pendingReviews,
+    revision: total.revision + team.weekly.needsRevision,
+    missing: total.missing + team.weekly.missing,
+  }), { reviewed: 0, pending: 0, revision: 0, missing: 0 });
+  return (
+    <Section title="At a glance" className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
+      <dl data-testid="overview-summary" className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border">
+        {metrics.map(({ id, label, value, detail }) => (
+          <div key={id} data-testid={`stat-${id}`} className="flex min-w-0 flex-col-reverse justify-end gap-1 bg-surface-sunken p-3">
+            <dt className="break-words text-caption font-medium leading-snug text-foreground-muted">
+              {label}{detail && <span className="mt-1 block font-normal">{detail}</span>}
+            </dt>
+            <dd className="tabular text-h2 font-semibold leading-none">
+              <span className={id === 'pending-reviews' && value > 0 ? 'text-primary-text' : undefined}>{value}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {teams.length > 0 && (
+        <div className="mt-5 border-t border-border pt-4">
+          <h3 className="mb-3 text-sm font-semibold">Weekly review status</h3>
+          <BarChart label="Weekly updates by review status" height={72} emptyText="No weekly updates yet." data={[
+            { label: 'Reviewed', value: totals.reviewed },
+            { label: 'Awaiting review', value: totals.pending },
+            { label: 'In revision', value: totals.revision },
+            { label: 'Missing', value: totals.missing },
+          ]} />
+        </div>
+      )}
+    </Section>
+  );
+}
+
+export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' }: Readonly<{ view?: keyof typeof VIEW; initialQueue?: QueueFilter }>) {
+  const router = useRouter();
+  const [data, setData] = useState<FacultyOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [denied, setDenied] = useState(false);
+  const [queue, setQueue] = useState<QueueFilter>(view === 'reviews' ? initialQueue : 'all');
+  const [teamSearch, setTeamSearch] = useState('');
+  const [browse, setBrowse] = useState(false);
+  const [focusBrowser, setFocusBrowser] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    setDenied(false);
+    try {
+      setData(await api.getFacultyOverview());
+    } catch (e: unknown) {
+      if (e instanceof ApiError && e.status === 401) router.push('/login');
+      else if (e instanceof ApiError && e.status === 403) setDenied(true);
+      else setError('Failed to load dashboard data. Please try again later.');
+    } finally {
+      setLoading(false);
+    }
+  }, [router]);
+
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setBrowse(params.get('browse') === 'teams');
+    const savedQueue = params.get('queue');
+    if (savedQueue === 'all' || savedQueue === 'faculty' || savedQueue === 'follow-up') setQueue(savedQueue);
+  }, []);
+
+  function selectQueue(next: QueueFilter) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('queue', next);
+    window.history.replaceState(null, '', url);
+    setQueue(next);
+  }
+  useEffect(() => {
+    if (!focusBrowser) return;
+    const selector = browse ? '#faculty-teams input[type="search"]' : '#browse-faculty-teams';
+    document.querySelector<HTMLElement>(selector)?.focus();
+    setFocusBrowser(false);
+  }, [browse, focusBrowser]);
+
+  function showBrowser(open: boolean) {
+    const url = new URL(window.location.href);
+    if (open) url.searchParams.set('browse', 'teams');
+    else url.searchParams.delete('browse');
+    window.history.replaceState(null, '', url);
+    setBrowse(open);
+    setFocusBrowser(true);
+  }
+
+  if (loading) return <LoadingState message="Loading your assigned teams..." />;
+  if (denied) {
+    return <EmptyState title="Access denied" description="Your account is not allowed to view the faculty overview. Sign in with a faculty account." />;
+  }
+  if (error || !data) return <ErrorState message={error || 'Failed to load dashboard data.'} onRetry={load} />;
+
+  const { summary, teams, attention } = data;
+  const dashboard = view === 'dashboard';
+  const facultyItems = attention.filter(({ code }) => facultyAttentionAction(code).requiresFaculty);
+  const followUpItems = attention.filter(({ code }) => !facultyAttentionAction(code).requiresFaculty);
+  const queueItems = {
+    all: dashboard ? [...facultyItems, ...followUpItems] : attention,
+    faculty: facultyItems,
+    'follow-up': followUpItems,
+  }[queue];
+  const visibleQueue = dashboard ? queueItems.slice(0, DASHBOARD_QUEUE_LIMIT) : queueItems;
+  const search = teamSearch.trim().toLocaleLowerCase();
+  const listedTeams = dashboard
+    ? [...teams].sort((a, b) => (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? '')).slice(0, RECENT_TEAM_LIMIT)
+    : teams.filter((team) => !search || team.name.toLocaleLowerCase().includes(search) || team.project?.title.toLocaleLowerCase().includes(search));
+  return (
+    <div>
+      <PageHeader {...VIEW[view]} />
+      <div className={cn(dashboard && 'grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,21rem)]')}>
+        <div className="min-w-0 space-y-5">
+          {teams.length === 0 ? (
+            <Section title="Your teams" description="Teams assigned to you this cycle">
+              <EmptyState
+                title="No teams assigned"
+                description="You have no Service Learning teams in the current cycle. Ask the coordinator to assign you to a team."
+                data-testid="overview-empty"
+              />
+            </Section>
+          ) : (
+            <>
+              {view !== 'teams' && <div data-testid="overview-attention" className={cn('rounded-2xl border bg-surface p-4 sm:p-5', dashboard ? 'border-border border-t-2 border-t-primary' : 'dashboard-feature border-primary/25')}>
+                <Section title="Needs attention" description={attention.length ? itemsNeedAttention(attention.length) : undefined} actions={attention.length ? (
+                  <Select aria-label="Filter attention items" value={queue} onChange={(event) => selectQueue(event.target.value as QueueFilter)} className="max-w-full sm:w-56">
+                    <option value="all">All items ({attention.length})</option>
+                    <option value="faculty">Faculty action ({facultyItems.length})</option>
+                    <option value="follow-up">Team follow-up ({followUpItems.length})</option>
+                  </Select>
+                ) : undefined}>
+                  {attention.length === 0 ? (
+                    <p className="flex items-center gap-2 rounded-lg bg-success-subtle p-3 text-sm font-medium text-success-text">
+                      <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />Nothing needs your attention right now.
+                    </p>
+                  ) : queueItems.length === 0 ? (
+                    <p role="status" className="text-sm text-foreground-muted">There are no items in this view.</p>
+                  ) : (
+                    <ul className={cn('divide-y divide-border', dashboard ? 'border-y border-border' : 'rounded-lg border border-border bg-surface')}>
+                      {visibleQueue.map((a, i) => {
+                        const action = facultyAttentionAction(a.code);
+                        return (
+                          <li
+                            key={`${a.teamId}-${a.code}-${a.weekNumber ?? i}`}
+                            data-testid="overview-attention-item"
+                            data-code={a.code}
+                            data-team-id={a.teamId}
+                            className={cn('flex flex-col justify-between gap-2 py-3 text-sm sm:flex-row sm:items-center sm:gap-4', !dashboard && 'px-3 sm:px-4')}
+                          >
+                            <div className="min-w-0 space-y-0.5 break-words">
+                              {dashboard && <p className={cn('text-caption font-medium', action.requiresFaculty ? 'text-primary-text' : 'text-foreground-muted')}>{action.requiresFaculty ? 'Faculty action' : 'Team follow-up'}</p>}
+                              <p className="font-semibold text-foreground">{a.teamName}{a.projectTitle ? <span className="font-normal text-foreground-muted"> · {a.projectTitle}</span> : null}</p>
+                              <p className="max-w-prose text-foreground-muted">{a.message}{fmt(a.since) ? ` (since ${fmt(a.since)})` : ''}</p>
+                            </div>
+                            <Link href={`/faculty/teams/${a.teamId}${facultyAttentionTarget(a.weekNumber)}`} className={cn(buttonClasses(dashboard || !action.requiresFaculty ? 'outline' : 'primary', 'sm'), 'h-auto min-h-11 shrink-0 self-start whitespace-normal py-2 sm:self-auto')}>
+                              {action.label}{dashboard && <ArrowRight className="size-4 shrink-0" aria-hidden="true" />}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {dashboard && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
+                      {queueItems.length > visibleQueue.length && <p className="text-caption text-foreground-muted">Showing {visibleQueue.length} of {queueItems.length} items</p>}
+                      <Link href={`/faculty/reviews${queue === 'faculty' ? '' : `?queue=${queue}`}`} className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-primary-text hover:underline">
+                        Open review queue <ArrowRight className="size-4" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  )}
+                </Section>
+              </div>}
+              {view !== 'reviews' && (dashboard && browse ? (
+                <FacultyTeamDirectory teams={teams} onClose={() => showBrowser(false)} />
+              ) : (
+                <Section id="faculty-teams" tabIndex={-1} title={dashboard ? 'Your teams' : 'Team directory'} description={dashboard && teams.length > RECENT_TEAM_LIMIT ? `${RECENT_TEAM_LIMIT} most recently active of ${teams.length} assigned` : `${teams.length} assigned ${teams.length === 1 ? 'team' : 'teams'}`} className={cn('scroll-mt-4', dashboard && 'rounded-2xl border border-border bg-surface p-4 sm:p-5')} actions={dashboard ? (
+                  <Link href="/faculty/teams" className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-primary-text hover:underline">
+                    View all teams <ArrowRight className="size-4" aria-hidden="true" />
+                  </Link>
+                ) : undefined}>
+                  {!dashboard && (
+                    <Field label="Search teams" className="mb-4 max-w-md">
+                      <Input type="search" value={teamSearch} onChange={(event) => setTeamSearch(event.target.value)} placeholder="Team or project name" />
+                    </Field>
+                  )}
+                  {listedTeams.length === 0 ? (
+                    <EmptyState title="No matching teams" description="Try another team or project name." role="status" />
+                  ) : (
+                    <ul className={cn('divide-y divide-border', dashboard ? 'border-t border-border' : 'rounded-xl border border-border bg-surface')} data-testid="overview-teams">
+                      {listedTeams.map((team) => {
+                        const activity = fmt(team.lastActivityAt);
+                        return (
+                          <li key={team.teamId} data-testid="overview-team" data-team-id={team.teamId}
+                            className={cn('flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center', !dashboard && 'px-4')}>
+                            <div className="min-w-0 space-y-2 break-words">
+                              <div className="flex flex-wrap items-center gap-3">
+                                <h3 className={cn(dashboard ? 'text-base font-semibold' : 'text-h3', 'text-foreground')}>{team.name}</h3>
+                                {team.project ? <StatusBadge status={team.project.status} showIcon={false} /> : <span className="text-sm text-foreground-muted">No project yet</span>}
+                                {team.attention.length > 0 && <Badge variant="warning" data-testid="team-attention-count">{itemsNeedAttention(team.attention.length)}</Badge>}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-foreground-muted">
+                                {team.project && <span>{team.project.title}</span>}
+                                <span data-testid="team-community">{team.project ? (team.hasCommunity ? 'Community registered' : 'No community yet') : 'Community: n/a'}</span>
+                                <span data-testid="team-weekly">
+                                  Weekly: {team.weekly.reviewed}/{team.weekly.expected} reviewed
+                                  {team.pendingReviews > 0 ? `, ${team.pendingReviews} awaiting review` : ''}
+                                  {team.weekly.needsRevision > 0 ? `, ${team.weekly.needsRevision} in revision` : ''}
+                                  {team.weekly.missing > 0 ? `, ${team.weekly.missing} missing` : ''}
+                                </span>
+                                <span>{activity ? `Last activity ${activity}` : 'No activity yet'}</span>
+                              </div>
+                            </div>
+                            <Link href={`/faculty/teams/${team.teamId}${dashboard ? '#weekly-progress' : ''}`} className={cn(buttonClasses('outline', 'sm'), 'shrink-0 self-start sm:self-auto')}>
+                              {dashboard ? 'Review progress' : 'Open team'}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {dashboard && teams.length > RECENT_TEAM_LIMIT && (
+                    <div className="border-t border-border pt-2">
+                      <Button id="browse-faculty-teams" variant="ghost" size="sm" onClick={() => showBrowser(true)} className="px-0 text-primary-text">
+                        <Search className="size-4" aria-hidden="true" />Browse all {teams.length} teams here
+                      </Button>
+                    </div>
+                  )}
+                </Section>
+              ))}
+            </>
+          )}
+        </div>
+        {dashboard && (
+          <div className="min-w-0 space-y-5">
+            <FacultySnapshot summary={summary} teams={teams} />
+            <Link id="faculty-report" href="/faculty/reports" className="group flex min-h-11 items-center gap-3 rounded-xl border border-border bg-surface p-4 hover:bg-hover">
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary-text"><FileText className="size-5" aria-hidden="true" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold group-hover:underline">Faculty reports</span>
+                <span className="mt-0.5 block text-caption text-foreground-muted">PDF and presentation for your teams</span>
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
+            </Link>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

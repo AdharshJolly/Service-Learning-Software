@@ -116,6 +116,14 @@ export async function listFieldVisits(user: UserRow, projectId: string) {
   return visitsWithEvidence(visits);
 }
 
+async function findVisitReplay(tx: Tx, clientId: string, projectId: string, profileId: string) {
+  const [saved] = await tx.select().from(schema.fieldVisits).where(eq(schema.fieldVisits.id, clientId)).limit(1);
+  if (saved && (saved.projectId !== projectId || saved.createdById !== profileId)) {
+    throw new HttpError(409, 'Visit could not be replayed', 'VISIT_SYNC_CONFLICT');
+  }
+  return saved;
+}
+
 export async function createFieldVisit(user: UserRow, projectId: string, body: CreateFieldVisitInput) {
   const { project: seen, related } = await loadProjectForActor(user, projectId);
   if (!related) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
@@ -123,12 +131,24 @@ export async function createFieldVisit(user: UserRow, projectId: string, body: C
 
   const visit = await transactionWithEvents(async (tx, emit) => {
     const project = await lockProject(tx, seen.id);
+    if (body.clientId) {
+      const saved = await findVisitReplay(tx, body.clientId, project.id, profileId);
+      if (saved) return saved;
+    }
     assertFieldWorkAllowed(project);
     const [community] = await tx.select({ id: schema.communities.id }).from(schema.communities).where(eq(schema.communities.projectId, project.id)).limit(1);
     if (!community) throw new HttpError(409, 'Register the community/NGO for this project before recording visits', 'COMMUNITY_REQUIRED');
     const [row] = await tx.insert(schema.fieldVisits).values({
+      ...(body.clientId ? { id: body.clientId } : {}),
       projectId: project.id, createdById: profileId, visitedAt: body.visitedAt, title: body.title, purpose: body.purpose, outcome: body.outcome,
-    }).returning();
+    }).onConflictDoNothing({ target: schema.fieldVisits.id }).returning();
+    if (!row) {
+      // The shared project lock allows concurrent creates. The conflicting insert waits for the winner,
+      // and a fresh statement can now read that committed visit.
+      const saved = body.clientId && await findVisitReplay(tx, body.clientId, project.id, profileId);
+      if (saved) return saved;
+      throw new HttpError(409, 'Visit could not be replayed', 'VISIT_SYNC_CONFLICT');
+    }
     await emit({
       type: 'FIELD_VISIT_RECORDED', actorUserId: user.id, teamId: project.teamId, entityType: 'field_visit', entityId: row!.id,
       occurrenceKey: row!.id, payload: { projectId: project.id, projectTitle: project.title, visitId: row!.id, visitTitle: row!.title },
@@ -238,15 +258,24 @@ export async function storeEvidence(
       assertFieldWorkAllowed(lockedProject);
       // Row lock on the visit serializes concurrent uploads so the per-visit cap cannot be overshot.
       await tx.select({ id: schema.fieldVisits.id }).from(schema.fieldVisits).where(eq(schema.fieldVisits.id, visit.id)).for('update');
+      if (meta.clientId) {
+        const [saved] = await tx.select().from(schema.evidence).where(eq(schema.evidence.id, meta.clientId)).limit(1);
+        if (saved) {
+          if (saved.visitId === visit.id && saved.uploadedById === profileId && !saved.deletedAt && saved.contentSha256 === contentSha256) return saved;
+          throw new HttpError(409, 'Evidence could not be replayed', 'EVIDENCE_SYNC_CONFLICT');
+        }
+      }
       const [{ n } = { n: 0 }] = await tx.select({ n: sql<number>`count(*)::int` }).from(schema.evidence)
         .where(and(eq(schema.evidence.visitId, visit.id), isNull(schema.evidence.deletedAt)));
       if (n >= EVIDENCE_MAX_PER_VISIT) throw new HttpError(409, `A visit can have at most ${EVIDENCE_MAX_PER_VISIT} evidence files`, 'EVIDENCE_LIMIT_REACHED');
       const [created] = await tx.insert(schema.evidence).values({
+        ...(meta.clientId ? { id: meta.clientId } : {}),
         visitId: visit.id, uploadedById: profileId, type: sniffed.type, fileName: safeDisplayFileName(fileName),
         mimeType: sniffed.mimeType, sizeBytes: stored.length, contentSha256, storageKey,
         caption: meta.caption ?? null, capturedAt: meta.capturedAt ?? null,
         latitude: meta.latitude ?? null, longitude: meta.longitude ?? null, locationSource: meta.locationSource ?? null,
-      }).returning();
+      }).onConflictDoNothing({ target: schema.evidence.id }).returning();
+      if (!created) throw new HttpError(409, 'Evidence could not be replayed', 'EVIDENCE_SYNC_CONFLICT');
       await emit({
         type: 'EVIDENCE_UPLOADED', actorUserId: user.id, teamId: lockedProject.teamId, entityType: 'evidence', entityId: created!.id,
         occurrenceKey: created!.id, payload: { projectId: lockedProject.id, projectTitle: lockedProject.title, visitId: visit.id, visitTitle: visit.title, evidenceId: created!.id },
@@ -256,6 +285,10 @@ export async function storeEvidence(
   } catch (err) {
     await storage.delete(storageKey).catch(() => logger.error('orphaned_evidence_blob', { storageKey }));
     throw err;
+  }
+  if (row.storageKey !== storageKey) {
+    await storage.delete(storageKey).catch(() => logger.error('orphaned_evidence_blob', { storageKey }));
+    return toEvidenceDto(row);
   }
   logger.info('audit', { event: 'evidence.upload', user: user.id, visit: visit.id, evidence: row.id, bytes: row.sizeBytes });
   return toEvidenceDto(row);

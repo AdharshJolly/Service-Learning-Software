@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationCenter } from '@/components/notifications/notification-center';
 import { Button } from '@/components/ui/button';
+import { checkOfflineOwner, clearOfflineAccess } from '@/lib/offline-student';
 import { PageTitleSlotContext } from './page-title-slot';
 
 const ROLE_LABEL: Record<Role, string> = { STUDENT: 'Student', FACULTY: 'Faculty', ADMIN: 'Admin' };
@@ -106,6 +107,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
         .getMe()
         .then(({ user }) => {
           if (!current()) return;
+          checkOfflineOwner(user);
           setUser(user);
           setProjectStatus(user.projectStatus ?? null);
         })
@@ -125,6 +127,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
   useEffect(() => setMenuOpen(false), [pathname]);
 
   const handleLogout = async () => {
+    clearOfflineAccess();
     try {
       await api.logout();
     } finally {
@@ -156,6 +159,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
 
   const role = user?.role as Role | undefined;
   const railItems = visibleNav(role, projectStatus);
+  const showMobileTabs = (role === 'STUDENT' || role === 'FACULTY') && railItems.length > 1;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -227,9 +231,23 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
           </div>
         </header>
 
-        <main id="main" tabIndex={-1} className="w-full min-w-0 flex-grow p-4 focus:outline-none sm:p-6 lg:px-10 lg:pb-9 lg:pt-6">
+        <main id="main" tabIndex={-1} className={cn('w-full min-w-0 flex-grow p-4 focus:outline-none sm:p-6 lg:px-10 lg:pb-9 lg:pt-6', showMobileTabs && 'max-lg:pb-[calc(4.5rem+env(safe-area-inset-bottom))]')}>
           <PageTitleSlotContext.Provider value={titleSlot}>{children}</PageTitleSlotContext.Provider>
         </main>
+        {showMobileTabs && (
+          <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 flex gap-1 border-t border-border bg-surface px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden">
+            {railItems.map((item) => {
+              const { href, label, icon: Icon } = item;
+              const active = isActive(item, pathname);
+              return (
+                <Link key={href} href={href} aria-current={active ? 'page' : undefined}
+                  className={cn('flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 text-center text-caption font-medium', active ? 'bg-selected text-primary-text' : 'text-foreground-muted hover:bg-hover')}>
+                  <Icon className="size-4 shrink-0" aria-hidden="true" />{label}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
       </div>
     </div>
   );

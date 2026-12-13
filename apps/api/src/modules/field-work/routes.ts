@@ -100,10 +100,10 @@ export function registerFieldWorkRoutes(app: Hono<Env>, { authMiddleware, roleMi
       if (file.size > EVIDENCE_MAX_BYTES) throw new HttpError(413, `File exceeds ${EVIDENCE_MAX_BYTES / 1024 / 1024} MB`, 'FILE_TOO_LARGE');
 
       const text = (k: string) => (typeof form[k] === 'string' && (form[k] as string).trim() !== '' ? (form[k] as string).trim() : undefined);
-      const extra = Object.keys(form).filter((k) => !['file', 'caption', 'capturedAt', 'latitude', 'longitude', 'locationSource'].includes(k));
+      const extra = Object.keys(form).filter((k) => !['file', 'clientId', 'caption', 'capturedAt', 'latitude', 'longitude', 'locationSource'].includes(k));
       const num = (k: string) => (text(k) === undefined ? undefined : Number(text(k)));
       const parsed = evidenceMetadataSchema.safeParse({
-        caption: text('caption'), capturedAt: text('capturedAt'), latitude: num('latitude'), longitude: num('longitude'),
+        clientId: text('clientId'), caption: text('caption'), capturedAt: text('capturedAt'), latitude: num('latitude'), longitude: num('longitude'),
         locationSource: text('locationSource'), ...Object.fromEntries(extra.map((k) => [k, true])),
       });
       if (!parsed.success) {

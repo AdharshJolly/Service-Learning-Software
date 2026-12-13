@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { api, SESSION_ENDED_EVENT, type Role } from '@/lib/api';
 import { dashboardFor } from '@/lib/routes';
 import { LoadingState } from '@/components/ui/states';
+import { hasOfflineAccess } from '@/lib/offline-student';
 
 /**
  * UX-only route guard. It asks the API who the current user is (the API validates the
@@ -23,8 +24,13 @@ export function RoleGuard({ role, children }: Readonly<{ role: Role; children: R
         if (user.role === role) setAllowed(true);
         else router.replace(dashboardFor(user.role));
       })
-      .catch(() => {
-        if (!cancelled) router.replace('/login');
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        if (role === 'STUDENT' && err instanceof TypeError && hasOfflineAccess()) {
+          window.location.replace('/student-offline.html');
+          return;
+        }
+        router.replace('/login');
       });
     // A later request got 401 (expired, signed out elsewhere, account deactivated): back to the login page.
     const onSessionEnded = () => router.replace('/login');

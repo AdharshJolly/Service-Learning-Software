@@ -85,7 +85,7 @@ test.describe('faculty overview', () => {
     await expect(page.getByTestId('stat-needs-attention')).toContainText('0');
     await expect(page.getByTestId('overview-attention')).toContainText('Nothing needs your attention');
     await page.getByTestId('overview-team').getByRole('link', { name: /Review progress/ }).click();
-    await expect(page).toHaveURL(`${APP}/faculty/teams/${IDS.teamA}`);
+    await expect(page).toHaveURL(`${APP}/faculty/teams/${IDS.teamA}#weekly-progress`);
   });
 
   test('56. faculty never see another faculty member\'s teams; students are denied', async ({ page }) => {

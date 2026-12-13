@@ -36,6 +36,22 @@ const visitDetail = async (s: Session, id: string) =>
   (await (await call(`/api/field-visits/${id}`, { session: s })).json()) as { visit: { evidence: { id: string; storageKey?: string; contentSha256?: string }[] } };
 
 describe('upload: accepted files', () => {
+  it('replays an offline photo without a second row or stored object', async () => {
+    const clientId = crypto.randomUUID();
+    const bytes = fileBytes.png();
+    const before = await storedFiles();
+    const [first, retry] = await Promise.all([
+      upload(studentA, visitA, { bytes, fields: { clientId } }),
+      upload(studentA, visitA, { bytes, fields: { clientId } }),
+    ]);
+    expect(first.status).toBe(200);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual(await first.json());
+    expect(await evidenceCount(visitA)).toBe(1);
+    expect(await storedFiles()).toBe(before + 1);
+    expect((await upload(studentA, visitA, { fields: { clientId } })).status).toBe(409);
+    expect((await upload(studentB, visitB, { bytes, fields: { clientId } })).status).toBe(409);
+  });
   it.each([
     ['png', fileBytes.png, 'image/png', 'PHOTO'],
     ['jpeg', fileBytes.jpeg, 'image/jpeg', 'PHOTO'],

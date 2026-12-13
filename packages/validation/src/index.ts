@@ -148,6 +148,8 @@ export const weeklyUpdateSchema = z.object({
   challenges: z.string().max(5000).optional(),
   nextSteps: z.string().max(5000),
   action: z.enum(['DRAFT', 'SUBMIT']), // Tells the backend what to do
+  expectedUpdatedAt: z.iso.datetime().nullable().optional(),
+  expectedWeekStart: z.iso.datetime().optional(),
  }).superRefine((update, ctx) => {
   if (update.action !== 'SUBMIT') return;
   for (const [field, message] of [
@@ -244,6 +246,7 @@ export const upsertCommunitySchema = z.object({
 }).strict();
 
 export const createFieldVisitSchema = z.object({
+  clientId: z.string().uuid().optional(),
   title: z.string().trim().min(1, 'Title is required').max(255),
   purpose: z.string().trim().min(1, 'Purpose is required').max(2000),
   outcome: optionalText(5000),
@@ -261,6 +264,7 @@ export const updateFieldVisitSchema = z.object({
 // Text fields of the multipart evidence upload (the file itself is validated against its bytes in the API).
 // Coordinates are optional, client-asserted and unverified; they travel with an explicit source.
 export const evidenceMetadataSchema = z.object({
+  clientId: z.string().uuid().optional(),
   caption: z.string().trim().max(1000).optional(),
   capturedAt: pastDateString.optional(),
   latitude: z.number().min(-90, 'Latitude must be between -90 and 90').max(90, 'Latitude must be between -90 and 90').optional(),

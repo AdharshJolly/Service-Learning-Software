@@ -1,0 +1,49 @@
+:root {
+  color-scheme: light dark;
+  --background: #f3f6fb;
+  --surface: #fff;
+  --text: #152441;
+  --muted: #43526a;
+  --border: #acb7c9;
+  --link: #244b8a;
+  --button: #163a72;
+  --button-text: #fff;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #111a2b;
+  --surface: #19253b;
+  --text: #eff5ff;
+  --muted: #c0cbe0;
+  --border: #7786a1;
+  --link: #b8d6ff;
+  --button: #bed7ff;
+  --button-text: #112144;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--background); color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
+header { background: #142746; color: white; }
+header a { color: white; padding-block: 0.65rem; }
+.wrap { max-width: 52rem; margin-inline: auto; padding-inline: 1rem; }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 1rem; }
+main { padding-block: 1.5rem 3rem; }
+h1, h2, p { margin-block: 0 0.7rem; }
+.top p { margin: 0; padding-block: 0.75rem; font-weight: 600; }
+section { margin-top: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 0.875rem; padding: 1rem; }
+label { display: block; font-weight: 600; margin-top: 0.75rem; }
+input, select, textarea { display: block; width: 100%; min-height: 44px; padding: 0.5rem; border: 1px solid var(--border); border-radius: 0.4rem; color: inherit; background: var(--surface); font: inherit; }
+textarea { resize: vertical; }
+button { min-height: 44px; border: 0; border-radius: 0.45rem; padding: 0.6rem 0.9rem; background: var(--button); color: var(--button-text); font: inherit; font-weight: 600; cursor: pointer; }
+button:disabled { opacity: 0.65; cursor: wait; }
+a { color: var(--link); }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+.notice, #connection, #photo-help { color: var(--muted); margin-top: 0.6rem; overflow-wrap: anywhere; }
+.report-link { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 0.65rem; }
+ul { padding: 0; list-style: none; }
+li { border-top: 1px solid var(--border); padding: 0.75rem 0; overflow-wrap: anywhere; }
+details { margin-block: 0.25rem 0.75rem; }
+summary { cursor: pointer; min-height: 44px; padding-block: 0.6rem; }
+details p { white-space: pre-wrap; }
+[hidden] { display: none !important; }

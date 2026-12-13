@@ -13,6 +13,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { CommunityCard } from '@/components/field-work/community-card';
 import { VisitForm } from '@/components/field-work/visit-form';
 import { EvidenceUploadForm } from '@/components/field-work/evidence-upload-form';
+import { OfflineStudentButton } from '@/components/field-work/offline-student-button';
 
 /** Why visits cannot be recorded yet, or null when nothing is blocking (status is already past the flag check). */
 function blockedReason(hasCommunity: boolean, status: string): string | null {
@@ -161,6 +162,7 @@ export default function StudentVisitsPage() {
   return (
     <div className="space-y-2">
       <PageHeader title="Field visits" description={`Project: ${project.title}`}>
+        <OfflineStudentButton />
         <StatusBadge status={project.status} />
       </PageHeader>
 
