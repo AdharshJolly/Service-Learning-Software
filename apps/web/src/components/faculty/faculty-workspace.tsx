@@ -80,6 +80,9 @@ function FacultySnapshot({ summary, teams }: Readonly<Pick<FacultyOverview, 'sum
   );
 }
 
+/** Fixed query strings, so a value read from the DOM never becomes part of a link. */
+const REVIEW_QUEUE_QUERY: Record<QueueFilter, string> = { all: '?queue=all', 'follow-up': '?queue=follow-up', faculty: '' };
+
 export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' }: Readonly<{ view?: keyof typeof VIEW; initialQueue?: QueueFilter }>) {
   const router = useRouter();
   const [data, setData] = useState<FacultyOverview | null>(null);
@@ -216,7 +219,7 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
                   {dashboard && (
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
                       {queueItems.length > visibleQueue.length && <p className="text-caption text-foreground-muted">Showing {visibleQueue.length} of {queueItems.length} items</p>}
-                      <Link href={`/faculty/reviews${queue === 'faculty' ? '' : `?queue=${queue}`}`} className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-primary-text hover:underline">
+                      <Link href={`/faculty/reviews${REVIEW_QUEUE_QUERY[queue]}`} className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-primary-text hover:underline">
                         Open review queue <ArrowRight className="size-4" aria-hidden="true" />
                       </Link>
                     </div>
