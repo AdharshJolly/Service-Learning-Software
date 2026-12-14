@@ -308,6 +308,19 @@ describe('ReportPanel downloads', () => {
     await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x'), { timeout: 2000 });
   });
 
+  it('dates the file by the Kolkata day the page shows, not the UTC day', async () => {
+    m.api.getReport.mockResolvedValue({ report: meta({ generatedAt: '2026-03-01T20:00:00.000Z' }) });
+    m.api.fetchReportFile.mockResolvedValue(new Blob(['pdf']));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    const user = userEvent.setup();
+    setup();
+    await user.click(screen.getByTestId('report-generate'));
+    await user.click(await screen.findByTestId('report-download-pdf'));
+
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect((click.mock.contexts.at(-1) as HTMLAnchorElement).download).toBe('team-report-20260302.pdf');
+  });
+
   it('shows the download error and re-enables the buttons', async () => {
     m.api.fetchReportFile.mockRejectedValueOnce(new Error('File missing'));
     const user = userEvent.setup();

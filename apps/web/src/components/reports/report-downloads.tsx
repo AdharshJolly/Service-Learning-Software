@@ -10,6 +10,9 @@ const reportDate = new Intl.DateTimeFormat('en-IN', {
   hour: 'numeric', minute: '2-digit', hour12: true,
 });
 
+// en-CA yields YYYY-MM-DD, so the file name uses the same Kolkata calendar day the page shows.
+const reportFileDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
+
 export function formatReportDate(iso: string) {
   return reportDate.format(new Date(iso));
 }
@@ -30,7 +33,7 @@ export function ReportDownloads({ report }: Readonly<{ report: ReportMeta }>) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `${report.reportType.toLowerCase()}-report-${report.generatedAt.slice(0, 10).replaceAll('-', '')}.${format.toLowerCase()}`;
+      link.download = `${report.reportType.toLowerCase()}-report-${reportFileDate.format(new Date(report.generatedAt)).replaceAll('-', '')}.${format.toLowerCase()}`;
       document.body.appendChild(link);
       link.click();
       link.remove();

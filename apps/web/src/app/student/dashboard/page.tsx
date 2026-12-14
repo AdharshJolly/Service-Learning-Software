@@ -192,10 +192,12 @@ export default function StudentDashboard() {
     let request = 0;
     const refreshReports = () => {
       const current = ++request;
-      void api.getWeeklyUpdates(teamId).then((result) => {
+      // The project is refreshed with its reports so a project that completed meanwhile shows its final state.
+      void Promise.all([api.getWeeklyUpdates(teamId), api.getTeam(teamId)]).then(([result, detail]) => {
         if (!active || request !== current) return;
         setData((latest) => latest?.team?.id === teamId ? {
           ...latest,
+          project: detail.project ?? latest.project,
           updates: result.updates,
           reviews: result.reviews ?? [],
           weeks: [...result.weeks].sort((a, b) => b.weekNumber - a.weekNumber),
