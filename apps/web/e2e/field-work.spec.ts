@@ -264,6 +264,7 @@ test.describe('faculty visibility', () => {
     await expect(visit).toContainText('Visit of Team A');
     await expect(visit).toContainText('team-a-photo.png');
     await expect(visit).toContainText('Team A group photo');
+    await page.getByRole('tab', { name: 'Project', exact: true }).click();
     await expect(page.getByText('Community A')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Delete / })).toHaveCount(0);
     await expect(page.getByText('Team B secret photo')).toHaveCount(0);
