@@ -16,12 +16,14 @@ const m = vi.hoisted(() => {
       getReportJob: vi.fn(),
       getReport: vi.fn(),
       fetchReportFile: vi.fn(),
+      listReports: vi.fn(),
     },
   };
 });
 
 vi.mock('@/lib/api', () => ({ api: m.api, ApiError: m.ApiError }));
 
+import { SavedReports } from '@/components/reports/saved-reports';
 import { ReportPanel } from '@/components/reports/report-panel';
 
 const job = (over: Record<string, unknown> = {}) => ({
@@ -39,7 +41,7 @@ const meta = (over: Record<string, unknown> = {}) => ({
   reportType: 'TEAM',
   scope: { kind: 'TEAM', teamId: 't1', teamName: 'Alpha', cycleId: 'c1', cycleName: 'Cycle' },
   generatedAt: '2026-03-01T10:00:02.000Z',
-  generatedBy: { role: 'ADMIN', name: 'Admin' },
+  generatedBy: { role: 'STUDENT', name: 'Student A' },
   dataCutoff: '2026-03-01T09:00:00.000Z',
   schemaVersion: 1,
   rendererVersion: 1,
@@ -51,10 +53,9 @@ const meta = (over: Record<string, unknown> = {}) => ({
 });
 
 const teamScope = { reportType: 'TEAM', teamId: 't1' } as const;
-const facultyScope = { reportType: 'FACULTY', facultyId: 'f1' } as const;
 
-function setup(scope: { reportType: 'TEAM'; teamId: string } | { reportType: 'FACULTY'; facultyId?: string } = teamScope) {
-  return render(<ReportPanel title="Team report" description="Generate it" scope={scope} testId="panel" />);
+function setup() {
+  return render(<ReportPanel title="Team report" description="Generate it" teamId={teamScope.teamId} testId="panel" />);
 }
 
 const phase = () => screen.getByTestId('panel').getAttribute('data-phase');
@@ -83,8 +84,8 @@ describe('ReportPanel generation', () => {
     expect(await screen.findByTestId('report-result')).toHaveAttribute('data-report-id', 'rep-1');
     expect(m.api.createReportJob).toHaveBeenCalledWith(teamScope);
     expect(phase()).toBe('generated');
-    expect(screen.getByTestId('report-generated-at')).toHaveTextContent('2026-03-01 10:00 UTC');
-    expect(screen.getByTestId('report-generated-at')).toHaveTextContent('data as of 2026-03-01 09:00 UTC');
+    expect(screen.getByTestId('report-generated-at')).toHaveTextContent(/1 Mar 2026, 3:30/i);
+    expect(screen.getByTestId('report-generated-at')).toHaveTextContent(/data as of 1 Mar 2026, 2:30/i);
     expect(screen.getByTestId('report-generate')).toHaveTextContent('Generate a new report');
     expect(screen.getByTestId('report-download-pdf')).toHaveTextContent('2.0 KB');
     expect(screen.getByTestId('report-download-pptx')).toHaveTextContent('3.0 MB');
@@ -206,20 +207,13 @@ describe('ReportPanel resuming a saved job', () => {
   });
 
   it('re-checks a saved job that has no report yet', async () => {
-    sessionStorage.setItem('report-job:faculty:f1', JSON.stringify({ jobId: 'job-9' }));
+    sessionStorage.setItem('report-job:team:t1', JSON.stringify({ jobId: 'job-9' }));
     m.api.getReportJob.mockResolvedValue({ job: job({ id: 'job-9', reportId: 'rep-9' }) });
-    m.api.getReport.mockResolvedValue({ report: meta({ id: 'rep-9', reportType: 'FACULTY' }) });
-    setup(facultyScope);
+    m.api.getReport.mockResolvedValue({ report: meta({ id: 'rep-9' }) });
+    setup();
 
     expect(await screen.findByTestId('report-result')).toHaveAttribute('data-report-id', 'rep-9');
     expect(m.api.getReportJob).toHaveBeenCalledWith('job-9');
-  });
-
-  it('uses a "self" key for a faculty scope with no faculty id', async () => {
-    sessionStorage.setItem('report-job:faculty:self', JSON.stringify({ jobId: 'job-2', reportId: 'rep-2' }));
-    m.api.getReport.mockResolvedValue({ report: meta({ id: 'rep-2', reportType: 'FACULTY' }) });
-    setup({ reportType: 'FACULTY' });
-    expect(await screen.findByTestId('report-result')).toHaveAttribute('data-report-id', 'rep-2');
   });
 
   it('forgets a saved job that is gone (404) and goes back to a failed state', async () => {
@@ -314,16 +308,17 @@ describe('ReportPanel downloads', () => {
     await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x'), { timeout: 2000 });
   });
 
-  it('names a faculty report accordingly', async () => {
-    m.api.getReport.mockResolvedValue({ report: meta({ reportType: 'FACULTY' }) });
-    m.api.fetchReportFile.mockResolvedValue(new Blob(['x']));
+  it('dates the file by the Kolkata day the page shows, not the UTC day', async () => {
+    m.api.getReport.mockResolvedValue({ report: meta({ generatedAt: '2026-03-01T20:00:00.000Z' }) });
+    m.api.fetchReportFile.mockResolvedValue(new Blob(['pdf']));
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const user = userEvent.setup();
-    setup(facultyScope);
+    setup();
     await user.click(screen.getByTestId('report-generate'));
-    await user.click(await screen.findByTestId('report-download-pptx'));
+    await user.click(await screen.findByTestId('report-download-pdf'));
+
     await waitFor(() => expect(click).toHaveBeenCalled());
-    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('faculty-report-20260301.pptx');
+    expect((click.mock.contexts.at(-1) as HTMLAnchorElement).download).toBe('team-report-20260302.pdf');
   });
 
   it('shows the download error and re-enables the buttons', async () => {
@@ -338,5 +333,25 @@ describe('ReportPanel downloads', () => {
     m.api.fetchReportFile.mockRejectedValueOnce('nope');
     await user.click(screen.getByTestId('report-download-pdf'));
     await waitFor(() => expect(screen.getByTestId('report-download-error')).toHaveTextContent('The download failed'));
+  });
+});
+
+describe('SavedReports', () => {
+  it('shows saved student reports and download controls, with no generate action', async () => {
+    m.api.listReports.mockResolvedValue({ reports: [meta()] });
+    render(<SavedReports teamId="t1" testId="saved" empty="No reports yet" />);
+    expect(await screen.findByText('Alpha')).toBeInTheDocument();
+    expect(screen.getByText(/Student A/)).toBeInTheDocument();
+    expect(screen.getByTestId('report-download-pdf')).toBeInTheDocument();
+    expect(screen.queryByTestId('report-generate')).not.toBeInTheDocument();
+    expect(m.api.listReports).toHaveBeenCalledWith('t1');
+  });
+
+  it('lets the user retry a failed history load', async () => {
+    m.api.listReports.mockRejectedValueOnce(new Error('Network down')).mockResolvedValueOnce({ reports: [] });
+    render(<SavedReports testId="saved" empty="No reports yet" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent("We couldn't load the saved reports.");
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No reports yet')).toBeInTheDocument();
   });
 });

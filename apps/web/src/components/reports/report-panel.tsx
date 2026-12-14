@@ -1,9 +1,9 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CreateReportInput } from '@service-learning/validation';
-import { api, ApiError, type ReportFormat, type ReportJob, type ReportMeta } from '@/lib/api';
+import { api, ApiError, type ReportJob, type ReportMeta } from '@/lib/api';
 import { Section } from '@/components/layout/section';
 import { Button } from '@/components/ui/button';
+import { formatReportDate, ReportDownloads } from './report-downloads';
 
 /** Ready -> Generating -> Generated | Failed (docs/reporting.md). */
 type Phase = 'ready' | 'generating' | 'generated' | 'failed' | 'waiting';
@@ -26,11 +26,6 @@ const PHASE_ACTION_LABEL: Partial<Record<Phase, string>> = {
   failed: 'Try again',
   generated: 'Generate a new report',
 };
-const fmtUtc =(iso: string) => `${new Date(iso).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-const fmtSize = (n: number) => (n < 1024 * 1024 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
-
-type Scope = { reportType: 'TEAM'; teamId: string } | { reportType: 'FACULTY'; facultyId?: string };
-
 /** Polls a queued/running job with a gentle back-off. Returns null if the panel moved on (superseded or unmounted). */
 async function pollUntilDone(initial: ReportJob, current: () => boolean): Promise<ReportJob | null> {
   let job = initial;
@@ -46,25 +41,8 @@ async function pollUntilDone(initial: ReportJob, current: () => boolean): Promis
   return job;
 }
 
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-function reportFilename(report: ReportMeta, format: ReportFormat) {
-  const kind = report.reportType === 'TEAM' ? 'team' : 'faculty';
-  return `${kind}-report-${report.generatedAt.slice(0, 10).replaceAll('-', '')}.${format.toLowerCase()}`;
-}
-
 /**
- * One generation control for a team or a faculty scope. The server decides what the caller may report on; this only
- * sends the scope the page is already showing. Generation is asynchronous: the click queues a job (202), then this polls
+ * A student queues an export for their team. The panel polls
  * the job with a gentle back-off until it succeeds or fails, and stops if the panel unmounts. The server renders the
  * report once per job, so a double click while generating is ignored here.
  */
@@ -82,7 +60,6 @@ function persistReference(storageKey: string, next: SavedJob | undefined) {
 const isStaleJobError = (err: unknown) => err instanceof ApiError && [401, 403, 404].includes(err.status);
 
 const errorMessage = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
-const reportStorageKey = (scope: Scope) => (scope.reportType === 'TEAM' ? `report-job:team:${scope.teamId}` : `report-job:faculty:${scope.facultyId ?? 'self'}`);
 
 /** The report id of a job that finished successfully, otherwise null. */
 const finishedReportId = (job: ReportJob) => (job.status === 'FAILED' ? null : job.reportId);
@@ -104,15 +81,15 @@ async function runJob(start: () => Promise<{ job: ReportJob }>, current: () => b
   return true;
 }
 
-export function ReportPanel({ title, description, scope, testId }: Readonly<{ title: string; description: string; scope: Scope; testId: string }>) {
+export function ReportPanel({ title, description, teamId, testId, onGenerated }: Readonly<{
+  title: string; description: string; teamId: string; testId: string; onGenerated?: (id: string) => void;
+}>) {
   const [phase, setPhase] = useState<Phase>('ready');
   const [report, setReport] = useState<ReportMeta | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState<ReportFormat | null>(null);
-  const [downloadError, setDownloadError] = useState<string | null>(null);
   const busy = useRef(false); // synchronous guard: a fast double click must not queue two jobs before state re-renders
   const epoch = useRef(0);
-  const storageKey = reportStorageKey(scope);
+  const storageKey = `report-job:team:${teamId}`;
   const [resume, setResume] = useState<{ jobId: string; reportId?: string } | null>(null);
 
   const follow = useCallback(async (start: () => Promise<{ job: ReportJob }>, saved?: { jobId: string; reportId?: string }) => {
@@ -122,7 +99,6 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
     const current = () => epoch.current === run;
     setPhase('generating');
     setError(null);
-    setDownloadError(null);
     let reference = saved;
     const remember = (next: typeof reference) => {
       reference = next;
@@ -137,6 +113,7 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
       const { report: done } = await api.getReport(reference.reportId);
       if (!current()) return;
       setReport(done);
+      onGenerated?.(done.id);
       setPhase('generated');
     } catch (err: unknown) {
       if (!current()) return;
@@ -149,7 +126,7 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
     } finally {
       if (current()) busy.current = false;
     }
-  }, [storageKey]);
+  }, [onGenerated, storageKey]);
 
   useEffect(() => {
     setReport(null);
@@ -165,20 +142,7 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
 
   function generate() {
     if (phase === 'waiting' && resume) void follow(() => api.getReportJob(resume.jobId), resume);
-    else void follow(() => api.createReportJob(scope as CreateReportInput));
-  }
-
-  async function download(format: ReportFormat) {
-    if (!report) return;
-    setDownloading(format);
-    setDownloadError(null);
-    try {
-      downloadBlob(await api.fetchReportFile(report.id, format), reportFilename(report, format));
-    } catch (err: unknown) {
-      setDownloadError(errorMessage(err, 'The download failed'));
-    } finally {
-      setDownloading(null);
-    }
+    else void follow(() => api.createReportJob({ reportType: 'TEAM', teamId }));
   }
 
   return (
@@ -186,7 +150,7 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
       <Section title={title} description={description}>
         <div className="space-y-4">
           <div className="flex items-center gap-3">
-            <Button onClick={generate} disabled={phase === 'generating'} loading={phase === 'generating'} data-testid="report-generate">
+            <Button className="min-h-11" onClick={generate} disabled={phase === 'generating'} loading={phase === 'generating'} data-testid="report-generate">
               {PHASE_ACTION_LABEL[phase] ?? 'Generate report'}
             </Button>
             <span className="text-sm text-foreground-muted" data-testid="report-status" role="status" aria-live="polite">
@@ -199,20 +163,13 @@ export function ReportPanel({ title, description, scope, testId }: Readonly<{ ti
             <p className="text-sm text-danger-text" role="alert" data-testid="report-error">{error}</p>
           )}
 
-          {phase === 'generated' && report && (
+          {report && (
             <div className="space-y-3 border-l-2 border-success pl-4" data-testid="report-result" data-report-id={report.id}>
               <p className="font-medium text-foreground">Report generated</p>
               <p className="max-w-prose text-sm text-foreground-muted" data-testid="report-generated-at">
-                Generated at {fmtUtc(report.generatedAt)}, data as of {fmtUtc(report.dataCutoff)}. This is a snapshot and will not change if the data does.
+                Generated at {formatReportDate(report.generatedAt)}, data as of {formatReportDate(report.dataCutoff)}.
               </p>
-              <div className="flex flex-wrap gap-3">
-                {report.artifacts.map((a) => (
-                  <Button key={a.format} variant="outline" size="sm" onClick={() => download(a.format)} disabled={downloading !== null} data-testid={`report-download-${a.format.toLowerCase()}`}>
-                    {downloading === a.format ? 'Downloading...' : `Download ${a.format}`} <span className="ml-2 text-foreground-muted">{fmtSize(a.sizeBytes)}</span>
-                  </Button>
-                ))}
-              </div>
-              {downloadError && <p className="text-sm text-danger-text" role="alert" data-testid="report-download-error">{downloadError}</p>}
+              <ReportDownloads key={report.id} report={report} />
             </div>
           )}
         </div>

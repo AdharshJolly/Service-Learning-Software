@@ -38,7 +38,7 @@ const toDto = (j: typeof schema.reportJobs.$inferSelect): ReportJobDto => ({
 });
 
 export async function enqueueReportJob(user: UserRow, req: CreateReportRequest): Promise<ReportJobDto> {
-  await resolveScope(user, req); // authorization fails here, synchronously, exactly like POST /api/reports
+  await resolveScope(user, req); // Reject unauthorized requests before adding a job.
   // The count and the insert share one transaction behind a per-user advisory lock, so parallel requests cannot all pass the cap check.
   const job = await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'report-jobs:' + user.id}))`);

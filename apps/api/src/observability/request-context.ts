@@ -1,4 +1,5 @@
 import type { Context, MiddlewareHandler } from 'hono';
+import { routePath } from 'hono/route';
 import { randomUUID } from 'node:crypto';
 import { logger } from './logger';
 
@@ -25,7 +26,7 @@ export const requestContext = (): MiddlewareHandler<{ Variables: CtxVars }> => a
     logger.info('request', {
       requestId,
       method: c.req.method,
-      route: c.req.routePath,
+      route: routePath(c),
       status: c.res.status,
       durationMs: Math.round((performance.now() - started) * 10) / 10,
       userId: c.get('user')?.id,

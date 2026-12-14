@@ -14,7 +14,6 @@ import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogFooter, ConfirmDialog } from '@/components/ui/dialog';
-import { ReportPanel } from '@/components/reports/report-panel';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { AccountLinkNotice } from '@/components/users/account-link-notice';
@@ -265,7 +264,6 @@ export default function AdminTeamPage() {
         </Section>
       </div>
 
-      <ReportPanel testId="team-report-panel" title="Team report" description="Generate an immutable PDF and presentation of this team's project, weekly progress, reviews, field visits and evidence." scope={{ reportType: 'TEAM', teamId: params.id }} />
 
       <Dialog open={dlg?.kind === 'add'} onOpenChange={(o) => !o && closeDlg()}>
         <DialogContent title="Add existing student" description="Only students without a team are listed.">

@@ -298,13 +298,14 @@ const idempotencyKey = z.string().regex(/^[A-Za-z0-9_-]{8,128}$/, 'idempotencyKe
 /**
  * What to report on. The scope identifiers are *requests*: the API resolves them against the caller's own authorization
  * before reading anything. `.strict()` so a TEAM request cannot smuggle a facultyId (or the reverse).
- * FACULTY: facultyId omitted = the caller's own scope (faculty) or every team (admin).
+ * Legacy FACULTY requests can still be decoded. The report service only authorizes TEAM generation.
  */
 export const createReportSchema = z.discriminatedUnion('reportType', [
   z.object({ reportType: z.literal('TEAM'), teamId: z.string().uuid(), formats: reportFormats, idempotencyKey }).strict(),
   z.object({ reportType: z.literal('FACULTY'), facultyId: z.string().uuid().optional(), formats: reportFormats, idempotencyKey }).strict(),
 ]);
 export type CreateReportInput = z.input<typeof createReportSchema>;
+export const listReportsQuerySchema = z.object({ teamId: z.string().uuid().optional() });
 
 // ---- Milestone K: in-app notifications (docs/notifications.md) ----
 

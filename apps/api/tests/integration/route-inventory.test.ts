@@ -19,6 +19,7 @@ const S: Role[] = ['STUDENT'];
 const F: Role[] = ['FACULTY'];
 const SA: Role[] = ['ADMIN', 'STUDENT'];
 const FA: Role[] = ['ADMIN', 'FACULTY'];
+const SF: Role[] = ['FACULTY', 'STUDENT'];
 
 /** Routes with no session requirement or special session handling; pinned separately from the role table. */
 const PUBLIC_ROUTES = [
@@ -88,10 +89,11 @@ const PROTECTED: Record<string, Role[]> = {
   'POST /api/field-visits/:id/evidence': S,
   'GET /api/evidence/:id/file': ALL,
   'DELETE /api/evidence/:id': SA,
-  'POST /api/reports/jobs': FA,
-  'GET /api/reports/jobs/:id': FA,
-  'GET /api/reports/:id': FA,
-  'GET /api/reports/:id/file': FA,
+  'POST /api/reports/jobs': S,
+  'GET /api/reports/jobs/:id': S,
+  'GET /api/reports': SF,
+  'GET /api/reports/:id': SF,
+  'GET /api/reports/:id/file': SF,
   'GET /api/notifications': ALL,
   'GET /api/notifications/unread-count': ALL,
   'POST /api/notifications/read-all': ALL,

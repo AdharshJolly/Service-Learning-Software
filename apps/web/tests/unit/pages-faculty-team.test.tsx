@@ -25,7 +25,7 @@ vi.mock('@/components/teams/change-requests-panel', () => ({
     <div data-testid="cr-panel">{preselect ? `${preselect.studentId}#${preselect.nonce}` : 'none'}</div>
   ),
 }));
-vi.mock('@/components/reports/report-panel', () => ({ ReportPanel: () => <div data-testid="report-panel" /> }));
+vi.mock('@/components/reports/saved-reports', () => ({ SavedReports: () => <div data-testid="report-panel" /> }));
 
 import FacultyTeamMonitoringPage from '@/app/faculty/teams/[id]/page';
 

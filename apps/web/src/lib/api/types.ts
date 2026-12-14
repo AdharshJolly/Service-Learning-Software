@@ -116,6 +116,8 @@ export interface ProjectWeek {
   weekNumber: number;
   start: string;
   end: string;
+  /** Set by the server for the active week of an ongoing project. */
+  current?: boolean;
 }
 
 export type WeeklyUpdateStatus = 'DRAFT' | 'SUBMITTED' | 'REVIEWED' | 'NEEDS_REVISION';
@@ -263,7 +265,7 @@ export interface FacultyOverview {
   attention: (AttentionItem & { teamId: string; teamName: string; projectTitle: string | null })[];
 }
 
-// ---- Reports (POST /api/reports, GET /api/reports/:id) ----
+// ---- Project report exports ----
 export type ReportFormat = 'PDF' | 'PPTX';
 export type ReportJobStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
 export interface ReportJob {
@@ -279,7 +281,7 @@ export interface ReportMeta {
   reportType: 'TEAM' | 'FACULTY';
   scope: { kind: 'TEAM'; teamId: string; teamName: string; cycleId: string; cycleName: string | null } | { kind: 'FACULTY'; facultyId: string | null; facultyName: string | null };
   generatedAt: string;
-  generatedBy: { role: 'FACULTY' | 'ADMIN'; name: string };
+  generatedBy: { role: 'STUDENT' | 'FACULTY' | 'ADMIN'; name: string };
   dataCutoff: string;
   schemaVersion: number;
   rendererVersion: number;

@@ -16,7 +16,7 @@ import { formatDateOnly, formatDateTimeLocal, formatWeekDeadline, formatWeekLabe
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { PageHeader } from '@/components/layout/page-header';
 import { ChangeRequestsPanel, type ChangeRequestPreselect } from '@/components/teams/change-requests-panel';
-import { ReportPanel } from '@/components/reports/report-panel';
+import { SavedReports } from '@/components/reports/saved-reports';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType, STATUS_REGISTRY } from '@/components/ui/status-badge';
@@ -607,7 +607,9 @@ export default function FacultyTeamMonitoringPage() {
         </TabsContent>
         <TabsContent value="team-report" forceMount hidden={activeSection !== 'team-report'}>
           <div id="team-report" tabIndex={-1}>
-            <ReportPanel testId="team-report-panel" title="Team report" description="Download a dated snapshot of this team's project, progress and fieldwork." scope={{ reportType: 'TEAM', teamId }} />
+            {activeSection === 'team-report' && (
+              <SavedReports key={teamId} testId="team-report-panel" teamId={teamId} empty="This team hasn't generated a project report yet." />
+            )}
           </div>
         </TabsContent>
 

@@ -4,6 +4,7 @@ import { pgError } from './db-errors';
 import { cors } from 'hono/cors';
 import { getCookie } from 'hono/cookie';
 import { bodyLimit } from 'hono/body-limit';
+import { routePath } from 'hono/route';
 import { getConfig } from './config';
 import { resolveSession } from './sessions';
 import { verifyCsrfToken } from './security/tokens';
@@ -156,7 +157,7 @@ export function createApp(ctx: AppContext): Hono<Env> {
     if (err instanceof HTTPException && err.status === 400) return c.json({ error: 'Malformed request body', code: 'VALIDATION_FAILED' }, 400);
     const mapped = mapDbError(err);
     if (mapped) return c.json(mapped.body, mapped.status);
-    logger.error('unhandled_error', { requestId: c.get('requestId'), method: c.req.method, route: c.req.routePath, error: err });
+    logger.error('unhandled_error', { requestId: c.get('requestId'), method: c.req.method, route: routePath(c), error: err });
     return c.json({ error: 'Internal server error', code: 'INTERNAL', requestId: c.get('requestId') }, 500);
   });
 

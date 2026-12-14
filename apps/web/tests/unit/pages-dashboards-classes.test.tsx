@@ -162,7 +162,7 @@ describe('FacultyDashboard', () => {
     expect(screen.getByText('1 without an active project')).toBeInTheDocument();
     expect(screen.getByTestId('stat-pending-reviews')).toHaveTextContent('Pending weekly reviews');
     expect(screen.getByTestId('stat-needs-attention')).toHaveTextContent('Teams needing attention');
-    expect(screen.getByRole('link', { name: /Faculty reports/ })).toHaveAttribute('href', '/faculty/reports');
+    expect(screen.getByRole('link', { name: /Student-generated reports/ })).toHaveAttribute('href', '/faculty/reports');
   });
 
   it('says so when nothing needs attention and when the project has no community', async () => {

@@ -37,9 +37,9 @@ test.describe('product polish', () => {
 
   test('student dashboard links to the earliest outstanding weekly update', async ({ page }) => {
     await uiLogin(page, USERS.studentA.email);
-    const due = page.getByRole('region', { name: 'Due next' });
+    const due = page.getByRole('region', { name: 'Weekly milestone' });
     await expect(due.getByText('Late', { exact: true })).toBeVisible();
-    await due.getByRole('link', { name: /Submit Week 1 update/ }).click();
+    await due.getByRole('link', { name: 'Submit Week 1 report' }).click();
     await expect(page).toHaveURL(/\/student\/progress#week-1$/);
     await expect(page.getByTestId('week-report-1').locator('summary')).toBeFocused();
     await expect(page.getByTestId('week-report-1').getByLabel('Summary of progress')).toBeVisible();
@@ -91,7 +91,7 @@ test.describe('product polish', () => {
       await sql.end();
     }
     await uiLogin(page, USERS.studentA.email);
-    await page.getByRole('link', { name: /Revise Week 1 update/ }).click();
+    await page.getByRole('link', { name: 'Revise Week 1 report' }).click();
     const report = page.getByTestId('week-report-1');
     const summary = report.getByLabel('Summary of progress');
     await expect(summary).toHaveValue('A summary to revise');

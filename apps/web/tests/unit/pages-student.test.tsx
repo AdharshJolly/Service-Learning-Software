@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 
@@ -28,7 +28,7 @@ const { mockApi, MockApiError, push } = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/lib/api', () => ({ api: mockApi, ApiError: MockApiError, notifyMeChanged: vi.fn() }));
+vi.mock('@/lib/api', () => ({ api: mockApi, ApiError: MockApiError, notifyMeChanged: vi.fn(), ME_CHANGED_EVENT: 'sl:me-changed' }));
 const stableRouter = { push };
 vi.mock('next/navigation', () => ({ useRouter: () => stableRouter }));
 vi.mock('next/link', () => ({
@@ -243,9 +243,9 @@ describe('StudentDashboard', () => {
     status: 'IN_PROGRESS',
     ...over,
   });
-  function dashboard(proj: unknown, weeks: unknown[] = [], updates: unknown[] = [], community: unknown = null) {
+  function dashboard(proj: unknown, weeks: unknown[] = [], updates: unknown[] = [], community: unknown = null, reviews: unknown[] = []) {
     mockApi.getTeam.mockResolvedValue({ team: { id: 't1', name: 'Team Alpha' }, project: proj, community });
-    mockApi.getWeeklyUpdates.mockResolvedValue({ weeks, updates, reviews: [] });
+    mockApi.getWeeklyUpdates.mockResolvedValue({ weeks, updates, reviews });
   }
 
   it('shows an empty state when the student has no team', async () => {
@@ -276,7 +276,7 @@ describe('StudentDashboard', () => {
     const user = userEvent.setup();
     render(<StudentDashboard />);
     expect(await screen.findByText('Propose a project')).toBeInTheDocument();
-    expect(screen.getByText('Welcome back, Asha')).toBeInTheDocument();
+    expect(screen.getByText(/^Good (morning|afternoon|evening), Asha\. Propose your project to get started\.$/)).toBeInTheDocument();
     await user.type(document.querySelector('[name="title"]') as HTMLInputElement, 'My idea');
     await user.type(document.querySelector('[name="description"]') as HTMLTextAreaElement, 'Details');
     await user.type(document.querySelector('[name="communityName"]') as HTMLInputElement, 'Helping Hands');
@@ -333,13 +333,60 @@ describe('StudentDashboard', () => {
     );
     render(<StudentDashboard />);
     expect(await screen.findByText('Digital Literacy')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Revise .*update/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Revise Week 1 report' })).toHaveAttribute('href', '/student/progress#week-1');
+    const milestone = within(screen.getByTestId('weekly-milestone'));
+    expect(milestone.getByRole('heading', { name: 'Week 3 report' })).toBeVisible();
+    expect(milestone.getByText('Awaiting faculty review')).toBeVisible();
     expect(screen.getByRole('link', { name: 'View weekly progress' })).toHaveAttribute('href', '/student/progress');
   });
 
-  it('says everything is up to date when every week is filed', async () => {
+  it('marks the final report complete after faculty review', async () => {
     dashboard(project({ status: 'COMPLETED' }), [week(1)], [update({ status: 'REVIEWED' })]);
     render(<StudentDashboard />);
-    expect(await screen.findByText('All weeks are up to date.')).toBeInTheDocument();
+    const milestone = within(await screen.findByTestId('weekly-milestone'));
+    expect(milestone.getByText('Week complete')).toBeVisible();
+    expect(milestone.getByText('Final project week')).toBeVisible();
+    expect(milestone.queryByText(/Week 2 opens/)).not.toBeInTheDocument();
+  });
+
+  it('shows the latest feedback and links directly to the report that needs changes', async () => {
+    dashboard(project(), [week(1)], [update({ status: 'NEEDS_REVISION' })], null, [
+      review({ remarks: 'Add the fieldwork outcome' }),
+      review({ id: 'r0', createdAt: '2026-03-01T10:00:00.000Z', remarks: 'Earlier comment' }),
+    ]);
+    render(<StudentDashboard />);
+    const milestone = within(await screen.findByTestId('weekly-milestone'));
+    expect(milestone.getByText('Changes requested')).toBeVisible();
+    expect(milestone.getByText('Add the fieldwork outcome')).toBeVisible();
+    expect(milestone.queryByText('Earlier comment')).not.toBeInTheDocument();
+    expect(milestone.getByRole('link', { name: 'Revise Week 1 report' })).toHaveAttribute('href', '/student/progress#week-1');
+  });
+
+  it('shows the next calendar week even while the previous report awaits faculty', async () => {
+    dashboard(project(), [week(1, { current: false }), week(2, { current: true })], [update({ status: 'SUBMITTED' })]);
+    render(<StudentDashboard />);
+    const milestone = within(await screen.findByTestId('weekly-milestone'));
+    expect(milestone.getByText('Pending submission')).toBeVisible();
+    expect(milestone.getByRole('link', { name: 'Submit Week 2 report' })).toHaveAttribute('href', '/student/progress#week-2');
+    expect(screen.getByText('Awaiting faculty review')).toBeVisible();
+  });
+
+  it('shows when the next week opens after the current report has been accepted', async () => {
+    dashboard(project(), [week(1, { current: true })], [update({ status: 'REVIEWED' })]);
+    render(<StudentDashboard />);
+    const milestone = within(await screen.findByTestId('weekly-milestone'));
+    expect(milestone.getByText('Week complete')).toBeVisible();
+    expect(milestone.getByText(/Week 2 opens on/)).toBeVisible();
+  });
+
+  it('refreshes the milestone when a faculty response arrives', async () => {
+    const weeks = [week(1, { current: true })];
+    dashboard(project(), weeks, [update({ status: 'SUBMITTED' })]);
+    render(<StudentDashboard />);
+    const milestone = within(await screen.findByTestId('weekly-milestone'));
+    expect(milestone.getByText('Awaiting faculty review')).toBeVisible();
+    mockApi.getWeeklyUpdates.mockResolvedValue({ weeks, updates: [update({ status: 'REVIEWED' })], reviews: [] });
+    fireEvent(window, new Event('sl:me-changed'));
+    expect(await milestone.findByText('Week complete')).toBeVisible();
   });
 });

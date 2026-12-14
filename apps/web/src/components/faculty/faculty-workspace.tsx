@@ -9,9 +9,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { PageHeader } from '@/components/layout/page-header';
 import { Section } from '@/components/layout/section';
-import { ArrowRight, CheckCircle2, FileText, Search } from 'lucide-react';
+import { ArrowRight, CheckCircle2, FileText, Search, Users, FolderKanban, ClipboardCheck, AlertCircle } from 'lucide-react';
+import { StatGrid, type StatGridItem } from '@/components/data/stat-grid';
+import { OverviewSkeleton } from '@/components/student/dashboard-skeleton';
+import { greetingFor } from '@/lib/greeting';
 import { BarChart } from '@/components/ui/charts';
-import { LoadingState, ErrorState } from '@/components/ui/states';
+import { ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Select } from '@/components/ui/select';
 import { Field } from '@/components/ui/field';
@@ -35,16 +38,25 @@ const VIEW = {
   teams: { title: 'Your teams', description: 'Open a team to see its project, weekly reports, field visits and evidence.' },
 } as const;
 
-function FacultySnapshot({ summary, teams }: Readonly<Pick<FacultyOverview, 'summary' | 'teams'>>) {
-  const metrics = [
-    { id: 'total-teams', label: 'Total teams', value: summary.totalTeams },
+function facultyStats(summary: FacultyOverview['summary']): StatGridItem[] {
+  return [
+    { testId: 'stat-total-teams', label: 'Total teams', value: summary.totalTeams, icon: Users, tone: 'primary', hint: 'Assigned to you' },
     {
-      id: 'active-projects', label: 'Active projects', value: summary.activeProjects,
-      detail: summary.teamsWithoutActiveProject ? `${summary.teamsWithoutActiveProject} without an active project` : undefined,
+      testId: 'stat-active-projects', label: 'Active projects', value: summary.activeProjects, icon: FolderKanban, tone: 'success',
+      hint: summary.teamsWithoutActiveProject ? `${summary.teamsWithoutActiveProject} without an active project` : 'All teams running',
     },
-    { id: 'pending-reviews', label: 'Pending weekly reviews', value: summary.pendingReviews },
-    { id: 'needs-attention', label: 'Teams needing attention', value: summary.teamsNeedingAttention },
+    {
+      testId: 'stat-pending-reviews', label: 'Pending weekly reviews', value: summary.pendingReviews, icon: ClipboardCheck,
+      tone: summary.pendingReviews > 0 ? 'warning' : 'success', hint: summary.pendingReviews > 0 ? 'Waiting for your decision' : 'All caught up',
+    },
+    {
+      testId: 'stat-needs-attention', label: 'Teams needing attention', value: summary.teamsNeedingAttention, icon: AlertCircle,
+      tone: summary.teamsNeedingAttention > 0 ? 'danger' : 'success', hint: summary.teamsNeedingAttention > 0 ? 'Open the queue below' : 'Nothing overdue',
+    },
   ];
+}
+
+function FacultySnapshot({ teams }: Readonly<Pick<FacultyOverview, 'teams'>>) {
   const totals = teams.reduce((total, team) => ({
     reviewed: total.reviewed + team.weekly.reviewed,
     pending: total.pending + team.pendingReviews,
@@ -52,21 +64,9 @@ function FacultySnapshot({ summary, teams }: Readonly<Pick<FacultyOverview, 'sum
     missing: total.missing + team.weekly.missing,
   }), { reviewed: 0, pending: 0, revision: 0, missing: 0 });
   return (
-    <Section title="At a glance" className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
-      <dl data-testid="overview-summary" className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border">
-        {metrics.map(({ id, label, value, detail }) => (
-          <div key={id} data-testid={`stat-${id}`} className="flex min-w-0 flex-col-reverse justify-end gap-1 bg-surface-sunken p-3">
-            <dt className="break-words text-caption font-medium leading-snug text-foreground-muted">
-              {label}{detail && <span className="mt-1 block font-normal">{detail}</span>}
-            </dt>
-            <dd className="tabular text-h2 font-semibold leading-none">
-              <span className={id === 'pending-reviews' && value > 0 ? 'text-primary-text' : undefined}>{value}</span>
-            </dd>
-          </div>
-        ))}
-      </dl>
+    <Section title="Review progress" className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
       {teams.length > 0 && (
-        <div className="mt-5 border-t border-border pt-4">
+        <div>
           <h3 className="mb-3 text-sm font-semibold">Weekly review status</h3>
           <BarChart label="Weekly updates by review status" height={72} emptyText="No weekly updates yet." data={[
             { label: 'Reviewed', value: totals.reviewed },
@@ -142,7 +142,7 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
     setFocusBrowser(true);
   }
 
-  if (loading) return <LoadingState message="Loading your assigned teams..." />;
+  if (loading) return <OverviewSkeleton label="Loading your assigned teams..." />;
   if (denied) {
     return <EmptyState title="Access denied" description="Your account is not allowed to view the faculty overview. Sign in with a faculty account." />;
   }
@@ -164,7 +164,8 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
     : teams.filter((team) => !search || team.name.toLocaleLowerCase().includes(search) || team.project?.title.toLocaleLowerCase().includes(search));
   return (
     <div>
-      <PageHeader {...VIEW[view]} />
+      <PageHeader {...VIEW[view]} description={dashboard ? `${greetingFor()}. ${summary.pendingReviews > 0 ? `${summary.pendingReviews} weekly ${summary.pendingReviews === 1 ? 'report awaits' : 'reports await'} your review.` : VIEW.dashboard.description}` : VIEW[view].description} />
+      {dashboard && <div className="mb-5"><StatGrid label="Teams at a glance" items={facultyStats(summary)} /></div>}
       <div className={cn(dashboard && 'grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,21rem)]')}>
         <div className="min-w-0 space-y-5">
           {teams.length === 0 ? (
@@ -288,12 +289,12 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
         </div>
         {dashboard && (
           <div className="min-w-0 space-y-5">
-            <FacultySnapshot summary={summary} teams={teams} />
+            <FacultySnapshot teams={teams} />
             <Link id="faculty-report" href="/faculty/reports" className="group flex min-h-11 items-center gap-3 rounded-xl border border-border bg-surface p-4 hover:bg-hover">
               <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary-text"><FileText className="size-5" aria-hidden="true" /></span>
               <span className="min-w-0 flex-1">
-                <span className="block font-semibold group-hover:underline">Faculty reports</span>
-                <span className="mt-0.5 block text-caption text-foreground-muted">PDF and presentation for your teams</span>
+                <span className="block font-semibold group-hover:underline">Student-generated reports</span>
+                <span className="mt-0.5 block text-caption text-foreground-muted">Download reports from your assigned teams</span>
               </span>
               <ArrowRight className="size-4 shrink-0 text-primary-text" aria-hidden="true" />
             </Link>
