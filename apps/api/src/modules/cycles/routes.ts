@@ -31,7 +31,7 @@ export function registerCycleRoutes(app: Hono<Env>, { authMiddleware, roleMiddle
   });
 
   app.get('/api/admin/edit-access-requests', authMiddleware, roleMiddleware(['ADMIN']), zValidator('query', editAccessQuerySchema, validationHook), async (c) => {
-    return c.json(await listEditAccessRequests(c.req.valid('query').status));
+    return c.json(await listEditAccessRequests(c.req.valid('query').status, c.req.valid('query').before));
   });
   app.post('/api/admin/edit-access-requests/:id/approve', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), zValidator('json', decideEditAccessSchema, validationHook), async (c) => {
     return c.json(await approveEditAccess((c.get('user') as UserRow).id, c.req.valid('param').id, c.req.valid('json').durationMinutes));

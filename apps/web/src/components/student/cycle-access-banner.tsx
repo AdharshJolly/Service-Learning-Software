@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from 'react';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, ME_CHANGED_EVENT } from '@/lib/api';
 import type { CycleAccess } from '@/lib/api/types';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
@@ -78,13 +78,23 @@ export function CycleAccessBanner() {
 
   useEffect(() => { void load(); }, [load]);
 
+  // A notification arriving (e.g. an admin approving a request) re-checks access right away.
+  useEffect(() => {
+    const onChange = () => { void load(); };
+    window.addEventListener(ME_CHANGED_EVENT, onChange);
+    return () => window.removeEventListener(ME_CHANGED_EVENT, onChange);
+  }, [load]);
+
   const expiresAt = access?.editWindow?.expiresAt;
   useEffect(() => {
     if (!expiresAt) return;
+    let lastCheck = 0;
     const timer = setInterval(() => {
       const t = Date.now();
       setNow(t);
-      if (new Date(expiresAt).getTime() <= t) { clearInterval(timer); void load(); }
+      // The browser clock can run ahead of the server: once our timer says the window ended,
+      // keep asking (every 5s) until the server agrees, instead of trusting the local clock.
+      if (new Date(expiresAt).getTime() <= t && t - lastCheck >= 5000) { lastCheck = t; void load(); }
     }, 1000);
     return () => clearInterval(timer);
   }, [expiresAt, load]);
@@ -94,6 +104,13 @@ export function CycleAccessBanner() {
 
   if (access.editWindow && expiresAt) {
     const left = remainingLabel(expiresAt, now);
+    if (!left) {
+      return (
+        <InlineAlert tone="warning" title="Checking your edit window" className="mb-4" data-testid="cycle-banner-window">
+          Your editing window has reached its end time. Confirming with the server...
+        </InlineAlert>
+      );
+    }
     return (
       <InlineAlert tone="success" title="Editing is open" className="mb-4" data-testid="cycle-banner-window">
         You can edit {cycle} until {formatDateTimeLocal(expiresAt)}{left ? ` (${left} left)` : ''}. It becomes read-only again after that.

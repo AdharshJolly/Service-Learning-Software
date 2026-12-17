@@ -22,10 +22,11 @@ const STATUS_BADGE: Record<EditAccessStatus, 'warning' | 'success' | 'danger' | 
   PENDING: 'warning', APPROVED: 'success', REJECTED: 'danger', CANCELLED: 'neutral',
 };
 
-function AccessCard({ r, onDone }: Readonly<{ r: EditAccessRequestRow; onDone: () => void }>) {
+function AccessCard({ r, onDone, stale }: Readonly<{ r: EditAccessRequestRow; onDone: () => void; stale?: boolean }>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = r.status === 'PENDING';
+  const locked = busy || !!stale;
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -64,9 +65,9 @@ function AccessCard({ r, onDone }: Readonly<{ r: EditAccessRequestRow; onDone: (
         {error && <InlineAlert tone="danger">{error}</InlineAlert>}
         {pending && (
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button aria-label={`Allow ${r.student.name} 15 minutes`} disabled={busy} onClick={() => run(() => api.approveEditAccess(r.id, 15))}>Allow 15 minutes</Button>
-            <Button variant="outline" aria-label={`Allow ${r.student.name} 30 minutes`} disabled={busy} onClick={() => run(() => api.approveEditAccess(r.id, 30))}>Allow 30 minutes</Button>
-            <Button variant="ghost" aria-label={`Reject request from ${r.student.name}`} disabled={busy} onClick={() => run(() => api.rejectEditAccess(r.id))}>Reject</Button>
+            <Button aria-label={`Allow ${r.student.name} 15 minutes`} disabled={locked} onClick={() => run(() => api.approveEditAccess(r.id, 15))}>Allow 15 minutes</Button>
+            <Button variant="outline" aria-label={`Allow ${r.student.name} 30 minutes`} disabled={locked} onClick={() => run(() => api.approveEditAccess(r.id, 30))}>Allow 30 minutes</Button>
+            <Button variant="ghost" aria-label={`Reject request from ${r.student.name}`} disabled={locked} onClick={() => run(() => api.rejectEditAccess(r.id))}>Reject</Button>
           </div>
         )}
       </div>
@@ -77,33 +78,68 @@ function AccessCard({ r, onDone }: Readonly<{ r: EditAccessRequestRow; onDone: (
 function EditAccessPanel() {
   const [tab, setTab] = useState<Tab>('PENDING');
   const [requests, setRequests] = useState<EditAccessRequestRow[] | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [error, setError] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
   const latest = useRef(0);
+  const tabRef = useRef<Tab>('PENDING');
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (which: Tab = tabRef.current) => {
     const seq = ++latest.current;
     setError('');
     try {
-      const res = await api.getEditAccessRequests(tab === 'PENDING' ? 'PENDING' : undefined);
+      const res = await api.getEditAccessRequests(which === 'PENDING' ? 'PENDING' : 'DECIDED');
       if (seq !== latest.current) return;
-      setRequests(tab === 'PENDING' ? res.requests : res.requests.filter((r) => r.status !== 'PENDING'));
+      setRequests(res.requests);
+      setNextCursor(res.nextCursor);
       setPendingCount(res.pendingCount);
     } catch (e: unknown) {
       if (seq !== latest.current) return;
       setError(e instanceof ApiError ? e.message : 'Failed to load requests.');
     }
-  }, [tab]);
+  }, []);
 
-  useEffect(() => { setRequests(null); void load(); }, [load]);
+  // Always refresh whichever tab is selected now, not the one an action started on.
+  const refresh = useCallback(() => load(tabRef.current), [load]);
+
+  useEffect(() => { setRequests(null); setNextCursor(null); void load(tab); }, [tab, load]);
+
+  async function loadMore() {
+    if (!nextCursor) return;
+    const seq = latest.current;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const res = await api.getEditAccessRequests(tab === 'PENDING' ? 'PENDING' : 'DECIDED', nextCursor);
+      if (seq !== latest.current) return;
+      setRequests((prev) => [...(prev ?? []), ...res.requests]);
+      setNextCursor(res.nextCursor);
+    } catch (e: unknown) {
+      if (seq !== latest.current) return;
+      setError(e instanceof ApiError ? e.message : 'Failed to load more requests.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   let body: React.ReactNode;
-  if (error && !requests) body = <ErrorState message={error} onRetry={load} />;
+  if (error && !requests) body = <ErrorState message={error} onRetry={refresh} />;
   else if (!requests) body = <LoadingState message="Loading requests..." />;
   else if (requests.length === 0) {
     body = <EmptyState title={tab === 'PENDING' ? 'No pending requests' : 'No decided requests yet'} description="Students in a past cycle can ask for a short edit window. Requests appear here." />;
   } else {
-    body = <ul className="space-y-4">{requests.map((r) => <AccessCard key={r.id} r={r} onDone={load} />)}</ul>;
+    body = (
+      <div className="space-y-4">
+        {error && (
+          <InlineAlert tone="danger" action={<Button size="sm" variant="outline" onClick={refresh}>Retry</Button>}>
+            {error} This list may be out of date, so decisions are paused until it reloads.
+          </InlineAlert>
+        )}
+        <ul className="space-y-4">{requests.map((r) => <AccessCard key={r.id} r={r} onDone={refresh} stale={!!error} />)}</ul>
+        {nextCursor && <Button variant="outline" loading={loadingMore} disabled={!!error} onClick={loadMore}>Load more</Button>}
+      </div>
+    );
   }
 
   return (
@@ -112,7 +148,7 @@ function EditAccessPanel() {
         <h2 id="edit-access-heading" className="text-h2">Edit access requests</h2>
         <p className="text-body-sm text-foreground-muted">Students in a past cycle are read-only. Allow a short window (15 or 30 minutes) and it closes by itself.</p>
       </div>
-      <Tabs value={tab} onValueChange={(next) => { latest.current += 1; setRequests(null); setTab(next as Tab); }}>
+      <Tabs value={tab} onValueChange={(next) => { latest.current += 1; tabRef.current = next as Tab; setRequests(null); setTab(next as Tab); }}>
         <TabsList aria-label="Request status">
           <TabsTrigger value="PENDING">Pending{pendingCount ? ` (${pendingCount})` : ''}</TabsTrigger>
           <TabsTrigger value="HISTORY">History</TabsTrigger>
@@ -132,14 +168,19 @@ export default function CyclesPage() {
   const [target, setTarget] = useState<Cycle | null>(null);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState('');
+  const latest = useRef(0);
+  const summaryRef = useRef<HTMLParagraphElement>(null);
 
   const load = useCallback(async () => {
+    const seq = ++latest.current;
     setError('');
     try {
       const res = await api.getCycles();
+      if (seq !== latest.current) return; // a newer reload is in flight; drop this older answer
       setCycles(res.cycles);
       setCurrentId(res.currentCycleId);
     } catch (e: unknown) {
+      if (seq !== latest.current) return;
       setError(e instanceof ApiError ? e.message : 'Failed to load cycles.');
     }
   }, []);
@@ -154,6 +195,7 @@ export default function CyclesPage() {
       await api.activateCycle(target.id);
       setTarget(null);
       await load();
+      summaryRef.current?.focus();
     } catch (e: unknown) {
       setSwitchError(e instanceof ApiError ? e.message : 'Could not switch the cycle.');
     } finally {
@@ -174,7 +216,12 @@ export default function CyclesPage() {
 
       <section aria-labelledby="cycle-list-heading" className="space-y-3">
         <h2 id="cycle-list-heading" className="text-h2">All cycles</h2>
-        <p data-testid="current-cycle" className="text-body-sm text-foreground-muted">
+        {error && (
+          <InlineAlert tone="danger" action={<Button size="sm" variant="outline" onClick={load}>Retry</Button>}>
+            {error} The list below may be out of date.
+          </InlineAlert>
+        )}
+        <p ref={summaryRef} tabIndex={-1} data-testid="current-cycle" className="text-body-sm text-foreground-muted outline-none">
           {current ? <>Current cycle: <strong className="text-foreground">{current.name}</strong>.</> : 'No cycle is current yet. Create one to start adding teams.'}
         </p>
         {cycles.length === 0 ? (

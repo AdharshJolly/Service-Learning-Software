@@ -55,7 +55,7 @@ export async function listTeams(user: UserRow, scope: 'current' | 'past' = 'curr
       .where(eq(schema.facultyProfiles.userId, user.id));
     const teamIds = assigned.map(a => a.teamId);
     if (teamIds.length === 0) return { teams: [] };
-    const inScope = scope === 'past' ? ne(schema.serviceLearningCycles.status, 'ACTIVE') : eq(schema.serviceLearningCycles.status, 'ACTIVE');
+    const inScope = scope === 'past' ? eq(schema.serviceLearningCycles.status, 'COMPLETED') : eq(schema.serviceLearningCycles.status, 'ACTIVE');
     const rows = await db.select({ team: schema.teams }).from(schema.teams)
       .innerJoin(schema.serviceLearningCycles, eq(schema.teams.cycleId, schema.serviceLearningCycles.id))
       .where(and(inArray(schema.teams.id, teamIds), isNull(schema.teams.archivedAt), inScope));

@@ -1,4 +1,4 @@
-import { schema, eq, and, desc, gt, sql } from '@service-learning/db';
+import { schema, eq, and, desc, gt, lt, inArray, sql } from '@service-learning/db';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
 import { recordAudit } from '../accounts/audit';
@@ -29,6 +29,8 @@ export async function resolveCycleId(cycleId: string | undefined, exec: Exec = d
 /** Makes `id` the current cycle. The old current cycle is completed first so the one-ACTIVE unique index never trips. */
 export async function activateCycle(adminUserId: string, id: string) {
   return db.transaction(async (tx) => {
+    // One switch at a time: the demote-then-promote below must not interleave with another admin's switch to a different cycle.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'cycle-activation'}))`);
     const [target] = await tx.select().from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, id)).for('update');
     if (!target) throw new HttpError(404, 'Cycle not found', 'CYCLE_NOT_FOUND');
     if (target.status === 'ACTIVE') return { cycle: target };
@@ -91,13 +93,21 @@ export async function assertStudentCanWrite(userId: string) {
   if (!state.canEdit) throw new HttpError(403, 'Your cycle is not the current one, so it is read-only. Request edit access to make a change.', 'CYCLE_READ_ONLY');
 }
 
+function lockStudentEditAccess(tx: CycleTx, userId: string) {
+  return tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'edit-access:' + userId}))`);
+}
+
 export async function requestEditAccess(user: { id: string }, reason: string) {
   const state = await getStudentCycleState(user.id);
   if (!state.teamId || !state.cycleId) throw new HttpError(409, 'You are not in a team', 'NOT_A_MEMBER');
   if (state.isCurrent) throw new HttpError(409, 'Your cycle is current; you can already edit', 'CYCLE_NOT_READ_ONLY');
-  if (state.editWindow) throw new HttpError(409, 'You already have an active edit window', 'EDIT_WINDOW_ACTIVE');
   const created: NotificationRow[] = [];
   const row = await db.transaction(async (tx) => {
+    // Same per-student lock as `decide`, so a submission cannot slip in beside an approval that is being committed.
+    await lockStudentEditAccess(tx, user.id);
+    const [live] = await tx.select({ id: schema.editAccessRequests.id }).from(schema.editAccessRequests)
+      .where(and(eq(schema.editAccessRequests.userId, user.id), eq(schema.editAccessRequests.status, 'APPROVED'), gt(schema.editAccessRequests.expiresAt, new Date()))).limit(1);
+    if (live) throw new HttpError(409, 'You already have an active edit window', 'EDIT_WINDOW_ACTIVE');
     const [r] = await tx.insert(schema.editAccessRequests).values({ userId: user.id, cycleId: state.cycleId!, reason }).returning();
     const admins = await tx.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.role, 'ADMIN'), eq(schema.users.status, 'ACTIVE')));
     for (const a of admins) {
@@ -119,7 +129,18 @@ export async function cancelEditAccess(userId: string, id: string) {
   return { id, status: 'CANCELLED' as const };
 }
 
-export async function listEditAccessRequests(status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED') {
+const EDIT_ACCESS_PAGE_SIZE = 50;
+const DECIDED_STATUSES = ['APPROVED', 'REJECTED', 'CANCELLED'] as const;
+
+/**
+ * Newest first, one page at a time. `status` may be a single status or DECIDED (everything except PENDING); the filter is
+ * applied in SQL before the page limit, and `before` (the previous page's `nextCursor`) continues the listing.
+ */
+export async function listEditAccessRequests(status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'DECIDED', before?: string) {
+  const conditions = [
+    status === 'DECIDED' ? inArray(schema.editAccessRequests.status, [...DECIDED_STATUSES]) : status ? eq(schema.editAccessRequests.status, status) : undefined,
+    before ? lt(schema.editAccessRequests.createdAt, new Date(before)) : undefined,
+  ];
   const rows = await db.select({
     r: schema.editAccessRequests, studentName: schema.studentProfiles.name, registerNumber: schema.studentProfiles.rollNumber,
     cycleName: schema.serviceLearningCycles.name, teamName: schema.teams.name,
@@ -128,13 +149,16 @@ export async function listEditAccessRequests(status?: 'PENDING' | 'APPROVED' | '
     .innerJoin(schema.serviceLearningCycles, eq(schema.serviceLearningCycles.id, schema.editAccessRequests.cycleId))
     .leftJoin(schema.teamMembers, eq(schema.teamMembers.studentId, schema.studentProfiles.id))
     .leftJoin(schema.teams, eq(schema.teams.id, schema.teamMembers.teamId))
-    .where(status ? eq(schema.editAccessRequests.status, status) : undefined)
-    .orderBy(desc(schema.editAccessRequests.createdAt)).limit(200);
+    .where(and(...conditions))
+    .orderBy(desc(schema.editAccessRequests.createdAt)).limit(EDIT_ACCESS_PAGE_SIZE + 1);
+  const hasMore = rows.length > EDIT_ACCESS_PAGE_SIZE;
+  const page = hasMore ? rows.slice(0, EDIT_ACCESS_PAGE_SIZE) : rows;
   const [pending] = await db.select({ n: sql<number>`count(*)::int` }).from(schema.editAccessRequests).where(eq(schema.editAccessRequests.status, 'PENDING'));
   const now = Date.now();
   return {
     pendingCount: pending?.n ?? 0,
-    requests: rows.map((x) => ({
+    nextCursor: hasMore ? page[page.length - 1]!.r.createdAt.toISOString() : null,
+    requests: page.map((x) => ({
       id: x.r.id, status: x.r.status, reason: x.r.reason, durationMinutes: x.r.durationMinutes,
       createdAt: x.r.createdAt.toISOString(), decidedAt: x.r.decidedAt ? x.r.decidedAt.toISOString() : null,
       expiresAt: x.r.expiresAt ? x.r.expiresAt.toISOString() : null,
@@ -149,6 +173,7 @@ async function decide(adminUserId: string, id: string, decision: 'APPROVED' | 'R
   const result = await db.transaction(async (tx) => {
     const [row] = await tx.select().from(schema.editAccessRequests).where(eq(schema.editAccessRequests.id, id)).for('update');
     if (!row) throw new HttpError(404, 'Request not found', 'NOT_FOUND');
+    await lockStudentEditAccess(tx, row.userId);
     if (row.status !== 'PENDING') throw new HttpError(409, 'This request has already been decided', 'REQUEST_NOT_PENDING');
     const decidedAt = new Date();
     const expiresAt = decision === 'APPROVED' ? new Date(decidedAt.getTime() + durationMinutes! * 60_000) : null;
@@ -161,9 +186,16 @@ async function decide(adminUserId: string, id: string, decision: 'APPROVED' | 'R
       actorUserId: adminUserId, action: decision === 'APPROVED' ? 'EDIT_ACCESS_APPROVED' : 'EDIT_ACCESS_REJECTED', targetUserId: row.userId,
       teamId: membership?.teamId ?? null, metadata: { requestId: id, ...(durationMinutes ? { durationMinutes } : {}) },
     });
-    if (membership) {
+    // A student removed from their team after asking is still told the outcome: fall back to the team the request was filed from.
+    let notifyTeamId = membership?.teamId ?? null;
+    if (!notifyTeamId) {
+      const [filed] = await tx.select({ teamId: schema.domainEvents.teamId }).from(schema.domainEvents)
+        .where(and(eq(schema.domainEvents.type, 'EDIT_ACCESS_REQUESTED'), eq(schema.domainEvents.entityId, id))).limit(1);
+      notifyTeamId = filed?.teamId ?? null;
+    }
+    if (notifyTeamId) {
       created.push(...await recordDirectNotification(tx, {
-        type: decision === 'APPROVED' ? 'EDIT_ACCESS_APPROVED' : 'EDIT_ACCESS_REJECTED', actorUserId: adminUserId, teamId: membership.teamId,
+        type: decision === 'APPROVED' ? 'EDIT_ACCESS_APPROVED' : 'EDIT_ACCESS_REJECTED', actorUserId: adminUserId, teamId: notifyTeamId,
         entityType: 'edit_access_request', entityId: id, occurrenceKey: id,
         payload: durationMinutes ? { note: `${durationMinutes} minutes` } : {}, recipientUserId: row.userId, recipientRole: 'STUDENT',
       }));

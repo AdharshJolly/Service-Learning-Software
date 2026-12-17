@@ -21,7 +21,7 @@ One cycle is **current** at a time. Admins switch it once or twice a year. Every
 ## Faculty
 
 - Always available while their account is active.
-- Teams and the overview show the current cycle by default. **Show past cycles** (`?scope=past`) lists teams from earlier cycles.
+- Teams and the overview show the current cycle by default. **Show past cycles** (`?scope=past`) lists teams from completed cycles (draft/future cycles are never listed).
 - Past-cycle teams are view-only: reviewing updates, project decisions and change requests return 403 `CYCLE_READ_ONLY`.
 
 ## API
@@ -33,8 +33,10 @@ One cycle is **current** at a time. Admins switch it once or twice a year. Every
 | `GET /api/me/cycle-access` | student | read-only state, pending request, live window |
 | `POST /api/edit-access-requests` | student | `{reason}` |
 | `POST /api/edit-access-requests/:id/cancel` | student | cancel own pending request |
-| `GET /api/admin/edit-access-requests?status=` | admin | queue and history |
+| `GET /api/admin/edit-access-requests?status=&before=` | admin | queue and history. `status` may be `DECIDED` (approved, rejected or cancelled). Pages of 50, newest first; pass `nextCursor` as `before` for the next page |
 | `POST /api/admin/edit-access-requests/:id/approve` | admin | `{durationMinutes: 15 or 30}` |
 | `POST /api/admin/edit-access-requests/:id/reject` | admin | reject |
 
 The student write guard is one middleware in `apps/api/src/app.ts`. The logic is in `apps/api/src/modules/cycles/service.ts`.
+
+Notes: if a student has left their team before the decision, the decision notification goes to the team recorded when they asked. Concurrent switches and duplicate requests are serialized on the server (`CYCLE_CONFLICT`, `EDIT_REQUEST_PENDING`).

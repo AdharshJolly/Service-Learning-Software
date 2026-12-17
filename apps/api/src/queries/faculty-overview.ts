@@ -19,7 +19,7 @@ export async function loadScopedTeams(user: UserRow, scope: 'current' | 'past' =
       .innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
       .where(and(
         eq(schema.facultyProfiles.userId, user.id), isNull(schema.teams.archivedAt),
-        scope === 'past' ? ne(schema.serviceLearningCycles.status, 'ACTIVE') : eq(schema.serviceLearningCycles.status, 'ACTIVE'),
+        scope === 'past' ? eq(schema.serviceLearningCycles.status, 'COMPLETED') : eq(schema.serviceLearningCycles.status, 'ACTIVE'),
       ));
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { api, ApiError } from '@/lib/api';
@@ -97,6 +97,7 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
   const [focusBrowser, setFocusBrowser] = useState(false);
   // View-only look at teams from earlier cycles; the default is always the running cycle.
   const [past, setPast] = useState(false);
+  const refocusToggle = useRef(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -114,6 +115,12 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
   }, [router, past]);
 
   useEffect(() => { load(); }, [load]);
+  // The toggle remounts while the list reloads; hand focus back so keyboard users keep their place.
+  useEffect(() => {
+    if (loading || !refocusToggle.current) return;
+    refocusToggle.current = false;
+    document.querySelector<HTMLElement>('[data-testid="past-cycles-toggle"]')?.focus();
+  }, [loading]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setBrowse(params.get('browse') === 'teams');
@@ -146,11 +153,23 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
     setFocusBrowser(true);
   }
 
-  if (loading) return <OverviewSkeleton label="Loading your assigned teams..." />;
+  // Kept mounted through loading and error states so keyboard focus is not lost when it is pressed.
+  const pastToggle = view === 'teams' && (
+    <Button variant={past ? 'primary' : 'outline'} aria-pressed={past} data-testid="past-cycles-toggle" onClick={() => { refocusToggle.current = true; setPast((p) => !p); }}>
+      {past ? 'Showing past cycles' : 'Show past cycles'}
+    </Button>
+  );
   if (denied) {
     return <EmptyState title="Access denied" description="Your account is not allowed to view the faculty overview. Sign in with a faculty account." />;
   }
-  if (error || !data) return <ErrorState message={error || 'Failed to load dashboard data.'} onRetry={load} />;
+  if (loading || error || !data) {
+    return (
+      <div>
+        {pastToggle && <div className="mb-4 flex justify-end">{pastToggle}</div>}
+        {loading ? <OverviewSkeleton label="Loading your assigned teams..." /> : <ErrorState message={error || 'Failed to load dashboard data.'} onRetry={load} />}
+      </div>
+    );
+  }
 
   const { summary, teams, attention } = data;
   const dashboard = view === 'dashboard';
@@ -169,11 +188,7 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
   return (
     <div>
       <PageHeader {...VIEW[view]} description={dashboard ? `${greetingFor()}. ${summary.pendingReviews > 0 ? `${summary.pendingReviews} weekly ${summary.pendingReviews === 1 ? 'report awaits' : 'reports await'} your review.` : VIEW.dashboard.description}` : VIEW[view].description}>
-        {view === 'teams' && (
-          <Button variant={past ? 'primary' : 'outline'} aria-pressed={past} data-testid="past-cycles-toggle" onClick={() => setPast((p) => !p)}>
-            {past ? 'Showing past cycles' : 'Show past cycles'}
-          </Button>
-        )}
+        {pastToggle}
       </PageHeader>
       {past && <InlineAlert tone="info" className="mb-5" data-testid="past-cycles-note">Teams from earlier cycles. You can look but not change anything here.</InlineAlert>}
       {dashboard && <div className="mb-5"><StatGrid label="Teams at a glance" items={facultyStats(summary)} /></div>}

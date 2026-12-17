@@ -51,6 +51,8 @@ const UNIQUE_VIOLATIONS = new Map<string, DbErrorBody>([
   ['team_members_student_id_unique', { error: 'A student is already assigned to a team', code: 'STUDENT_ALREADY_ASSIGNED' }],
   ['weekly_updates_team_period_idx', { error: 'Weekly update changed; reload and try again', code: 'WEEKLY_UPDATE_CONFLICT' }],
   ['evidence_visit_content_unique', { error: 'This file is already attached to the visit', code: 'EVIDENCE_DUPLICATE' }],
+  ['edit_access_requests_one_pending_unique', { error: 'You already have a pending request', code: 'EDIT_REQUEST_PENDING' }],
+  ['service_learning_cycles_one_active_unique', { error: 'Another cycle was made current at the same time; reload and try again', code: 'CYCLE_CONFLICT' }],
   ['communities_project_id_unique', { error: 'Community changed; reload and try again', code: 'COMMUNITY_CONFLICT' }],
 ]);
 

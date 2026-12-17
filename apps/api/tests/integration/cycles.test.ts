@@ -68,6 +68,11 @@ describe('current cycle', () => {
 describe('read-only students and edit windows', () => {
   let requestId: string;
 
+  beforeAll(async () => {
+    // A started project, so a permitted weekly-update save really succeeds (otherwise it would 409 PROJECT_NOT_STARTED).
+    await rows(sql`UPDATE projects SET status = 'IN_PROGRESS', started_at = now() - interval '9 weeks' WHERE team_id = ${FX.teamA}`);
+  });
+
   it('a student in a past cycle can read but not write', async () => {
     expect((await call('/api/teams', as(student))).status).toBe(200);
     const res = await trySave();
@@ -101,7 +106,7 @@ describe('read-only students and edit windows', () => {
     const state = await body(await call('/api/me/cycle-access', as(student)));
     expect(state.canEdit).toBe(true);
     expect(state.editWindow.requestId).toBe(requestId);
-    expect((await trySave()).status).not.toBe(403);
+    expect([200, 201]).toContain((await trySave()).status);
 
     await rows(sql`UPDATE edit_access_requests SET expires_at = now() - interval '1 minute' WHERE id = ${requestId}`);
     const after = await trySave();
@@ -142,8 +147,52 @@ describe('faculty and past cycles', () => {
     expect(past.teams.map((t: { id: string }) => t.id)).toContain(FX.teamA);
   });
 
+  it('a team in a draft (future) cycle is not listed as past', async () => {
+    const draft = await adminCreateCycle(admin, 'Future draft');
+    expect(await status(draft)).toBe('DRAFT');
+    await rows(sql`UPDATE teams SET cycle_id = ${draft} WHERE id = ${FX.teamB}`);
+    const past = await body(await call('/api/teams?scope=past', as(faculty)));
+    const ids = past.teams.map((t: { id: string }) => t.id);
+    expect(ids).toContain(FX.teamA);
+    expect(ids).not.toContain(FX.teamB);
+  });
+
   it('faculty cannot review updates of a past-cycle team', async () => {
     const res = await mutate(`/api/weekly-updates/${FX.updateA}/review`, faculty, 'POST', { status: 'REVIEWED', remarks: 'ok' });
     expect([403, 409]).toContain(res.status);
+  });
+});
+
+describe('edit-access listing, concurrency and notifications', () => {
+  it('lists decided requests before applying the page limit and pages with a cursor', async () => {
+    const studentId = (await rows<{ id: string }>(sql`SELECT id FROM users WHERE email = ${FX.users.studentA.email}`))[0]!.id;
+    await rows(sql`DELETE FROM edit_access_requests`);
+    await rows(sql`INSERT INTO edit_access_requests (user_id, cycle_id, reason, status, decided_at, created_at)
+      SELECT ${studentId}, ${FX.cycle}, 'old decided ' || g, 'REJECTED', now(), now() - (g || ' minutes')::interval FROM generate_series(100, 160) g`);
+    await rows(sql`INSERT INTO edit_access_requests (user_id, cycle_id, reason, status) VALUES (${studentId}, ${FX.cycle}, 'newest pending one', 'PENDING')`);
+    const first = await body(await call('/api/admin/edit-access-requests?status=DECIDED', as(admin)));
+    expect(first.requests).toHaveLength(50);
+    expect(first.requests.every((r: { status: string }) => r.status !== 'PENDING')).toBe(true);
+    expect(first.nextCursor).toBeTruthy();
+    expect(first.pendingCount).toBe(1);
+    const second = await body(await call(`/api/admin/edit-access-requests?status=DECIDED&before=${encodeURIComponent(first.nextCursor)}`, as(admin)));
+    expect(second.requests).toHaveLength(11);
+    expect(second.nextCursor).toBeNull();
+    await rows(sql`DELETE FROM edit_access_requests`);
+  });
+
+  it('simultaneous switches to different cycles leave exactly one current cycle', async () => {
+    const [a, b] = [await adminCreateCycle(admin, 'Race A'), await adminCreateCycle(admin, 'Race B')];
+    const results = await Promise.all([mutate(`/api/cycles/${a}/activate`, admin, 'POST'), mutate(`/api/cycles/${b}/activate`, admin, 'POST')]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    expect(await rows(sql`SELECT 1 FROM service_learning_cycles WHERE status = 'ACTIVE'`)).toHaveLength(1);
+  });
+
+  it('a student removed from their team after asking still hears the decision', async () => {
+    await rows(sql`UPDATE teams SET cycle_id = ${FX.cycle} WHERE id = ${FX.teamA}`);
+    const id = (await body(await mutate('/api/edit-access-requests', student, 'POST', { reason: 'Removed afterwards' }))).request.id as string;
+    await rows(sql`DELETE FROM team_members WHERE team_id = ${FX.teamA}`);
+    expect((await mutate(`/api/admin/edit-access-requests/${id}/reject`, admin, 'POST')).status).toBe(200);
+    expect(await rows(sql`SELECT 1 FROM notifications WHERE type = 'EDIT_ACCESS_REJECTED' AND entity_id = ${id}`)).toHaveLength(1);
   });
 });

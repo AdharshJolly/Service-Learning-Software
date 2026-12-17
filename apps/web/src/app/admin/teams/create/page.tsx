@@ -169,7 +169,12 @@ export default function BulkCreateTeamsPage() {
 
   useEffect(() => {
     api.getCycles()
-      .then((d) => { setCycles(d.cycles.filter((c) => c.status !== 'COMPLETED')); setCycleId((cur) => cur || d.currentCycleId || ''); })
+      .then((d) => {
+        const selectable = d.cycles.filter((c) => c.status !== 'COMPLETED');
+        setCycles(selectable);
+        // Only preselect the current cycle when the selector actually lists it.
+        setCycleId((cur) => cur || (selectable.some((c) => c.id === d.currentCycleId) ? d.currentCycleId ?? '' : ''));
+      })
       .catch((err: unknown) => setError(err instanceof Error ? `Could not load cycles: ${err.message}` : 'Could not load cycles.'));
   }, []);
 

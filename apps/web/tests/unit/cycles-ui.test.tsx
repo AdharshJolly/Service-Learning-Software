@@ -25,7 +25,7 @@ const { mockApi, MockApiError } = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/lib/api', () => ({ api: mockApi, ApiError: MockApiError }));
+vi.mock('@/lib/api', () => ({ api: mockApi, ApiError: MockApiError, ME_CHANGED_EVENT: 'sl:me-changed' }));
 vi.mock('@/components/admin/create-cycle-dialog', () => ({
   CreateCycleDialog: ({ onCreated }: { onCreated: () => void }) => <button type="button" onClick={onCreated}>Mock create cycle</button>,
 }));
@@ -46,7 +46,7 @@ const access = (over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockApi.getEditAccessRequests.mockResolvedValue({ requests: [], pendingCount: 0 });
+  mockApi.getEditAccessRequests.mockResolvedValue({ requests: [], pendingCount: 0, nextCursor: null });
 });
 
 describe('remainingLabel', () => {
@@ -99,7 +99,7 @@ describe('Admin Cycles page', () => {
 
   it('approves a pending edit request for 15 or 30 minutes and can reject', async () => {
     loadCycles();
-    mockApi.getEditAccessRequests.mockResolvedValue({ requests: [row()], pendingCount: 1 });
+    mockApi.getEditAccessRequests.mockResolvedValue({ requests: [row()], pendingCount: 1, nextCursor: null });
     mockApi.approveEditAccess.mockResolvedValue({ id: 'r1', status: 'APPROVED', expiresAt: 'x' });
     mockApi.rejectEditAccess.mockResolvedValue({ id: 'r1', status: 'REJECTED' });
     render(<CyclesPage />);
@@ -115,7 +115,7 @@ describe('Admin Cycles page', () => {
 
   it('shows an action error and the history tab', async () => {
     loadCycles();
-    mockApi.getEditAccessRequests.mockResolvedValue({ requests: [row()], pendingCount: 1 });
+    mockApi.getEditAccessRequests.mockResolvedValue({ requests: [row()], pendingCount: 1, nextCursor: null });
     mockApi.approveEditAccess.mockRejectedValue(new MockApiError(409, 'Already decided'));
     render(<CyclesPage />);
     await userEvent.click(await screen.findByRole('button', { name: 'Allow Asha 15 minutes' }));
@@ -124,14 +124,75 @@ describe('Admin Cycles page', () => {
     mockApi.getEditAccessRequests.mockResolvedValue({
       requests: [row({ id: 'r2', status: 'APPROVED', durationMinutes: 15, live: true, expiresAt: '2099-01-01T10:15:00Z', decidedAt: '2099-01-01T10:00:00Z' }), row({ id: 'r3', status: 'REJECTED' })],
       pendingCount: 0,
+      nextCursor: null,
     });
     await userEvent.click(screen.getByRole('tab', { name: /History/ }));
     expect(await screen.findByTestId('edit-access-r2')).toHaveTextContent('Open until');
     expect(screen.getByTestId('edit-access-r3')).toHaveTextContent('Rejected');
+    expect(mockApi.getEditAccessRequests).toHaveBeenLastCalledWith('DECIDED');
+  });
+
+  it('loads more requests with the cursor', async () => {
+    loadCycles();
+    mockApi.getEditAccessRequests
+      .mockResolvedValueOnce({ requests: [row()], pendingCount: 2, nextCursor: '2026-01-01T10:00:00.000Z' })
+      .mockResolvedValueOnce({ requests: [row({ id: 'r9', reason: 'Second page request' })], pendingCount: 2, nextCursor: null });
+    render(<CyclesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    expect(await screen.findByText('Second page request')).toBeInTheDocument();
+    expect(mockApi.getEditAccessRequests).toHaveBeenLastCalledWith('PENDING', '2026-01-01T10:00:00.000Z');
+    expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+  });
+
+  it('pauses decisions and offers retry when the refresh after a decision fails', async () => {
+    loadCycles();
+    mockApi.getEditAccessRequests
+      .mockResolvedValueOnce({ requests: [row()], pendingCount: 1, nextCursor: null })
+      .mockRejectedValueOnce(new MockApiError(500, 'Refresh failed'))
+      .mockResolvedValue({ requests: [], pendingCount: 0, nextCursor: null });
+    mockApi.rejectEditAccess.mockResolvedValue({ id: 'r1', status: 'REJECTED' });
+    render(<CyclesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Reject request from Asha' }));
+    expect(await screen.findByText(/Refresh failed/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reject request from Asha' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No pending requests')).toBeInTheDocument();
+  });
+
+  it('shows the new current cycle after switching', async () => {
+    mockApi.getCycles
+      .mockResolvedValueOnce({ cycles: [cycle(), cycle({ id: 'c2', name: 'Fall 2026', status: 'DRAFT' })], currentCycleId: 'c1' })
+      .mockResolvedValueOnce({ cycles: [cycle({ status: 'COMPLETED' }), cycle({ id: 'c2', name: 'Fall 2026' })], currentCycleId: 'c2' });
+    mockApi.activateCycle.mockResolvedValue({ cycle: cycle({ id: 'c2' }) });
+    render(<CyclesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Make Fall 2026 the current cycle' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Make current' }));
+    await waitFor(() => expect(screen.getByTestId('current-cycle')).toHaveTextContent('Fall 2026'));
+  });
+
+  it('keeps showing the list with a retry when a later reload fails', async () => {
+    mockApi.getCycles
+      .mockResolvedValueOnce({ cycles: [cycle(), cycle({ id: 'c2', name: 'Fall 2026', status: 'DRAFT' })], currentCycleId: 'c1' })
+      .mockRejectedValueOnce(new MockApiError(500, 'Reload failed'));
+    mockApi.activateCycle.mockResolvedValue({ cycle: cycle({ id: 'c2' }) });
+    render(<CyclesPage />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Make Fall 2026 the current cycle' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Make current' }));
+    expect(await screen.findByText(/Reload failed/)).toBeInTheDocument();
+    expect(screen.getByTestId('current-cycle')).toBeInTheDocument();
   });
 });
 
 describe('CycleAccessBanner', () => {
+  it('re-checks access when a notification changes the account', async () => {
+    mockApi.getCycleAccess.mockResolvedValueOnce(access({ pendingRequest: { id: 'r1', reason: 'x', createdAt: '2026-01-01T10:00:00Z' } }));
+    mockApi.getCycleAccess.mockResolvedValue(access({ canEdit: true, editWindow: { requestId: 'r1', expiresAt: new Date(Date.now() + 600000).toISOString() } }));
+    render(<CycleAccessBanner />);
+    expect(await screen.findByTestId('cycle-banner-readonly')).toBeInTheDocument();
+    act(() => { window.dispatchEvent(new Event('sl:me-changed')); });
+    expect(await screen.findByTestId('cycle-banner-window')).toHaveTextContent('Editing is open');
+  });
+
   it('renders nothing for a current-cycle student', async () => {
     mockApi.getCycleAccess.mockResolvedValue(access({ isCurrent: true, canEdit: true }));
     const { container } = render(<CycleAccessBanner />);

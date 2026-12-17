@@ -215,7 +215,10 @@ export const createTeamChangeRequestSchema = z.object({
 export const teamChangeRequestQuerySchema = z.object({ status: z.enum(TEAM_CHANGE_STATUSES).optional() });
 export const createEditAccessRequestSchema = z.object({ reason: z.string().trim().min(5, 'Say briefly why you need to edit').max(500) });
 export const decideEditAccessSchema = z.object({ durationMinutes: z.union([z.literal(15), z.literal(30)]) });
-export const editAccessQuerySchema = z.object({ status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']).optional() });
+export const editAccessQuerySchema = z.object({
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'DECIDED']).optional(),
+  before: z.string().datetime().optional(),
+});
 export const approveTeamChangeSchema = z.object({ note: z.string().trim().max(1000).optional() });
 export const rejectTeamChangeSchema = z.object({ note: z.string().trim().min(3, 'Give a reason for rejecting').max(1000) });
 

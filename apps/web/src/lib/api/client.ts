@@ -220,8 +220,13 @@ export const api = {
   getCycleAccess: () => request<CycleAccess>('GET', '/api/me/cycle-access'),
   requestEditAccess: (reason: string) => request<{ request: { id: string; status: EditAccessStatus } }>('POST', '/api/edit-access-requests', { reason }),
   cancelEditAccess: (id: string) => request<{ id: string; status: EditAccessStatus }>('POST', `/api/edit-access-requests/${encodeURIComponent(id)}/cancel`, {}),
-  getEditAccessRequests: (status?: EditAccessStatus) =>
-    request<{ requests: EditAccessRequestRow[]; pendingCount: number }>('GET', `/api/admin/edit-access-requests${status ? `?status=${status}` : ''}`),
+  getEditAccessRequests: (status?: EditAccessStatus | 'DECIDED', before?: string) => {
+    const qs = new URLSearchParams();
+    if (status) qs.set('status', status);
+    if (before) qs.set('before', before);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<{ requests: EditAccessRequestRow[]; pendingCount: number; nextCursor: string | null }>('GET', `/api/admin/edit-access-requests${suffix}`);
+  },
   approveEditAccess: (id: string, durationMinutes: 15 | 30) =>
     request<{ id: string; status: EditAccessStatus; expiresAt: string }>('POST', `/api/admin/edit-access-requests/${encodeURIComponent(id)}/approve`, { durationMinutes }),
   rejectEditAccess: (id: string) =>
