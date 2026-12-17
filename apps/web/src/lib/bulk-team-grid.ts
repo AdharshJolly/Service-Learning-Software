@@ -289,11 +289,13 @@ export function importRows(sheet: unknown[][], slots: number): ImportResult {
 
   const rows: GridRow[] = [];
   let overflow = 0;
+  let numericRegisters = 0;
   for (const source of data) {
     const row = blankRow(slots);
     targets.forEach((target, index) => {
       const text = cellText(source[index]);
       if (!text) return;
+      if (target.kind === 'member' && target.field === 0 && typeof source[index] === 'number') numericRegisters++;
       if (target.kind === 'team') row.cells[0] = text;
       else if (target.member > slots) overflow++;
       else row.cells[columnOf(target.member - 1, target.field)] = text;
@@ -302,6 +304,9 @@ export function importRows(sheet: unknown[][], slots: number): ImportResult {
   }
   if (overflow > 0) {
     return { ok: false, error: `The file has members beyond ${slots} per team. Raise “Members per row” to at least the highest member number, then import again.` };
+  }
+  if (numericRegisters > 0) {
+    warnings.push(`${numericRegisters} register number${numericRegisters === 1 ? ' was' : 's were'} stored as numbers in the file, so any leading zeros are lost. Check them, or format that column as Text and upload again.`);
   }
   return { ok: true, rows, warnings };
 }

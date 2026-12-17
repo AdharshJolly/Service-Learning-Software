@@ -166,6 +166,12 @@ describe('importRows', () => {
     expect(res.rows).toHaveLength(2);
     expect(res.rows[0]!.cells).toEqual(['Alpha', '2101', 'Asha', 'a@x.edu', '2102', 'Bo', 'b@x.edu']);
     expect(res.rows[1]!.cells.slice(0, 2)).toEqual(['Beta', 'R3']);
+    expect(res.warnings.join(' ')).toMatch(/2 register numbers were stored as numbers.*leading zeros/);
+  });
+
+  it('does not warn when register numbers are text', () => {
+    const res = importRows([header, ['Alpha', '00123', 'Asha', 'a@x.edu']], 2);
+    expect(res.ok && res.warnings).toEqual([]);
   });
 
   it('matches reordered headers with different spelling and warns about unknown ones', () => {
