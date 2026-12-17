@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { BrandLogo } from '@/components/brand-logo';
 import { api, ApiError } from '@/lib/api';
-import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -60,10 +60,10 @@ function Form({ title, intro, submitLabel, submit }: Readonly<Props>) {
           <form onSubmit={onSubmit} className="space-y-5">
             {error && <InlineAlert tone="danger">{error}</InlineAlert>}
             <Field label="New password" description={`At least ${MIN_LENGTH} characters.`}>
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required disabled={loading} autoComplete="new-password" minLength={MIN_LENGTH} />
+              <PasswordInput fieldName="new password" value={password} onChange={(e) => setPassword(e.target.value)} required disabled={loading} autoComplete="new-password" minLength={MIN_LENGTH} />
             </Field>
             <Field label="Confirm password">
-              <Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required disabled={loading} autoComplete="new-password" />
+              <PasswordInput fieldName="password confirmation" value={confirm} onChange={(e) => setConfirm(e.target.value)} required disabled={loading} autoComplete="new-password" />
             </Field>
             <Button type="submit" loading={loading} className="w-full">{submitLabel}</Button>
           </form>

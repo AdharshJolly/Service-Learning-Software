@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { api, SESSION_ENDED_EVENT, type Role } from '@/lib/api';
 import { dashboardFor } from '@/lib/routes';
 import { LoadingState } from '@/components/ui/states';
-import { hasOfflineAccess } from '@/lib/offline-student';
+import { clearOfflineAccess } from '@/lib/offline-student';
 
 /**
  * UX-only route guard. It asks the API who the current user is (the API validates the
@@ -14,6 +14,7 @@ import { hasOfflineAccess } from '@/lib/offline-student';
  */
 export function RoleGuard({ role, children }: Readonly<{ role: Role; children: ReactNode }>) {
   const router = useRouter();
+  const [disconnected, setDisconnected] = useState(false);
   const [allowed, setAllowed] = useState(false);
 
   useEffect(() => {
@@ -26,14 +27,14 @@ export function RoleGuard({ role, children }: Readonly<{ role: Role; children: R
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        if (role === 'STUDENT' && err instanceof TypeError && hasOfflineAccess()) {
-          window.location.replace('/student-offline.html');
+        if (role === 'STUDENT' && err instanceof TypeError) {
+          setDisconnected(true);
           return;
         }
         router.replace('/login');
       });
     // A later request got 401 (expired, signed out elsewhere, account deactivated): back to the login page.
-    const onSessionEnded = () => router.replace('/login');
+    const onSessionEnded = () => { clearOfflineAccess(); router.replace('/login'); };
     window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
     return () => {
       cancelled = true;
@@ -41,6 +42,14 @@ export function RoleGuard({ role, children }: Readonly<{ role: Role; children: R
     };
   }, [role, router]);
 
+  useEffect(() => {
+    if (!disconnected) return;
+    const retry = () => window.location.reload();
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, [disconnected]);
+
+  if (disconnected) return <p role="status">Reconnect to check your session. Pending work stays on this device.</p>;
   if (!allowed) return <LoadingState message="Checking your session..." />;
   return <>{children}</>;
 }

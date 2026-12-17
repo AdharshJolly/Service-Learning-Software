@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { api, type EvidenceItem } from '@/lib/api';
+import { attachEvidence } from '@/lib/offline-student';
+import { type EvidenceItem } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -161,14 +162,14 @@ export function GeotagCamera({ visitId, onBack, onUploaded }: Readonly<{
     setUploading(true);
     setError(null);
     try {
-      const { evidence } = await api.uploadEvidence(visitId, capture.file, {
+      const upload = await attachEvidence(visitId, capture.file, {
         caption: caption.trim() || undefined,
         capturedAt: capture.capturedAt,
         latitude: capture.latitude,
         longitude: capture.longitude,
         locationSource: 'DEVICE',
       });
-      await onUploaded(evidence);
+      if (upload) await onUploaded(upload.evidence);
       onBack();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not upload the photo.');

@@ -1,7 +1,8 @@
 'use client';
 
 import * as React from 'react';
-import { CalendarDays } from 'lucide-react';
+import { PortalIcon } from '@/components/ui/portal-icon';
+import { ChevronLeft, Minus, Plus } from 'lucide-react';
 import type { DateRange } from 'react-day-picker';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -11,8 +12,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useFieldControl } from '@/components/ui/field';
 import { controlBase, controlBorder } from '@/components/ui/input';
 import {
-  calendarDateToKey, clampInt, dateKeyToIso, formatDateKey, formatDateOnly, formatDateTimeLocal,
-  isoToLocalParts, keyToCalendarDate, localPartsToIso, parseDateKey, timeZoneLabel, type DateKey,
+  calendarDateToKey, dateKeyToIso, formatDateKey, formatDateOnly, formatVisitTime,
+  isoToLocalParts, keyToCalendarDate, localPartsToIso, parseDateKey, type DateKey,
 } from '@/lib/datetime';
 
 /* ---------- shared surface: 336px popover on desktop, bottom sheet below 640px ---------- */
@@ -55,7 +56,7 @@ const PickerTrigger = React.forwardRef<HTMLButtonElement, TriggerProps & React.B
       {...rest}
     >
       <span className={cn('tabular truncate', !display && 'text-foreground-muted')}>{display || placeholder}</span>
-      <CalendarDays className="h-4 w-4 shrink-0 text-foreground-muted" aria-hidden="true" />
+      <PortalIcon name="calendar" />
     </button>
   )
 );
@@ -238,7 +239,7 @@ export function DateRangePicker({ value, onChange, startName, endName, id, disab
   );
 }
 
-/* ---------- DateTimePicker: date above time on mobile, 24-hour fields, explicit zone ---------- */
+/* ---------- DateTimePicker: choose a local day, then a time ---------- */
 
 export interface DateTimePickerProps extends CommonProps {
   /** ISO UTC instant. */
@@ -247,92 +248,203 @@ export interface DateTimePickerProps extends CommonProps {
   /** Emits a hidden ISO UTC input. */
   name?: string;
   required?: boolean;
-  /** Latest allowed instant (ISO UTC). */
+  /** Latest allowed instant (ISO UTC or 'now' for a moving limit). */
   maxInstant?: string;
 }
 
-const timeField = cn(controlBase, controlBorder(false), 'tabular w-16 text-center max-sm:h-11');
+function ClockFace({ hour, minute, setHour, setMinute }: Readonly<{
+  hour: number;
+  minute: number;
+  setHour: (value: number) => void;
+  setMinute: (value: number) => void;
+}>) {
+  const [minutes, setMinutes] = React.useState(false);
+  const first = React.useRef<HTMLButtonElement>(null);
+  const start = React.useRef<{ x: number; y: number; mark: number } | null>(null);
+  React.useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
+  const pm = hour >= 12;
+  const unit = minutes ? 'minute' : 'hour';
+  const current = minutes ? minute : hour % 12;
+  const divisions = minutes ? 60 : 12;
+  const angle = current * 360 / divisions;
+  const pad = (n: number) => String(n).padStart(2, '0');
 
-export function DateTimePicker({ value, onChange, name, required, id, disabled, placeholder = 'Select date and time', max, maxInstant, className, ...rest }: Readonly<DateTimePickerProps>) {
+  function choose(n: number, advance = false) {
+    const next = (n + divisions) % divisions;
+    if (minutes) setMinute(next);
+    else {
+      setHour(next + (pm ? 12 : 0));
+      if (advance) setMinutes(true);
+    }
+  }
+
+  function point(e: React.PointerEvent<HTMLDivElement>) {
+    const origin = start.current;
+    if (origin && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 6) return origin.mark;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left - rect.width / 2;
+    const y = e.clientY - rect.top - rect.height / 2;
+    if (Math.hypot(x, y) < rect.width * 0.12) return;
+    return Math.round(Math.atan2(x, -y) * divisions / (2 * Math.PI));
+  }
+
+  const segment = 'h-12 min-w-14 rounded-lg px-2 text-2xl font-semibold tabular hover:bg-hover aria-pressed:bg-primary aria-pressed:text-primary-foreground';
+  return (
+    <div className="mt-4 [@media(max-height:680px)]:mt-2">
+      <div className="flex items-center justify-center gap-1">
+        <button type="button" ref={first} className={segment} aria-pressed={!minutes}
+          aria-label={`Choose hour, ${hour % 12 || 12}`} onClick={() => setMinutes(false)}>{pad(hour % 12 || 12)}</button>
+        <span aria-hidden="true" className="text-xl font-semibold">:</span>
+        <button type="button" className={segment} aria-pressed={minutes}
+          aria-label={`Choose minute, ${minute}`} onClick={() => setMinutes(true)}>{pad(minute)}</button>
+        <div className="ml-2 flex rounded-lg border border-border">
+          {['AM', 'PM'].map(period => (
+            <button key={period} type="button" aria-pressed={pm === (period === 'PM')}
+              className="size-11 rounded-md text-sm font-semibold text-foreground-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-primary-text"
+              onClick={() => setHour(hour % 12 + (period === 'PM' ? 12 : 0))}>{period}</button>
+          ))}
+        </div>
+      </div>
+      <div role="group" aria-label={`Select ${unit}`}
+        className="relative mx-auto mt-4 aspect-square w-full max-w-[260px] [@media(max-height:680px)]:mt-2 [@media(max-height:680px)]:max-w-[232px] touch-none select-none rounded-full border border-border bg-background"
+        onPointerDown={e => {
+          if (e.button !== 0 || !e.currentTarget.setPointerCapture || !e.isPrimary) return;
+          const target = (e.target as HTMLElement).closest('button');
+          start.current = target ? { x: e.clientX, y: e.clientY, mark: Number(target.dataset.mark) } : null;
+          const n = point(e);
+          if (n === undefined) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          choose(n);
+        }}
+        onPointerMove={e => {
+          if (!e.currentTarget.hasPointerCapture?.(e.pointerId)) return;
+          const n = point(e);
+          if (n !== undefined) choose(n);
+        }}
+        onPointerUp={e => {
+          if (!e.currentTarget.hasPointerCapture?.(e.pointerId)) return;
+          const n = point(e);
+          if (n !== undefined) choose(n, true);
+        }}>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+          {minutes && Array.from({ length: 60 }, (_, i) => (
+            <span key={i} className="absolute left-1/2 top-0 h-1/2 w-px origin-bottom"
+              style={{ transform: `rotate(${i * 6}deg)` }}>
+              <span className={cn('block w-px bg-foreground-muted/50', i % 5 ? 'h-1' : 'h-2')} />
+            </span>
+          ))}
+          <div className="absolute bottom-1/2 left-1/2 h-[39%] w-0.5 origin-bottom bg-primary"
+            style={{ transform: `translateX(-50%) rotate(${angle}deg)` }}>
+            <span className="absolute left-1/2 top-0 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary" />
+          </div>
+          <span className="absolute left-1/2 top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary" />
+        </div>
+        {Array.from({ length: 12 }, (_, i) => {
+          const n = minutes ? i * 5 : i;
+          const label = minutes ? pad(n) : String(i || 12);
+          return (
+            <button key={i} data-mark={n} type="button" aria-label={`${unit} ${label}`} aria-pressed={current === n}
+              className="absolute size-11 -translate-x-1/2 -translate-y-1/2 rounded-full font-semibold tabular hover:bg-hover aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              style={{ left: `${50 + 39 * Math.sin(i * Math.PI / 6)}%`, top: `${50 - 39 * Math.cos(i * Math.PI / 6)}%` }}
+              onClick={() => choose(n, true)}>{label}</button>
+          );
+        })}
+      </div>
+      <div className="mt-2 flex items-center justify-between">
+        <Button variant="outline" size="icon" aria-label={`Decrease ${unit}`} onClick={() => choose(current - 1)}><Minus size={16} /></Button>
+        <span role="status" className="text-sm text-foreground-muted">Select {unit} {'\u00b7'} {hour % 12 || 12}:{pad(minute)} {pm ? 'PM' : 'AM'}</span>
+        <Button variant="outline" size="icon" aria-label={`Increase ${unit}`} onClick={() => choose(current + 1)}><Plus size={16} /></Button>
+      </div>
+    </div>
+  );
+}
+
+export function DateTimePicker({ value, onChange, name, required, id, disabled, placeholder = 'Select date and time', min, max, maxInstant, className, ...rest }: Readonly<DateTimePickerProps>) {
   const field = useFieldControl();
-  const [open, setOpen] = React.useState(false);
+  const [step, setStep] = React.useState<'date' | 'time' | null>(null);
   const [day, setDay] = React.useState<DateKey | null>(null);
-  const [hour, setHour] = React.useState('');
-  const [minute, setMinute] = React.useState('');
-  const zone = React.useMemo(() => timeZoneLabel(), []);
-  const hourId = React.useId();
-  const minuteId = React.useId();
+  const [hour, setHour] = React.useState(0);
+  const [minute, setMinute] = React.useState(0);
 
-  React.useEffect(() => {
-    if (!open) return;
-    const p = isoToLocalParts(value);
-    setDay(p?.key ?? null);
-    setHour(p ? String(p.hour).padStart(2, '0') : '');
-    setMinute(p ? String(p.minute).padStart(2, '0') : '');
-  }, [open, value]);
 
-  const h = clampInt(hour, 0, 23);
-  const m = clampInt(minute, 0, 59);
-  const candidate = day && h !== null && m !== null ? localPartsToIso(day, h, m) : null;
-  const tooLate = Boolean(candidate && maxInstant && new Date(candidate).getTime() > new Date(maxInstant).getTime());
-  const timeInvalid = (hour !== '' && h === null) || (minute !== '' && m === null);
+  function toggle(open: boolean) {
+    if (!open) return setStep(null);
+    const initial = isoToLocalParts(value) ?? isoToLocalParts(new Date().toISOString())!;
+    setDay(initial.key);
+    setHour(initial.hour);
+    setMinute(initial.minute);
+    setStep('date');
+  }
+
+  const limit = maxInstant === 'now' ? new Date().toISOString() : maxInstant;
+  const latest = isoToLocalParts(limit);
+  const lastDay = latest ? formatDateKey(latest.key) : undefined;
+  const upper = lastDay && (!max || lastDay < max) ? lastDay : max;
+  const candidate = day && localPartsToIso(day, hour, minute);
+  const tooLate = candidate && limit && Date.parse(candidate) > Date.parse(limit);
+  const skipped = candidate && new Date(candidate).getHours() !== hour;
 
   return (
     <div className={className}>
-      <PickerSurface
-        open={open}
-        onOpenChange={setOpen}
-        title="Choose date and time"
-        trigger={
+      <Dialog open={step !== null} onOpenChange={toggle}>
+        <DialogTrigger asChild>
           <PickerTrigger
             id={id ?? field.id}
             disabled={disabled}
             invalid={field['aria-invalid']}
             describedBy={field['aria-describedby']}
             label={rest['aria-label']}
-            display={value ? formatDateTimeLocal(value) : ''}
+            display={formatVisitTime(value)}
             placeholder={placeholder}
-            expanded={open}
+            expanded={step !== null}
+            className="h-11 flex-row-reverse justify-end gap-3 font-medium hover:border-primary"
           />
-        }
-      >
-        <Calendar
-          mode="single"
-          required={false}
-          selected={day ? keyToCalendarDate(day) : undefined}
-          defaultMonth={day ? keyToCalendarDate(day) : undefined}
-          disabled={bounds(undefined, max)}
-          onSelect={(d) => d && setDay(calendarDateToKey(d))}
-        />
-        <fieldset className="mt-3 border-t border-border pt-3">
-          <legend className="sr-only">Time (24-hour)</legend>
-          <div className="flex items-end gap-2">
-            <div className="space-y-1">
-              <label htmlFor={hourId} className="text-caption font-medium text-foreground-muted">Hour</label>
-              <input id={hourId} inputMode="numeric" maxLength={2} className={timeField} value={hour} aria-invalid={timeInvalid || undefined}
-                onChange={(e) => setHour(e.target.value.replace(/\D/g, ''))} onBlur={() => h !== null && setHour(String(h).padStart(2, '0'))} />
+        </DialogTrigger>
+        <DialogContent size="sm" className="max-h-[98dvh] [@media(max-height:680px)]:[&>div]:py-2" title={step === 'time' ? 'Choose a time' : 'Choose a date'}>
+          {step === 'date' && (
+            <div className="[&_table]:table-fixed [&_td_button]:min-w-0 [&_td_button]:max-w-full">
+              <Calendar
+                mode="single"
+                classNames={{ month_caption: 'flex h-11 items-center justify-start pl-2 sm:justify-center sm:pl-0' }}
+                required
+                autoFocus
+                selected={day ? keyToCalendarDate(day) : undefined}
+                defaultMonth={day ? keyToCalendarDate(day) : undefined}
+                disabled={bounds(min, upper)}
+                onSelect={date => {
+                  setDay(calendarDateToKey(date));
+                  setStep('time');
+                }}
+              />
+              <p className="mt-3 border-t border-border pt-3 text-center text-caption text-foreground-muted">
+                Select a date to choose the time.
+              </p>
             </div>
-            <span aria-hidden="true" className="pb-2 text-foreground-muted max-sm:pb-3">:</span>
-            <div className="space-y-1">
-              <label htmlFor={minuteId} className="text-caption font-medium text-foreground-muted">Minute</label>
-              <input id={minuteId} inputMode="numeric" maxLength={2} className={timeField} value={minute} aria-invalid={timeInvalid || undefined}
-                onChange={(e) => setMinute(e.target.value.replace(/\D/g, ''))} onBlur={() => m !== null && setMinute(String(m).padStart(2, '0'))} />
-            </div>
-            <p className="pb-2 text-caption text-foreground-muted max-sm:pb-3">{zone}</p>
-          </div>
-          {timeInvalid ? <p role="alert" className="mt-2 text-caption text-danger-text">Hour is 00 to 23, minute is 00 to 59.</p> : null}
-          {tooLate ? <p role="alert" className="mt-2 text-caption text-danger-text">This time is in the future.</p> : null}
-        </fieldset>
-        <ApplyBar
-          canApply={Boolean(candidate) && !tooLate}
-          onCancel={() => setOpen(false)}
-          onApply={() => {
-            if (!candidate || tooLate) return;
-            onChange(candidate);
-            setOpen(false);
-          }}
-        />
-      </PickerSurface>
+          )}
+          {step === 'time' && day && (
+            <>
+              <button type="button" onClick={() => setStep('date')}
+                className="flex min-h-11 w-full items-center gap-2 rounded-lg bg-selected px-3 font-medium text-primary-text hover:underline">
+                <ChevronLeft size={16} aria-hidden="true" />
+                {formatDateOnly(formatDateKey(day))}
+                <span className="ml-auto text-caption">Change date</span>
+              </button>
+              <ClockFace hour={hour} minute={minute} setHour={setHour} setMinute={setMinute} />
+              {skipped || tooLate ? (
+                <p role="alert" className="mt-3 text-sm text-danger-text">
+                  {skipped ? 'This local time does not exist. Choose another time.' : 'Choose a time that is not in the future.'}
+                </p>
+              ) : null}
+              <ApplyBar canApply={Boolean(candidate) && !skipped && !tooLate} onCancel={() => setStep(null)}
+                onApply={() => {
+                  if (!candidate || skipped || tooLate) return;
+                  onChange(candidate);
+                  setStep(null);
+                }} />
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
       {name ? <input type="hidden" name={name} value={value ?? ''} required={required} /> : null}
     </div>
   );

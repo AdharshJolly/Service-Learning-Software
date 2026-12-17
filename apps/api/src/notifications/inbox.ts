@@ -1,4 +1,4 @@
-import { schema, eq, and, isNull, sql, desc, count } from '@service-learning/db';
+import { schema, inArray, eq, and, isNull, sql, desc, count } from '@service-learning/db';
 import { db } from '../db';
 import { HttpError } from '../errors';
 import { notificationHub } from './hub';
@@ -35,12 +35,18 @@ export function decodeCursor(raw: string): { createdAt: string; id: string } | n
   return { createdAt, id };
 }
 
+function visibleTo(userId: string) {
+  const n = schema.notifications;
+  const d = schema.notificationDismissals;
+  return and(eq(n.recipientUserId, userId), sql`not exists (select 1 from ${d} where ${d.notificationId} = ${n.id})`);
+}
+
 export async function listNotifications(userId: string, { limit, cursor, unreadOnly }: { limit: number; cursor?: string; unreadOnly?: boolean }) {
   const after = cursor === undefined ? null : decodeCursor(cursor);
   if (cursor !== undefined && !after) throw new HttpError(400, 'Invalid cursor', 'VALIDATION_FAILED');
 
   const n = schema.notifications;
-  const conditions = [eq(n.recipientUserId, userId)];
+  const conditions = [visibleTo(userId)];
   if (unreadOnly) conditions.push(isNull(n.readAt));
   if (after) conditions.push(sql`(${n.createdAt}, ${n.id}) < (${after.createdAt}::timestamptz, ${after.id}::uuid)`);
 
@@ -61,15 +67,27 @@ export async function getUnreadCount(userId: string) {
   const [row] = await db
     .select({ value: count() })
     .from(schema.notifications)
-    .where(and(eq(schema.notifications.recipientUserId, userId), isNull(schema.notifications.readAt)));
+    .where(and(visibleTo(userId), isNull(schema.notifications.readAt)));
   return { unreadCount: Number(row?.value ?? 0) };
+}
+
+export async function bulkNotifications(userId: string, action: 'read' | 'delete', ids: string[]) {
+  const n = schema.notifications;
+  const owned = and(visibleTo(userId), inArray(n.id, ids));
+  const changed = action === 'delete'
+    ? await db.insert(schema.notificationDismissals)
+      .select(db.select({ notificationId: n.id, dismissedAt: sql<Date>`now()`.as('dismissed_at') }).from(n).where(owned))
+      .onConflictDoNothing().returning({ id: schema.notificationDismissals.notificationId })
+    : await db.update(n).set({ readAt: new Date() }).where(and(owned, isNull(n.readAt))).returning({ id: n.id });
+  if (changed.length) notificationHub.publish(userId, { type: 'bulk', action, ids: changed.map(row => row.id) });
+  return getUnreadCount(userId);
 }
 
 export async function markAllRead(userId: string) {
   const updated = await db
     .update(schema.notifications)
     .set({ readAt: new Date() })
-    .where(and(eq(schema.notifications.recipientUserId, userId), isNull(schema.notifications.readAt)))
+    .where(and(visibleTo(userId), isNull(schema.notifications.readAt)))
     .returning({ id: schema.notifications.id });
   if (updated.length > 0) notificationHub.publish(userId, { type: 'read-all' });
   return { updated: updated.length, unreadCount: 0 };
@@ -81,15 +99,15 @@ export async function markRead(userId: string, id: string) {
   const [updated] = await db
     .update(n)
     .set({ readAt: new Date() })
-    .where(and(eq(n.id, id), eq(n.recipientUserId, userId), isNull(n.readAt)))
+    .where(and(eq(n.id, id), visibleTo(userId), isNull(n.readAt)))
     .returning({ id: n.id });
   if (!updated) {
     // Already read (idempotent success) or not this user's: the second case must look exactly like "missing".
-    const [owned] = await db.select({ id: n.id }).from(n).where(and(eq(n.id, id), eq(n.recipientUserId, userId))).limit(1);
+    const [owned] = await db.select({ id: n.id }).from(n).where(and(eq(n.id, id), visibleTo(userId))).limit(1);
     if (!owned) throw notFound();
   } else {
     notificationHub.publish(userId, { type: 'read', id });
   }
-  const [unread] = await db.select({ value: count() }).from(n).where(and(eq(n.recipientUserId, userId), isNull(n.readAt)));
+  const [unread] = await db.select({ value: count() }).from(n).where(and(visibleTo(userId), isNull(n.readAt)));
   return { id, unreadCount: Number(unread?.value ?? 0) };
 }

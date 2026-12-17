@@ -30,7 +30,7 @@ export function ToastViewport({ role }: { role: Role }) {
       aria-live="polite"
       aria-label="Notification toasts"
       data-testid="toast-viewport"
-      className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(92vw,22rem)] flex-col"
+      className="pointer-events-none fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:bottom-4 right-4 z-50 flex w-[min(92vw,22rem)] flex-col"
     >
       {active && <ToastCard key={active.id} toast={active} exiting={phase === 'exiting'} role={role} />}
     </section>,

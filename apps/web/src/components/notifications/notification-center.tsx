@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bell, CheckCheck } from 'lucide-react';
+import { PortalIcon } from '@/components/ui/portal-icon';
+import { CheckCheck } from 'lucide-react';
 import { notifyMeChanged, type NotificationItem, type Role } from '@/lib/api';
 import { notificationStore } from '@/lib/notifications/runtime';
 import { notificationHref, notificationNeedsAction } from '@/lib/notifications/navigation';
@@ -120,7 +122,7 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
           data-testid="notification-bell"
           className="relative flex h-9 w-9 max-lg:h-11 max-lg:w-11 items-center justify-center rounded-md text-foreground-muted transition-colors hover:bg-hover hover:text-foreground"
         >
-          <Bell className="h-5 w-5" aria-hidden="true" />
+          <PortalIcon name="bell" className="size-5" inheritColor />
           {unreadCount > 0 && (
             <span
               data-testid="notification-badge"
@@ -139,7 +141,7 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
             role="dialog"
             aria-label="Notifications"
             data-testid="notification-panel"
-            className="absolute right-0 z-50 mt-2 w-[min(94vw,24rem)] overflow-hidden max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:mt-0 max-sm:w-auto rounded-lg border border-border bg-surface-raised text-foreground shadow-elev-2"
+            className="absolute right-0 z-50 mt-2 w-[min(94vw,24rem)] max-h-[75dvh] overflow-y-auto max-sm:fixed max-sm:inset-x-3 max-sm:top-16 max-sm:mt-0 max-sm:w-auto rounded-lg border border-border bg-surface-raised text-foreground shadow-elev-2"
           >
             <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
               <div>
@@ -155,9 +157,13 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
                 data-testid="notification-mark-all"
                 className="inline-flex min-h-8 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium max-lg:min-h-11 text-primary-text hover:bg-hover disabled:cursor-not-allowed disabled:text-foreground-muted disabled:hover:bg-transparent"
               >
-                <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" /> Mark all as read
+                <CheckCheck className="size-4 text-success-icon" aria-hidden="true" /> Mark all as read
               </button>
             </div>
+            <Link href={`/${role.toLowerCase()}/notifications`} onClick={() => setOpen(false)}
+              className="flex min-h-11 items-center justify-center border-b border-border bg-selected text-sm font-semibold text-primary-text hover:underline">
+              View all notifications
+            </Link>
             {role !== 'ADMIN' && (
               <div aria-label="Notification filter" role="group" className="flex gap-2 border-b border-border px-3 py-1.5">
                 {([{ only: false, label: 'All' }, { only: true, label: 'Action needed' }]).map(({ only, label }) => (
@@ -206,7 +212,7 @@ function PanelBody({ state, onOpen, actionOnly, role }: Readonly<{
       </div>
     );
   }
-  if (state.items.length === 0) {
+  if (state.items.length === 0 && !state.nextCursor) {
     return <p className="px-4 py-8 text-center text-sm text-foreground-muted" data-testid="notification-empty">You&apos;re all caught up. No notifications yet.</p>;
   }
   return (

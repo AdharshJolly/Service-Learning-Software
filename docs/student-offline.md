@@ -1,13 +1,18 @@
-# Student offline workspace
+# Automatic saving during connection loss
 
-While connected, sign in as a student with a team and choose **Open offline workspace** in Weekly progress or Field visits. This downloads the workspace and the editable weekly reports available to the current student. If the connection drops, reopen the workspace or return to the student dashboard, Weekly progress, or Field visits on the same browser.
+Use the regular Field visits and Weekly progress pages. No setup is required. Start signed in and open the page while online. If the connection drops, use the normal controls.
 
-Weekly text is saved on the device as the student types. **Save team draft** updates the shared draft after the connection returns. If the team’s report has changed, the device keeps the student’s text so they can compare it with the current report online. Submission takes place in Weekly progress.
+| Action | What happens without a connection |
+| --- | --- |
+| Record visit or save visit changes | The visit is queued in localStorage. A new visit gets its own ID before the first upload attempt. |
+| Attach evidence, upload a geotagged photo or upload audio | The file and its metadata are stored in IndexedDB. Evidence waits for its visit to be confirmed. Existing camera and permission requirements still apply. |
+| Type a weekly report | Text stays in a private local draft for this account, team and week. Typing alone does not share it. |
+| Save draft or Submit for review | The requested action is queued in localStorage. A later offline save for that week replaces the pending action. The API checks the original week start and report version. |
 
-**Save visit on this device** queues the visit and up to five JPEG, PNG or WebP photos, each up to 5 MB. **Sync visit** sends the visit and any pending photos. If a connection drops after the server writes a record, retrying the same item reuses its ID. Successful sync removes that item from the device queue.
+The student app retries when it reconnects, regains focus or opens again. Keep using the same browser and sign in with the same account. Closing the tab pauses uploads. Loading a new page or checking an expired session requires connectivity. Previously queued visits and photos remain compatible. The old workspace URL redirects to the dashboard.
 
-Prepare the workspace on a trusted device. Use the same browser to reopen it. Clearing browser storage can remove unsynced work. Signing out hides the workspace. The original student can sign in again and prepare the workspace to reopen their retained visits.
+If the team report changed, review the saved text against the latest report before saving again. A local save is not a server confirmation. Clearing site data can erase unsent work. Use a trusted device because browser storage is accessible to people with access to that browser profile.
 
 ## Verification
 
-From `apps/web`, start a local Next server with `NEXT_PUBLIC_API_URL=same-origin` on port `3456` and run `node tests/browser/student-offline.cjs`. This test uses intercepted API responses and offline Chromium networking to check reopening after the tab closes, draft conflicts, lost visit and photo responses, and account isolation. The API integration suites for `field-visits`, `weekly-updates` and `evidence` cover replay and conflict behavior against PostgreSQL.
+From apps/web run `node tests/browser/student-offline.cjs` with OFFLINE_TEST_ORIGIN set to the local web origin. The test uses Chromium offline mode and simulated API responses. It checks normal forms, automatic reconnection, persistence across tabs, account separation, lost acknowledgements, conflicts and submission. No account or project data is changed on the server.

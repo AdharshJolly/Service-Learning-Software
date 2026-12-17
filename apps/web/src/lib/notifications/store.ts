@@ -13,6 +13,7 @@ export interface NotificationsApi {
   listNotifications(opts?: { cursor?: string | null; limit?: number }): Promise<NotificationPage>;
   getUnreadNotificationCount(): Promise<{ unreadCount: number }>;
   markNotificationRead(id: string): Promise<{ id: string; unreadCount: number }>;
+  bulkNotifications?(action: 'read' | 'delete', ids: string[]): Promise<{ unreadCount: number }>;
   markAllNotificationsRead(): Promise<{ updated: number; unreadCount: number }>;
 }
 
@@ -90,6 +91,7 @@ export class NotificationStore {
   private refreshing: Promise<void> | null = null;
   private refreshAgain = false;
   private generation = 0;
+  private inboxVersion = 0;
   private readonly known = new Set<string>();
 
   constructor(private readonly deps: StoreDeps) {}
@@ -181,7 +183,7 @@ export class NotificationStore {
   }
 
   private handleMessage(raw: unknown): void {
-    let msg: { type?: string; notification?: NotificationItem; id?: string };
+    let msg: { type?: string; notification?: NotificationItem; id?: string; ids?: string[]; action?: 'read' | 'delete' };
     try {
       msg = JSON.parse(String(raw));
     } catch {
@@ -198,6 +200,12 @@ export class NotificationStore {
         break;
       case 'read':
         if (msg.id) this.applyRead(msg.id);
+        break;
+      case 'bulk':
+        if (Array.isArray(msg.ids) && (msg.action === 'delete' || msg.action === 'read')) {
+          this.applyBulk(msg.action, msg.ids);
+          void this.syncUnreadCount();
+        }
         break;
       case 'read-all':
         this.applyReadAll();
@@ -263,25 +271,29 @@ export class NotificationStore {
   }
 
   private async refreshOnce(gen: number): Promise<void> {
+    const version = this.inboxVersion;
     try {
       const [page, count] = await Promise.all([
         this.deps.api.listNotifications({ limit: this.deps.pageSize }),
         this.deps.api.getUnreadNotificationCount(),
       ]);
       if (gen !== this.generation) return;
+      if (version !== this.inboxVersion) {
+        this.refreshAgain = true;
+        return;
+      }
       const wasReady = this.state.load === 'ready';
-      const overlap = page.notifications.some((n) => this.known.has(n.id));
-      // A full page of entirely unknown notifications means more than a page was missed: older loaded pages would no longer
-      // be contiguous, so restart the list from this page (scrolling loads the rest again).
-      const restart = wasReady && !overlap && page.nextCursor !== null && this.state.items.length > 0;
+      // A reconnect may have missed deletions on any page. Restart at the
+      // server's newest cursor instead of retaining stale older records.
       const fresh = page.notifications.filter((n) => !this.known.has(n.id));
       const toasts = wasReady ? toastsForFresh(this.state.toasts, fresh) : this.state.toasts;
-      if (restart) this.known.clear();
       for (const n of page.notifications) this.known.add(n.id);
-      const replace = restart || !wasReady;
+      this.inboxVersion++;
       this.set({
-        items: replace ? mergeItems([], page.notifications) : mergeItems(this.state.items, page.notifications),
-        nextCursor: replace ? page.nextCursor : this.state.nextCursor,
+        items: mergeItems([], page.notifications),
+        nextCursor: page.nextCursor,
+        loadingMore: false,
+        moreError: false,
         unreadCount: count.unreadCount,
         load: 'ready',
         toasts,
@@ -301,15 +313,42 @@ export class NotificationStore {
     const { nextCursor, loadingMore } = this.state;
     if (!nextCursor || loadingMore) return;
     const gen = this.generation;
+    const version = this.inboxVersion;
     this.set({ loadingMore: true, moreError: false });
     try {
       const page = await this.deps.api.listNotifications({ cursor: nextCursor, limit: this.deps.pageSize });
-      if (gen !== this.generation) return;
+      if (gen !== this.generation || version !== this.inboxVersion) return;
       for (const n of page.notifications) this.known.add(n.id);
       this.set({ items: mergeItems(this.state.items, page.notifications), nextCursor: page.nextCursor, loadingMore: false });
     } catch {
-      if (gen === this.generation) this.set({ loadingMore: false, moreError: true });
+      if (gen === this.generation && version === this.inboxVersion) this.set({ loadingMore: false, moreError: true });
     }
+  }
+
+  private applyBulk(action: 'read' | 'delete', ids: string[]) {
+    this.inboxVersion++;
+    const selected = new Set(ids);
+    const at = new Date().toISOString();
+    const { items, toasts } = this.state;
+    const remaining = action === 'delete'
+      ? items.filter(item => !selected.has(item.id))
+      : items.map(item => selected.has(item.id) && !item.readAt ? { ...item, readAt: at } : item);
+    const queue = { ...toasts, waiting: toasts.waiting.filter(item => !selected.has(item.id)) };
+    this.set({
+      items: remaining,
+      loadingMore: false,
+      toasts: queue.active && selected.has(queue.active.id) ? dismissActive(queue) : queue,
+    });
+    if (!remaining.length && this.state.nextCursor) void this.loadMore();
+  }
+
+  async bulk(action: 'read' | 'delete', ids: string[]) {
+    const gen = this.generation;
+    if (!this.deps.api.bulkNotifications) throw new Error('Bulk operations unavailable');
+    const result = await this.deps.api.bulkNotifications(action, ids);
+    if (gen !== this.generation) return;
+    this.applyBulk(action, ids);
+    this.set({ unreadCount: result.unreadCount });
   }
 
   async markRead(id: string): Promise<void> {
@@ -327,7 +366,7 @@ export class NotificationStore {
     }
   }
 
-  async markAllRead(): Promise<void> {
+  async markAllRead() {
     if (this.state.unreadCount === 0 && this.state.items.every((n) => n.readAt !== null)) return;
     const gen = this.generation;
     const before = this.state.items;
@@ -336,9 +375,12 @@ export class NotificationStore {
       await this.deps.api.markAllNotificationsRead();
     } catch {
       if (gen !== this.generation) return;
-      this.set({ items: before });
+      const unread = new Set(before.filter(item => !item.readAt).map(item => item.id));
+      this.set({ items: this.state.items.map(item => unread.has(item.id) ? { ...item, readAt: null } : item) });
       void this.syncUnreadCount();
+      return false;
     }
+    return true;
   }
 
   // ---- toast view callbacks ----

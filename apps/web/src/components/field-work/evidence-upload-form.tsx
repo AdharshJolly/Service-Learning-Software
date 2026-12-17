@@ -6,11 +6,12 @@ import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
 import { DateTimePicker } from '@/components/ui/date-picker';
-import { Camera, MapPin, Mic } from 'lucide-react';
+import { PortalIcon } from '@/components/ui/portal-icon';
 import { GeotagCamera } from './geotag-camera';
 import { AudioRecorderPanel } from './media-recorder';
 import { EVIDENCE_ACCEPT_ATTRIBUTE, EVIDENCE_MAX_BYTES, EVIDENCE_MAX_BYTES_BY_KIND, evidenceKindOfFile, evidenceSizeProblem, formatMegabytes } from '@/lib/api/limits';
-import { api, ApiError, type EvidenceItem, type LocationSource } from '@/lib/api';
+import { attachEvidence } from '@/lib/offline-student';
+import { ApiError, type EvidenceItem, type LocationSource } from '@/lib/api';
 
 const UNSUPPORTED_TYPE_MESSAGE = 'Only photos (JPEG, PNG, WebP), PDF, video (MP4, MOV, WebM) or audio (WebM, Ogg, MP3, M4A, WAV) files are accepted.';
 
@@ -120,12 +121,19 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
     setUploadedFile(null);
     let evidence: EvidenceItem;
     try {
-      if (!navigator.onLine) throw new TypeError('Offline');
-      ({ evidence } = await api.uploadEvidence(visitId, file, {
+      const result = await attachEvidence(visitId, file, {
         caption: String(fd.get('caption') ?? '').trim() || undefined,
         capturedAt: capturedAt ?? undefined,
         ...(hasCoords ? { latitude: Number(lat), longitude: Number(lng), locationSource: source } : {}),
-      }));
+      });
+      if (!result) {
+        formRef.current?.reset();
+        setLat(''); setLng(''); setSource('MANUAL'); setCapturedAt(null);
+        setBusy(false);
+        setUploaded(true);
+        return;
+      }
+      evidence = result.evidence;
     } catch (err) {
       const retryable = err instanceof TypeError || (err instanceof ApiError && err.status >= 500);
       setCanRetry(retryable);
@@ -158,10 +166,10 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
       <form ref={formRef} hidden={captureOpen} onSubmit={handle} className="space-y-4 rounded-lg border border-border bg-surface-sunken p-4" aria-label="Attach evidence">
         <div className="flex flex-wrap gap-2">
           <Button ref={cameraButton} type="button" variant="outline" disabled={busy || locating} onClick={() => setCameraOpen(true)}>
-            <Camera className="size-4" aria-hidden="true" />Add geotag photo
+            <PortalIcon name="camera" />Add geotag photo
           </Button>
           <Button ref={audioButton} type="button" variant="outline" disabled={busy || locating} onClick={() => setRecorderOpen(true)}>
-            <Mic className="size-4" aria-hidden="true" />Record audio
+            <PortalIcon name="audio" />Record audio
           </Button>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
@@ -172,12 +180,12 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
             <Input name="caption" maxLength={1000} disabled={busy} placeholder="What does this show?" />
           </Field>
           <Field label="Captured at" optional>
-            <DateTimePicker value={capturedAt} onChange={setCapturedAt} maxInstant={new Date().toISOString()} disabled={busy} />
+            <DateTimePicker value={capturedAt} onChange={setCapturedAt} maxInstant="now" disabled={busy} />
           </Field>
         </div>
 
         <fieldset className="space-y-2" disabled={busy}>
-          <legend className="flex items-center gap-1 text-sm font-medium text-foreground"><MapPin className="h-4 w-4" aria-hidden="true" />Location (optional)</legend>
+          <legend className="flex items-center gap-1 text-sm font-medium text-foreground"><PortalIcon name="visits" />Location (optional)</legend>
           <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] items-end">
             <Field label="Latitude" error={missingCoordinate === 'latitude' ? 'Enter both coordinates or leave both empty.' : undefined}>
               <Input name="latitude" inputMode="decimal" value={lat} onChange={(e) => { setLat(e.target.value); setMissingCoordinate(null); setSource('MANUAL'); }} placeholder="12.971600" />

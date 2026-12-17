@@ -74,6 +74,14 @@ export function formatDateTimeLocal(iso: string | null | undefined): string {
   return `${dateTimeFmt.format(d)} ${timeZoneLabel(d)}`;
 }
 
+const visitTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+
+/** The visit timeline uses the device's local day and clock, including at midnight. */
+export function formatVisitTime(iso: string | null | undefined): string {
+  if (!iso || Number.isNaN(Date.parse(iso))) return '';
+  return `${formatInstantDate(iso)} at ${visitTime.format(new Date(iso))}`;
+}
+
 const instantDateFmt = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
 
 /** "01 Jan 2030" for an ISO instant, in the browser zone. Empty string when missing or invalid. */

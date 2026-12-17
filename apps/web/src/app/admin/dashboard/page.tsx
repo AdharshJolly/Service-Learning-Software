@@ -1,5 +1,6 @@
 "use client";
 
+import { PortalIcon } from '@/components/ui/portal-icon';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -64,21 +65,24 @@ export default function AdminDashboard() {
 
   return (
     <div className="space-y-8">
-      <PageHeader title="Dashboard" />
+      <PageHeader title="Dashboard" description="Manage cycles, team assignments and accounts.">
+        <Link href="/admin/team-requests" className={buttonClasses('outline')}><PortalIcon name="requests" />Review team requests</Link>
+        <Link href="/admin/teams/new" className={buttonClasses()}>Create team</Link>
+      </PageHeader>
 
       <StatGrid
         label="Summary"
         items={[
-          { label: 'Cycles', value: cycles.length, icon: CalendarRange, tone: 'primary', hint: `${cycles.filter((c) => c.status === 'ACTIVE').length} active` },
-          { label: 'Teams', value: teams.length, icon: Users, tone: 'info', hint: 'Across all cycles' },
-          { label: 'Students', value: data?.students ?? 0, icon: GraduationCap, tone: 'success', hint: 'Enrolled accounts' },
-          { label: 'Faculty', value: data?.faculty ?? 0, icon: UserCheck, tone: 'warning', hint: 'Mentor accounts' },
+          { href: '#cycles', label: 'Cycles', value: cycles.length, icon: CalendarRange, tone: 'primary', hint: `${cycles.filter((c) => c.status === 'ACTIVE').length} active` },
+          { href: '/admin/teams', label: 'Teams', value: teams.length, icon: Users, tone: 'info', hint: 'Across all cycles' },
+          { href: '/admin/users?role=STUDENT', label: 'Students', value: data?.students ?? 0, icon: GraduationCap, tone: 'success', hint: 'Enrolled accounts' },
+          { href: '/admin/users?role=FACULTY', label: 'Faculty', value: data?.faculty ?? 0, icon: UserCheck, tone: 'warning', hint: 'Mentor accounts' },
         ]}
       />
 
       <div className="grid grid-cols-1 gap-8 2xl:grid-cols-2">
         <Section
-          title="Cycles"
+          id="cycles" tabIndex={-1} icon="calendar" title="Cycles"
           description="Create a cycle each term. Weekly reports start on their own once a project is In progress."
           actions={<CreateCycleDialog onCreated={load} />}
         >
@@ -111,7 +115,7 @@ export default function AdminDashboard() {
         </Section>
 
         <Section
-          title="Recent teams"
+          icon="teams" title="Recent teams"
           description={`Latest ${Math.min(RECENT_TEAMS, teams.length)} of ${teams.length}`}
           actions={<Link href="/admin/teams" className={buttonClasses('outline', 'sm')}>All teams</Link>}
         >
@@ -151,7 +155,7 @@ export default function AdminDashboard() {
       </div>
 
       {cycles.length > 0 && (
-        <Section title="Teams per cycle" description="How many teams each cycle holds">
+        <Section icon="classes" title="Teams per cycle" description="How many teams each cycle holds">
           <Card className="shadow-none">
             <CardContent className="pt-5">
               <BarChart label="Teams per cycle" data={cycles.map((c) => ({ label: c.name, value: teamCount(c.id) }))} />
@@ -160,12 +164,12 @@ export default function AdminDashboard() {
         </Section>
       )}
 
-      <Section title="Everyday tools">
+      <Section icon="settings" title="Everyday tools">
         <div className="grid gap-4 md:grid-cols-2">
           <div className="rounded-xl border border-border bg-surface p-4">
             <h3 className="text-sm font-semibold">Accounts</h3>
             <p className="mt-1 max-w-prose text-sm text-foreground-muted">Search, filter, deactivate or reactivate any user account.</p>
-            <Link href="/admin/users" className={`${buttonClasses('outline')} mt-3`}>Manage accounts</Link>
+            <Link href="/admin/users" className={`${buttonClasses('outline')} mt-3`}><PortalIcon name="accounts" />Manage accounts</Link>
           </div>
           <div className="rounded-xl border border-border bg-surface p-4">
             <h3 className="text-sm font-semibold">Team rosters</h3>

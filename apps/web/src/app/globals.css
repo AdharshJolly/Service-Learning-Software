@@ -236,6 +236,20 @@
   }
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  #main :where(a, button) {
+    transition-property: color, background-color, border-color, box-shadow;
+    transition-duration: 150ms;
+  }
+  #main :target {
+    scroll-margin-block: 5rem;
+  }
+}
+
+@media (max-width: 1023px) {
+  html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+}
+
 /* Reduced motion (§12): no transform/height animation, no smooth scrolling. */
 @media (prefers-reduced-motion: reduce) {
   html {

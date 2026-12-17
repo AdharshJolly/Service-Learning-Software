@@ -28,6 +28,7 @@ function setup(first: NotificationPage = page([]), unread = 0) {
   const api = {
     listNotifications: vi.fn().mockResolvedValue(first),
     getUnreadNotificationCount: vi.fn().mockResolvedValue({ unreadCount: unread }),
+    bulkNotifications: vi.fn().mockResolvedValue({ unreadCount: 1 }),
     markNotificationRead: vi.fn().mockResolvedValue({ id: '1', unreadCount: 0 }),
     markAllNotificationsRead: vi.fn().mockResolvedValue({ updated: 1, unreadCount: 0 }),
   } satisfies NotificationsApi;
@@ -48,6 +49,32 @@ function setup(first: NotificationPage = page([]), unread = 0) {
 }
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
+
+it('keeps selected reads and live removals in sync and preserves rows on failure', async () => {
+  const { store, api, send } = setup(page([item('1'), item('2')]), 2);
+  store.start();
+  await flush();
+  await store.bulk('read', ['1']);
+  expect(store.getState().items.find(n => n.id === '1')?.readAt).toBeTruthy();
+  expect(store.getState().unreadCount).toBe(1);
+  api.bulkNotifications.mockRejectedValueOnce(new Error('offline'));
+  await expect(store.bulk('delete', ['2'])).rejects.toThrow();
+  expect(store.getState().items).toHaveLength(2);
+  send(0, { type: 'bulk', action: 'delete', ids: ['1'] });
+  expect(store.getState().items.map(n => n.id)).toEqual(['2']);
+  store.stop();
+});
+
+it('forgets notifications dismissed on another device while disconnected', async () => {
+  const { store, api } = setup(page([item('1')]), 1);
+  store.start();
+  await flush();
+  api.listNotifications.mockResolvedValue(page([]));
+  api.getUnreadNotificationCount.mockResolvedValue({ unreadCount: 0 });
+  await store.refresh();
+  expect(store.getState().items).toEqual([]);
+  store.stop();
+});
 
 describe('reconnectDelay', () => {
   it('doubles and caps with jitter', () => {

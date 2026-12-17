@@ -313,6 +313,11 @@ export const NOTIFICATION_PAGE_DEFAULT = 20;
 export const NOTIFICATION_PAGE_MAX = 50;
 
 /** Query contract of GET /api/notifications. The cursor is opaque to clients; the server validates its shape. */
+export const notificationBulkSchema = z.object({
+  action: z.enum(['read', 'delete']),
+  ids: z.array(z.string().uuid()).min(1).max(100),
+});
+
 export const notificationListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(NOTIFICATION_PAGE_MAX).default(NOTIFICATION_PAGE_DEFAULT),
   cursor: z.string().min(1).max(200).optional(),

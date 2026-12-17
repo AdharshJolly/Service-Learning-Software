@@ -429,3 +429,10 @@ export const notifications = pgTable('notifications', {
   recipientUnreadIdx: index('notifications_recipient_unread_idx').on(t.recipientUserId).where(sql`${t.readAt} IS NULL`),
   sourceEventIdx: index('notifications_source_event_idx').on(t.sourceEventId),
 }));
+
+// Removing an inbox entry preserves the immutable event and its deduplication key.
+// Each notification already belongs to exactly one recipient.
+export const notificationDismissals = pgTable('notification_dismissals', {
+  notificationId: uuid('notification_id').primaryKey().references(() => notifications.id),
+  dismissedAt: timestamp('dismissed_at', { withTimezone: true }).defaultNow().notNull(),
+});

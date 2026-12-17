@@ -9,7 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { PageHeader } from '@/components/layout/page-header';
 import { Section } from '@/components/layout/section';
-import { ArrowRight, CheckCircle2, FileText, Search, Users, FolderKanban, ClipboardCheck, AlertCircle } from 'lucide-react';
+import { PortalIcon } from '@/components/ui/portal-icon';
+import { ArrowRight, CheckCircle2, Search, Users, FolderKanban, ClipboardCheck, AlertCircle } from 'lucide-react';
 import { StatGrid, type StatGridItem } from '@/components/data/stat-grid';
 import { OverviewSkeleton } from '@/components/student/dashboard-skeleton';
 import { greetingFor } from '@/lib/greeting';
@@ -40,18 +41,18 @@ const VIEW = {
 
 function facultyStats(summary: FacultyOverview['summary']): StatGridItem[] {
   return [
-    { testId: 'stat-total-teams', label: 'Total teams', value: summary.totalTeams, icon: Users, tone: 'primary', hint: 'Assigned to you' },
+    { href: '/faculty/teams', testId: 'stat-total-teams', label: 'Total teams', value: summary.totalTeams, icon: Users, tone: 'primary', hint: 'Assigned to you' },
     {
       testId: 'stat-active-projects', label: 'Active projects', value: summary.activeProjects, icon: FolderKanban, tone: 'success',
       hint: summary.teamsWithoutActiveProject ? `${summary.teamsWithoutActiveProject} without an active project` : 'All teams running',
     },
     {
-      testId: 'stat-pending-reviews', label: 'Pending weekly reviews', value: summary.pendingReviews, icon: ClipboardCheck,
+      href: '/faculty/reviews', testId: 'stat-pending-reviews', label: 'Pending weekly reviews', value: summary.pendingReviews, icon: ClipboardCheck,
       tone: summary.pendingReviews > 0 ? 'warning' : 'success', hint: summary.pendingReviews > 0 ? 'Waiting for your decision' : 'All caught up',
     },
     {
-      testId: 'stat-needs-attention', label: 'Teams needing attention', value: summary.teamsNeedingAttention, icon: AlertCircle,
-      tone: summary.teamsNeedingAttention > 0 ? 'danger' : 'success', hint: summary.teamsNeedingAttention > 0 ? 'Open the queue below' : 'Nothing overdue',
+      href: '/faculty/reviews?queue=all', testId: 'stat-needs-attention', label: 'Teams needing attention', value: summary.teamsNeedingAttention, icon: AlertCircle,
+      tone: summary.teamsNeedingAttention > 0 ? 'danger' : 'success', hint: summary.teamsNeedingAttention > 0 ? 'View all attention items' : 'Nothing overdue',
     },
   ];
 }
@@ -64,7 +65,7 @@ function FacultySnapshot({ teams }: Readonly<Pick<FacultyOverview, 'teams'>>) {
     missing: total.missing + team.weekly.missing,
   }), { reviewed: 0, pending: 0, revision: 0, missing: 0 });
   return (
-    <Section title="Review progress" className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
+    <Section icon="progress" title="Review progress" className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
       {teams.length > 0 && (
         <div>
           <h3 className="mb-3 text-sm font-semibold">Weekly review status</h3>
@@ -169,7 +170,7 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
       <div className={cn(dashboard && 'grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,21rem)]')}>
         <div className="min-w-0 space-y-5">
           {teams.length === 0 ? (
-            <Section title="Your teams" description="Teams assigned to you this cycle">
+            <Section icon="teams" title="Your teams" description="Teams assigned to you this cycle">
               <EmptyState
                 title="No teams assigned"
                 description="You have no Service Learning teams in the current cycle. Ask the coordinator to assign you to a team."
@@ -178,8 +179,8 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
             </Section>
           ) : (
             <>
-              {view !== 'teams' && <div data-testid="overview-attention" className={cn('rounded-2xl border bg-surface p-4 sm:p-5', dashboard ? 'border-border border-t-2 border-t-primary' : 'dashboard-feature border-primary/25')}>
-                <Section title="Needs attention" description={attention.length ? itemsNeedAttention(attention.length) : undefined} actions={attention.length ? (
+              {view !== 'teams' && <div data-testid="overview-attention" className={cn('rounded-2xl border bg-surface p-4 sm:p-5', dashboard ? 'border-primary/25 shadow-elev-1' : 'border-border shadow-elev-1')}>
+                <Section icon="attention" id="attention" title="Needs attention" description={attention.length ? itemsNeedAttention(attention.length) : undefined} actions={attention.length ? (
                   <Select aria-label="Filter attention items" value={queue} onChange={(event) => selectQueue(event.target.value as QueueFilter)} className="max-w-full sm:w-56">
                     <option value="all">All items ({attention.length})</option>
                     <option value="faculty">Faculty action ({facultyItems.length})</option>
@@ -230,7 +231,7 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
               {view !== 'reviews' && (dashboard && browse ? (
                 <FacultyTeamDirectory teams={teams} onClose={() => showBrowser(false)} />
               ) : (
-                <Section id="faculty-teams" tabIndex={-1} title={dashboard ? 'Your teams' : 'Team directory'} description={dashboard && teams.length > RECENT_TEAM_LIMIT ? `${RECENT_TEAM_LIMIT} most recently active of ${teams.length} assigned` : `${teams.length} assigned ${teams.length === 1 ? 'team' : 'teams'}`} className={cn('scroll-mt-4', dashboard && 'rounded-2xl border border-border bg-surface p-4 sm:p-5')} actions={dashboard ? (
+                <Section icon="teams" id="faculty-teams" tabIndex={-1} title={dashboard ? 'Your teams' : 'Team directory'} description={dashboard && teams.length > RECENT_TEAM_LIMIT ? `${RECENT_TEAM_LIMIT} most recently active of ${teams.length} assigned` : `${teams.length} assigned ${teams.length === 1 ? 'team' : 'teams'}`} className={cn('scroll-mt-4', dashboard && 'rounded-2xl border border-border bg-surface p-4 sm:p-5')} actions={dashboard ? (
                   <Link href="/faculty/teams" className="inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-primary-text hover:underline">
                     View all teams <ArrowRight className="size-4" aria-hidden="true" />
                   </Link>
@@ -291,7 +292,7 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
           <div className="min-w-0 space-y-5">
             <FacultySnapshot teams={teams} />
             <Link id="faculty-report" href="/faculty/reports" className="group flex min-h-11 items-center gap-3 rounded-xl border border-border bg-surface p-4 hover:bg-hover">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary-text"><FileText className="size-5" aria-hidden="true" /></span>
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary-text"><PortalIcon name="reports" /></span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold group-hover:underline">Student-generated reports</span>
                 <span className="mt-0.5 block text-caption text-foreground-muted">Download reports from your assigned teams</span>

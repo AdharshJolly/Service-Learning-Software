@@ -54,7 +54,7 @@ export default function AdminSettingsPage() {
       <form onSubmit={save}>
         {error && <InlineAlert tone="danger" className="mb-4">{error}</InlineAlert>}
         {saved && <InlineAlert tone="success" className="mb-4">Settings saved.</InlineAlert>}
-        <Section title="Team size" description="Limits for how many students a team holds.">
+        <Section icon="teams" title="Team size" description="Limits for how many students a team holds.">
           <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
             <Field label="Minimum team size" description="Teams below this show an Incomplete badge. Nothing is blocked.">
               <Input type="number" min={1} max={50} value={min} onChange={(e) => { setMin(e.target.value); setSaved(false); }} required />

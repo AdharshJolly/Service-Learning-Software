@@ -19,7 +19,7 @@ export function Table({ label, dense = false, stickyFirst = false, className, ch
     <section
       aria-label={label}
       tabIndex={0}
-      className="relative overflow-x-auto rounded-lg border border-border bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+      className="relative overflow-x-auto rounded-xl shadow-elev-1 border border-border bg-surface focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
     >
       <TableContext.Provider value={{ dense, stickyFirst }}>
         <table className={cn('w-full border-collapse text-left text-sm', className)} {...props}>
@@ -39,7 +39,7 @@ export function TableBody({ className, ...props }: React.HTMLAttributes<HTMLTabl
 }
 
 export function TableRow({ className, selected, ...props }: React.HTMLAttributes<HTMLTableRowElement> & { selected?: boolean }) {
-  return <tr aria-selected={selected || undefined} className={cn('border-b border-border hover:bg-hover', selected && 'bg-selected', className)} {...props} />;
+  return <tr aria-selected={selected || undefined} className={cn('border-b border-border transition-colors duration-fast focus-within:bg-selected hover:bg-hover', selected && 'bg-selected', className)} {...props} />;
 }
 
 export interface TableHeadProps extends React.ThHTMLAttributes<HTMLTableCellElement> {

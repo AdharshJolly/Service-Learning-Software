@@ -51,12 +51,12 @@ export function VisitForm({ initial, submitLabel, onSubmit, onCancel }: Readonly
 
   return (
     <form onSubmit={handle} className="space-y-4" aria-label={initial ? 'Edit field visit' : 'Record field visit'}>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid min-w-0 gap-4 md:grid-cols-2 md:items-end">
         <Field label="Title">
-          <Input name="title" required maxLength={255} defaultValue={initial?.title} disabled={busy} placeholder="e.g. Baseline survey" />
+          <Input className="h-11" name="title" required maxLength={255} defaultValue={initial?.title} disabled={busy} placeholder="e.g. Baseline survey" />
         </Field>
-        <Field label="Date and time of visit">
-          <DateTimePicker value={visitedAt} onChange={setVisitedAt} maxInstant={new Date().toISOString()} disabled={busy} required />
+        <Field className="min-w-0" label="Date and time of visit">
+          <DateTimePicker value={visitedAt} onChange={setVisitedAt} maxInstant="now" disabled={busy} required />
         </Field>
       </div>
       <Field label="Purpose">

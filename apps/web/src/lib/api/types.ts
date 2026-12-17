@@ -193,6 +193,7 @@ export interface FieldVisitDetail {
 }
 
 export interface EvidenceUploadMeta {
+  clientId?: string;
   caption?: string;
   capturedAt?: string;
   latitude?: number;
