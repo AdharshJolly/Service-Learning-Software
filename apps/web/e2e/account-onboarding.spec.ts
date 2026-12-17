@@ -7,7 +7,7 @@ import { APP, IDS, USERS, apiFetch, apiLogin, resetAccountState } from './suppor
  */
 const stamp = Date.now();
 const TEAM = `E2E Onboarding ${stamp}`;
-const student = (n: number) => ({ registerNumber: `E2E-${n}-${stamp}`, name: `Onboard ${n}`, email: `onboard${n}-${stamp}@e2e.test`, className: '3BCA A' });
+const student = (n: number) => ({ registerNumber: `E2E-${n}-${stamp}`, name: `Onboard ${n}`, email: `onboard${n}-${stamp}@e2e.test` });
 const NEW_PASSWORD = `Onboard-${stamp}-Pw!`;
 
 // The created team and users stay: audit_events is append-only and references them. Names are unique per run, the
@@ -19,7 +19,7 @@ test('bulk setup invites a student who sets a password and reaches the dashboard
   const res = await apiFetch(page, '/api/admin/teams/bulk?dryRun=false', {
     method: 'POST',
     csrf,
-    body: { cycleId: IDS.cycle, teams: [{ name: TEAM, students: [student(1), student(2)] }] },
+    body: { cycleId: IDS.cycle, faculty: { email: `onboard-fac-${stamp}@e2e.test`, name: 'Onboard Faculty' }, group: { className: '3BCA A', name: `Onboard ${stamp}` }, teams: [{ name: TEAM, students: [student(1), student(2)] }] },
   });
   expect(res.status).toBe(200);
   const rows = res.body.teams[0].rows as { status: string; invite?: { link: string } }[];

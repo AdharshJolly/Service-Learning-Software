@@ -6,7 +6,7 @@ import type {
 import { API_URL } from './config';
 import type {
   AdminUser, AdminUserPage, Cycle, CycleAccess, EditAccessRequestRow, EditAccessStatus, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ProjectWeek,
-  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage, BulkResult, TeamOverviewPage, CreatedUserResult, AccountLinkResult,
+  StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage, BulkResult, BulkSetupBody, TeamOverviewPage, CreatedUserResult, AccountLinkResult,
   TeamChangeRequestRow, TeamChangeStatus, TeamFill,
   TeamSizeSettings, ClassRow, ClassGroupRow, FacultyClassAssignmentInput,
 } from './types';
@@ -300,7 +300,7 @@ export const api = {
     return res;
   },
 
-  bulkSetup: (body: unknown, dryRun: boolean) => request<BulkResult>('POST', `/api/admin/teams/bulk?dryRun=${dryRun}`, body),
+  bulkSetup: (body: BulkSetupBody, dryRun: boolean) => request<BulkResult>('POST', `/api/admin/teams/bulk?dryRun=${dryRun}`, body),
 
   getUsers: (opts: { q?: string; role?: string; status?: string; page?: number; pageSize?: number } = {}) => {
     const qs = new URLSearchParams();

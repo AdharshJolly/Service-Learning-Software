@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useRef, ClipboardEvent } from 'react';
+import { useState, useEffect, useRef, ChangeEvent, ClipboardEvent } from 'react';
+import { Download, Upload } from 'lucide-react';
 import { api } from '@/lib/api';
 import type { BulkResult, Cycle } from '@/lib/api/types';
 import { Section } from '@/components/layout/section';
@@ -8,32 +9,16 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Select } from '@/components/ui/select';
 import { InlineAlert } from '@/components/ui/alert';
+import { ConfirmDialog } from '@/components/ui/dialog';
 import { PageHeader } from '@/components/layout/page-header';
 import { CopyLinkButton } from '@/components/users/copy-link-button';
-import { BULK_MAX_ROWS, bulkStudentRowSchema, bulkTeamSchema } from '@service-learning/validation';
-
-const COLS = ['Team', 'Register no', 'Name', 'Email', 'Class', 'Group (optional)', 'Faculty email', 'Faculty name'];
-
-/** A grid row carries its own id so React keeps the right inputs when rows are removed after a save. */
-type GridRow = { id: number; cells: string[] };
-let nextRowId = 0;
-const blankRow = (): GridRow => ({ id: nextRowId++, cells: new Array<string>(COLS.length).fill('') });
-const blankGrid = (n: number) => Array.from({ length: n }, blankRow);
-
-/** One request body from the filled rows: rows with the same team name are one team; the faculty comes from any row of the team. */
-function buildTeams(grid: GridRow[]) {
-  const teams = new Map<string, { name: string; faculty?: { email: string; name?: string }; students: Record<string, string>[] }>();
-  for (const r of grid) {
-    const [team, reg, name, email, cls, group, fEmail, fName] = r.cells.map((c) => c.trim());
-    if (!team || !reg) continue;
-    const key = team.toLowerCase();
-    const t = teams.get(key) ?? { name: team, students: [] };
-    if (fEmail && !t.faculty) t.faculty = fName ? { email: fEmail, name: fName } : { email: fEmail };
-    t.students.push({ registerNumber: reg, name: name ?? '', email: email ?? '', className: cls ?? '', groupName: group ?? '' });
-    teams.set(key, t);
-  }
-  return Array.from(teams.values());
-}
+import { BulkBatchDialog, type BatchChoice } from '@/components/admin/bulk-batch-dialog';
+import { BULK_MAX_ROWS } from '@service-learning/validation';
+import {
+  DEFAULT_SLOTS, applyPaste, blankGrid, buildTeams, checkGrid, clampSlots, collectIssues, columnLabels, countStudents,
+  downloadTemplate, hasData, incompleteRows as findIncompleteRows, parseClipboard, pasteSlotsNeeded, readTeamFile, resizeGrid, slotsHoldData,
+  type GridRow, type RowIssue,
+} from '@/lib/bulk-team-grid';
 
 function downloadInviteCsv(result: BulkResult) {
   const lines = ['team,register_no,email,sent,link'];
@@ -51,71 +36,6 @@ function downloadInviteCsv(result: BulkResult) {
 }
 
 type BulkTeam = BulkResult['teams'][number];
-type RowIssue = { column: number; message: string };
-const STUDENT_FIELDS = ['registerNumber', 'name', 'email', 'className', 'groupName'] as const;
-
-function checkGrid(grid: GridRow[]) {
-  const issues = new Map<number, RowIssue>();
-  for (const { id, cells } of grid) {
-    const [team, registerNumber, name, email, className, groupName, facultyEmail, facultyName] = cells.map((cell) => cell.trim());
-    if (!team || !registerNumber) continue;
-    if (!bulkTeamSchema.shape.name.safeParse(team).success) {
-      issues.set(id, { column: 0, message: 'Use 255 characters or fewer for the team name.' });
-      continue;
-    }
-    const student = bulkStudentRowSchema.safeParse({ registerNumber, name, email, className, groupName });
-    if (!student.success) {
-      const issue = student.error.issues[0];
-      const index = STUDENT_FIELDS.findIndex((field) => field === issue?.path[0]);
-      issues.set(id, { column: Math.max(0, index) + 1, message: issue?.message ?? 'Check this student’s details.' });
-      continue;
-    }
-    if (facultyEmail) {
-      const faculty = bulkTeamSchema.shape.faculty.safeParse({ email: facultyEmail, name: facultyName });
-      if (!faculty.success) {
-        const issue = faculty.error.issues[0];
-        issues.set(id, { column: issue?.path[0] === 'name' ? 7 : 6, message: issue?.message ?? 'Check the faculty details.' });
-      }
-    }
-  }
-  return issues;
-}
-
-function studentIssueColumn(code: string | undefined, cells: string[]) {
-  if (code === 'MISSING_FIELDS') {
-    const missing = [2, 3, 4].find((index) => !cells[index]?.trim());
-    if (missing !== undefined) return missing;
-  }
-  if (code?.includes('EMAIL')) return 3;
-  if (code?.includes('CLASS')) return 4;
-  if (code?.includes('GROUP')) return 5;
-  return 1;
-}
-
-function collectIssues(grid: GridRow[], result: BulkResult) {
-  const issues = new Map<number, RowIssue>();
-  for (const team of result.teams) {
-    const rows = grid.filter(({ cells }) => cells[0]?.trim().toLowerCase() === team.name.trim().toLowerCase());
-    const studentRows = new Map<string, GridRow[]>();
-    for (const row of rows) {
-      const register = row.cells[1]?.trim().toLowerCase() ?? '';
-      const matches = studentRows.get(register) ?? [];
-      matches.push(row);
-      studentRows.set(register, matches);
-    }
-    for (const student of team.rows) {
-      const row = studentRows.get(student.registerNumber.trim().toLowerCase())?.shift();
-      if (row && student.status === 'ERROR') issues.set(row.id, { column: studentIssueColumn(student.code, row.cells), message: student.message ?? 'Check this student’s details.' });
-    }
-    if (team.faculty?.status === 'ERROR') {
-      const row = rows.find(({ cells }) => cells[6]?.trim().toLowerCase() === team.faculty?.email.toLowerCase());
-      if (row && !issues.has(row.id)) issues.set(row.id, { column: team.errors.some(({ code }) => code === 'FACULTY_NAME_REQUIRED') ? 7 : 6, message: team.faculty.message ?? 'Check the faculty email.' });
-    }
-    const first = rows.find((row) => !issues.has(row.id));
-    if (first && team.errors.length) issues.set(first.id, { column: 0, message: team.errors.map(({ message }) => message).join(' ') });
-  }
-  return issues;
-}
 
 const ROW_STATUS_LABEL: Record<string, string> = {
   CREATED_USER: 'New account',
@@ -151,7 +71,9 @@ function inviteNote(invite: { sent: boolean; error?: string | null }): string {
 }
 
 export default function BulkCreateTeamsPage() {
-  const [grid, setGrid] = useState<GridRow[]>(() => blankGrid(12));
+  const [slots, setSlots] = useState(DEFAULT_SLOTS);
+  const [maxTeamSize, setMaxTeamSize] = useState(DEFAULT_SLOTS);
+  const [grid, setGrid] = useState<GridRow[]>(() => blankGrid(12, DEFAULT_SLOTS));
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [cycleId, setCycleId] = useState('');
   const [busy, setBusy] = useState<'preview' | 'create' | null>(null);
@@ -159,9 +81,19 @@ export default function BulkCreateTeamsPage() {
   const [result, setResult] = useState<BulkResult | null>(null);
   const [lastSave, setLastSave] = useState<BulkResult | null>(null);
   const [previewIssues, setPreviewIssues] = useState(new Map<number, RowIssue>());
-  const resultRef = useRef<HTMLDivElement>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
   const [selectedIssue, setSelectedIssue] = useState<number | null>(null);
+  const [dialog, setDialog] = useState<'preview' | 'create' | null>(null);
+  const [batch, setBatch] = useState<BatchChoice | null>(null);
+  const [importWarnings, setImportWarnings] = useState<string[]>([]);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{ rows: GridRow[]; warnings: string[]; slots: number } | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  // Async handlers read the grid and slot count from here, not from the render that started them.
+  const latest = useRef({ grid, slots });
+  useEffect(() => { latest.current = { grid, slots }; });
 
   useEffect(() => {
     if (result) resultRef.current?.focus();
@@ -178,8 +110,27 @@ export default function BulkCreateTeamsPage() {
       .catch((err: unknown) => setError(err instanceof Error ? `Could not load cycles: ${err.message}` : 'Could not load cycles.'));
   }, []);
 
+  // The member columns follow the saved maximum team size.
+  useEffect(() => {
+    api.getSettings()
+      .then((s) => {
+        const max = clampSlots(s.maxTeamSize);
+        setMaxTeamSize(s.maxTeamSize);
+        // Never drop details the admin already typed: keep the wider grid and let validation flag an oversize team.
+        if (slotsHoldData(latest.current.grid, max)) return;
+        setSlots(max);
+        setGrid((g) => resizeGrid(g, max));
+      })
+      .catch(() => { /* keep the default number of member columns */ });
+  }, []);
+
+  const labels = columnLabels(slots);
+  const maxSlots = Math.max(clampSlots(maxTeamSize), slots);
+
+  const clearPreview = () => { setResult(null); };
+
   const setCell = (r: number, c: number, v: string) => {
-    setResult(null); // an edited grid invalidates the preview
+    clearPreview();
     const editedId = grid[r]?.id;
     if (editedId !== undefined) setPreviewIssues((previous) => {
       const next = new Map(previous);
@@ -193,35 +144,66 @@ export default function BulkCreateTeamsPage() {
     const text = e.clipboardData.getData('text/plain');
     if (!text) return;
     e.preventDefault();
-    setResult(null);
-    const lines = text.replace(/\r?\n$/, '').split(/\r?\n/);
+    clearPreview();
+    const cells = parseClipboard(text, startCol);
+    const needed = pasteSlotsNeeded(slots, startCol, cells);
+    if (needed > 0) {
+      setError(`That paste needs ${needed} member slots but the grid shows ${slots}. Raise “Members per row” and paste again.`);
+      return;
+    }
+    setError(null);
     setPreviewIssues((previous) => {
       const next = new Map(previous);
-      for (const row of grid.slice(startRow, startRow + lines.length)) next.delete(row.id);
+      for (const row of grid.slice(startRow, startRow + cells.length)) next.delete(row.id);
       return next;
     });
-    setGrid((g) => {
-      const next = g.map((r) => ({ ...r, cells: [...r.cells] }));
-      lines.forEach((line, i) => {
-        while (next.length <= startRow + i) next.push(blankRow());
-        line.split('\t').forEach((cell, j) => {
-          if (startCol + j < COLS.length) next[startRow + i]!.cells[startCol + j] = cell.trim();
-        });
-      });
-      return next;
-    });
+    setGrid((g) => applyPaste(g, slots, startRow, startCol, cells));
   };
 
-  const incompleteRows = grid.flatMap((row, index) =>
-    row.cells.some((cell) => cell.trim()) && (!row.cells[0]?.trim() || !row.cells[1]?.trim()) ? [index + 1] : []
-  );
+  const changeSlots = (value: number) => {
+    if (value < slots && slotsHoldData(grid, value)) {
+      setError(`Member ${value + 1} onward still have details. Clear those cells before showing fewer members.`);
+      return;
+    }
+    setError(null);
+    clearPreview();
+    setSlots(value);
+    setGrid((g) => resizeGrid(g, value));
+  };
+
+  const applyImport = (rows: GridRow[], warnings: string[]) => {
+    clearPreview();
+    setPreviewIssues(new Map());
+    setSelectedIssue(null);
+    setGrid(rows.length >= 5 ? rows : [...rows, ...blankGrid(5 - rows.length, slots)]);
+    setImportWarnings(warnings);
+    setImportError(null);
+  };
+
+  const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportWarnings([]);
+    const slotsAtStart = slots;
+    setImporting(true);
+    const res = await readTeamFile(file, slotsAtStart);
+    setImporting(false);
+    if (!res.ok) { setImportError(res.error); return; }
+    if (latest.current.slots !== slotsAtStart) { setImportError('“Members per row” changed while the file was read. Upload it again.'); return; }
+    if (latest.current.grid.some(hasData)) setPendingImport({ rows: res.rows, warnings: res.warnings, slots: slotsAtStart });
+    else applyImport(res.rows, res.warnings);
+  };
+
+  const incompleteRows = findIncompleteRows(grid, slots);
   const previewReady = result?.dryRun === true && result.summary.teamsOk > 0;
-  const filled = grid.filter((r) => r.cells[0]?.trim() && r.cells[1]?.trim()).length;
+  const filled = countStudents(grid, slots);
+  const teamCount = buildTeams(grid, slots).length;
   const rowIssues = grid.flatMap((row, index) => {
     const missing = incompleteRows.includes(index + 1);
     const issue = missing ? {
       column: row.cells[0]?.trim() ? 1 : 0,
-      message: 'Enter a team and register number.',
+      message: row.cells[0]?.trim() ? 'Enter a register number for every member with details.' : 'Enter a team name.',
     } : previewIssues.get(row.id);
     return issue ? [{ id: row.id, number: index + 1, ...issue }] : [];
   });
@@ -233,34 +215,42 @@ export default function BulkCreateTeamsPage() {
     gridRef.current?.querySelector<HTMLInputElement>(`[data-row-id="${id}"][data-column="${column}"]`)?.focus();
   }
 
-  const submit = async (dryRun: boolean) => {
-    if (busy || (!dryRun && !previewReady)) return;
-    if (incompleteRows.length) return setError('Enter a team and register number for each incomplete row.');
+  /** Checks the grid, then asks which faculty and group the batch uses. */
+  const start = (action: 'preview' | 'create') => {
+    if (busy || (action === 'create' && !previewReady)) return;
+    if (incompleteRows.length) return setError('Fix the incomplete rows first.');
     if (!cycleId) return setError('Choose a cycle first.');
-    const teams = buildTeams(grid);
-    if (teams.length === 0) return setError('Add at least one row with a team and a register number.');
+    if (teamCount === 0) return setError('Add at least one team with a member register number.');
     if (filled > BULK_MAX_ROWS) return setError(`At most ${BULK_MAX_ROWS} students per submit. You have ${filled}.`);
-    const invalid = checkGrid(grid);
+    const invalid = checkGrid(grid, slots, maxTeamSize);
     if (invalid.size > 0) {
       setPreviewIssues(invalid);
       const first = invalid.entries().next().value;
       if (first) focusIssue({ id: first[0], column: first[1].column });
       return;
     }
-    setBusy(dryRun ? 'preview' : 'create');
+    setError(null);
+    setDialog(action);
+  };
+
+  const submit = async (action: 'preview' | 'create', choice: BatchChoice) => {
+    const dryRun = action === 'preview';
+    setDialog(null);
+    setBatch(choice);
+    setBusy(action);
     setError(null);
     try {
-      const res = await api.bulkSetup({ cycleId, teams }, dryRun);
+      const res = await api.bulkSetup({ cycleId, faculty: choice.faculty, group: choice.group, teams: buildTeams(grid, slots) }, dryRun);
       setResult(res);
-      setPreviewIssues(collectIssues(grid, res));
+      setPreviewIssues(collectIssues(grid, slots, res));
       if (!dryRun) {
         // A save that wrote nothing must not replace the earlier successful result and its invite links.
         if (res.teams.some((t) => t.status === 'OK')) setLastSave(res);
         // Keep only the rows of teams that were NOT saved, so a retry cannot create anything twice.
         const saved = new Set(res.teams.filter((t) => t.status === 'OK').map((t) => t.name.toLowerCase()));
         setGrid((g) => {
-          const left = g.filter((r) => !saved.has((r.cells[0] ?? '').trim().toLowerCase()) || !(r.cells[1] ?? '').trim());
-          return left.length ? left : blankGrid(5);
+          const left = g.filter((r) => !saved.has((r.cells[0] ?? '').trim().toLowerCase()) || !hasData(r));
+          return left.length ? left : blankGrid(5, slots);
         });
       }
     } catch (err: unknown) {
@@ -277,7 +267,7 @@ export default function BulkCreateTeamsPage() {
     <div className="space-y-2 pb-20">
       <PageHeader
         title="Bulk team setup"
-        description="Paste one row per student. Rows with the same team name form one team. New students get an invite email; existing students need only a register number."
+        description="One row per team: the team name, then each member’s register number, name and email. Paste from Excel or upload a spreadsheet. You choose the faculty and group when you preview."
       />
 
       <Section title="Cycle" description="Teams are created in this cycle">
@@ -292,9 +282,29 @@ export default function BulkCreateTeamsPage() {
         </div>
       </Section>
 
-      <Section title="Students" description={`${filled} student ${filled === 1 ? 'row' : 'rows'} filled. Paste from Excel into any cell.`}>
+      <Section title="Teams" description={`${teamCount} ${teamCount === 1 ? 'team' : 'teams'}, ${filled} ${filled === 1 ? 'member' : 'members'}. Paste from Excel into any cell.`}>
+        <div className="mb-4 flex flex-wrap items-end gap-3">
+          <Field label="Members per row" className="w-40">
+            <Select disabled={busy !== null || importing} value={String(slots)} onChange={(e) => changeSlots(Number(e.target.value))}>
+              {Array.from({ length: maxSlots }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+            </Select>
+          </Field>
+          <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void downloadTemplate(slots)}>
+            <Download className="h-4 w-4" aria-hidden="true" /> Download template
+          </Button>
+          <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => fileRef.current?.click()}>
+            <Upload className="h-4 w-4" aria-hidden="true" /> Upload Excel
+          </Button>
+          <input ref={fileRef} type="file" hidden accept=".xlsx,.csv" aria-label="Upload Excel or CSV file" onChange={(e) => void onFile(e)} />
+        </div>
+        {importError && <InlineAlert tone="danger" className="mb-3">{importError}</InlineAlert>}
+        {importWarnings.length > 0 && (
+          <InlineAlert tone="warning" className="mb-3" title="Some columns were skipped">
+            {importWarnings.slice(0, 5).join(' ')}{importWarnings.length > 5 ? ` and ${importWarnings.length - 5} more.` : ''}
+          </InlineAlert>
+        )}
         {rowIssues.length > 0 && (
-          <div className="mb-4 rounded-lg border border-warning-border bg-warning-subtle p-3" role="region" aria-label="Rows to check">
+          <section className="mb-4 rounded-lg border border-warning-border bg-warning-subtle p-3" aria-label="Rows to check">
             <p className="mb-2 text-sm font-semibold text-warning-text">{rowIssues.length} {rowIssues.length === 1 ? 'row needs' : 'rows need'} attention</p>
             <ul className="flex max-h-32 flex-wrap gap-2 overflow-auto">
               {rowIssues.map((issue) => (
@@ -304,16 +314,16 @@ export default function BulkCreateTeamsPage() {
                 </li>
               ))}
             </ul>
-          </div>
+          </section>
         )}
-        {activeIssue && <p role="status" className="mb-3 text-sm text-foreground-muted">Row {activeIssue.number}: {activeIssue.message}</p>}
-        <div ref={gridRef} tabIndex={0} role="region" aria-label="Student entry grid" className="overflow-x-auto rounded-lg border border-border">
+        {activeIssue && <output className="mb-3 block text-sm text-foreground-muted">Row {activeIssue.number}: {activeIssue.message}</output>}
+        <section ref={gridRef} aria-label="Team entry grid" className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-max border-collapse text-left text-sm">
-            <caption className="sr-only">Students to set up, one row per student</caption>
+            <caption className="sr-only">Teams to set up, one row per team</caption>
             <thead className="border-b border-border bg-surface-sunken text-caption text-foreground-muted">
               <tr>
                 <th scope="col" className="w-8 border-r border-border px-1 py-3 text-center">#</th>
-                {COLS.map((c) => <th key={c} scope="col" className="border-r border-border px-4 py-3 font-semibold">{c}</th>)}
+                {labels.map((c) => <th key={c} scope="col" className="border-r border-border px-4 py-3 font-semibold">{c}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -321,15 +331,15 @@ export default function BulkCreateTeamsPage() {
                 <tr key={row.id} className="border-b border-border hover:bg-hover">
                   <td className="tabular border-r border-border px-1 py-2 text-center text-foreground-muted">{ri + 1}</td>
                   {row.cells.map((cell, ci) => (
-                    <td key={COLS[ci]} className="border-r border-border p-0">
+                    <td key={labels[ci]} className="border-r border-border p-0">
                       <input
                         type="text"
-                        aria-label={`Row ${ri + 1} ${COLS[ci]}`}
+                        aria-label={`Row ${ri + 1} ${labels[ci]}`}
                         data-row-id={row.id}
                         data-column={ci}
                         className="h-full min-h-[44px] w-full min-w-[9rem] bg-transparent px-3 py-2 transition-colors duration-fast focus:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:min-h-[40px]"
                         disabled={busy !== null}
-                        aria-invalid={(ci < 2 && incompleteRows.includes(ri + 1) && !cell.trim()) || previewIssues.get(row.id)?.column === ci || undefined}
+                        aria-invalid={previewIssues.get(row.id)?.column === ci || (incompleteRows.includes(ri + 1) && issuesByRow.get(row.id)?.column === ci) || undefined}
                         aria-describedby={issuesByRow.get(row.id)?.column === ci ? `bulk-issue-${row.id}` : undefined}
                         value={cell}
                         onChange={(e) => setCell(ri, ci, e.target.value)}
@@ -342,20 +352,43 @@ export default function BulkCreateTeamsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </section>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setGrid((g) => [...g, ...blankGrid(5)])}>Add more rows</Button>
+          <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setGrid((g) => [...g, ...blankGrid(5, slots)])}>Add more rows</Button>
         </div>
       </Section>
 
       <div className="sticky bottom-[calc(3.75rem+env(safe-area-inset-bottom))] lg:bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface px-4 py-3 sm:mx-0">
-        {incompleteRows.length > 0 && <output className="block text-sm text-danger-text">Add a team and register number in rows {incompleteRows.join(', ')}.</output>}
+        {incompleteRows.length > 0 && <output className="block text-sm text-danger-text">Complete rows {incompleteRows.join(', ')}: each needs a team name and a register number for every member.</output>}
         <span className="text-sm text-foreground-muted">Preview first. Nothing is saved until you create.</span>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => submit(true)} loading={busy === 'preview'} disabled={busy !== null || incompleteRows.length > 0}>Preview</Button>
-          <Button onClick={() => submit(false)} loading={busy === 'create'} disabled={busy !== null || !previewReady || incompleteRows.length > 0}>Create teams</Button>
+          <Button variant="outline" onClick={() => start('preview')} loading={busy === 'preview'} disabled={busy !== null || incompleteRows.length > 0}>Preview</Button>
+          <Button onClick={() => start('create')} loading={busy === 'create'} disabled={busy !== null || !previewReady || incompleteRows.length > 0}>Create teams</Button>
         </div>
       </div>
+
+      <BulkBatchDialog
+        open={dialog !== null}
+        onOpenChange={(open) => { if (!open) setDialog(null); }}
+        cycleId={cycleId}
+        action={dialog ?? 'preview'}
+        initial={batch}
+        teamCount={teamCount}
+        onConfirm={(choice) => { if (dialog) void submit(dialog, choice); }}
+      />
+
+      <ConfirmDialog
+        open={pendingImport !== null}
+        onOpenChange={(open) => { if (!open) setPendingImport(null); }}
+        title="Replace the grid?"
+        description="The grid already has details. Importing this file replaces everything in it."
+        confirmLabel="Replace grid"
+        onConfirm={() => {
+          if (pendingImport?.slots === latest.current.slots) applyImport(pendingImport.rows, pendingImport.warnings);
+          else if (pendingImport) setImportError('“Members per row” changed before you confirmed. Upload the file again.');
+          setPendingImport(null);
+        }}
+      />
 
       {lastSave && !committed && (
         <details className="rounded-lg border border-border bg-surface p-3">
@@ -434,4 +467,3 @@ export default function BulkCreateTeamsPage() {
     </div>
   );
 }
-
