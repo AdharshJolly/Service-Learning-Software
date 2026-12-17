@@ -68,6 +68,8 @@ describe('PATCH /api/teams/:id cycle changes', () => {
     ]);
     const saved = (await rows<{ n: number }>(sql`SELECT count(*)::int AS n FROM weekly_updates WHERE team_id = ${t}`))[0]!.n;
     expect(await teamCycle(t)).toBe(cycle2);
-    expect([move.status, save.status, saved]).toEqual([200, 409, 0]);
+    // 409 when the save runs first (no started project); 403 CYCLE_READ_ONLY when the move commits first.
+    expect([move.status, saved]).toEqual([200, 0]);
+    expect([403, 409]).toContain(save.status);
   });
 });

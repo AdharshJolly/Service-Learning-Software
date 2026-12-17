@@ -66,7 +66,7 @@ export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
   });
   app.get('/api/teams', authMiddleware, async (c) => {
     const user = c.get('user') as UserRow;
-    return c.json(await listTeams(user));
+    return c.json(await listTeams(user, c.req.query('scope') === 'past' ? 'past' : 'current'));
   });
   app.post('/api/teams', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createTeamSchema, validationHook), async (c) => {
     const body = c.req.valid('json');

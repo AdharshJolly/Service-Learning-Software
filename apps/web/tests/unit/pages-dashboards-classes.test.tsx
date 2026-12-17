@@ -76,7 +76,7 @@ describe('AdminDashboard', () => {
     expect(screen.getByRole('link', { name: 'Team Alpha' })).toHaveAttribute('href', '/admin/teams/t1');
     expect(screen.getByText('Unknown cycle')).toBeInTheDocument();
     expect(screen.getByText('Latest 2 of 2')).toBeInTheDocument();
-    expect(screen.getByText('1 active')).toBeInTheDocument();
+    expect(screen.getByText('Current: Spring 2026')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Manage accounts' })).toHaveAttribute('href', '/admin/users');
   });
 

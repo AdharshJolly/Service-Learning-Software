@@ -31,7 +31,8 @@ export const createCycleSchema = z.object({
 
 export const createTeamSchema = z.object({
   name: z.string().min(1, 'Name is required').max(255),
-  cycleId: z.string().uuid(),
+  // Omitted = the current cycle.
+  cycleId: z.string().uuid().optional(),
   facultyId: z.string().uuid().optional(),
   studentRollNumbers: z.array(z.string().min(1).max(50)).max(50).optional(),
 });
@@ -39,7 +40,8 @@ export const createTeamSchema = z.object({
 // facultyId: omitted = leave the assignment unchanged, null = clear it, uuid = replace it.
 export const updateTeamSchema = z.object({
   name: z.string().min(1, 'Name is required').max(255),
-  cycleId: z.string().uuid(),
+  // Omitted = the team stays in its cycle (nothing silently changes cycle).
+  cycleId: z.string().uuid().optional(),
   facultyId: z.string().uuid().optional().nullable(),
   // leaderId: omitted = unchanged, null = clear, uuid = a member's student profile id.
   leaderId: z.string().uuid().optional().nullable(),
@@ -96,7 +98,7 @@ export const bulkTeamSchema = z.object({
 });
 
 export const bulkSetupSchema = z.object({
-  cycleId: z.string().uuid(),
+  cycleId: z.string().uuid().optional(),
   teams: z.array(bulkTeamSchema).min(1).max(100),
 }).superRefine((v, ctx) => {
   const rows = v.teams.reduce((n, t) => n + t.students.length, 0);
@@ -124,17 +126,17 @@ export const teamSizeSettingsSchema = z.object({
   maxTeamSize: z.number().int().min(1).max(50),
 }).refine((v) => v.minTeamSize <= v.maxTeamSize, { message: 'Minimum cannot exceed maximum', path: ['minTeamSize'] });
 
-export const classesQuerySchema = z.object({ cycleId: z.string().uuid() });
+export const classesQuerySchema = z.object({ cycleId: z.string().uuid().optional() });
 const classNameField = z.string().trim().min(1, 'Class is required').max(50);
 export const createClassGroupSchema = z.object({
-  cycleId: z.string().uuid(),
+  cycleId: z.string().uuid().optional(),
   className: classNameField,
   name: z.string().trim().min(1, 'Group name is required').max(100),
 });
 export const renameClassGroupSchema = z.object({ name: z.string().trim().min(1, 'Group name is required').max(100) });
 export const setStudentGroupSchema = z.object({ groupId: z.string().uuid().nullable() });
 export const facultyClassAssignmentsSchema = z.object({
-  cycleId: z.string().uuid(),
+  cycleId: z.string().uuid().optional(),
   facultyId: z.string().uuid(),
   assignments: z.array(z.object({ className: classNameField, groupId: z.string().uuid().nullable().default(null) })).max(200),
 });
@@ -211,6 +213,12 @@ export const createTeamChangeRequestSchema = z.object({
   reason: z.string().trim().min(3, 'Give a short reason').max(1000),
 });
 export const teamChangeRequestQuerySchema = z.object({ status: z.enum(TEAM_CHANGE_STATUSES).optional() });
+export const createEditAccessRequestSchema = z.object({ reason: z.string().trim().min(5, 'Say briefly why you need to edit').max(500) });
+export const decideEditAccessSchema = z.object({ durationMinutes: z.union([z.literal(15), z.literal(30)]) });
+export const editAccessQuerySchema = z.object({
+  status: z.enum(['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'DECIDED']).optional(),
+  before: z.string().datetime().optional(),
+});
 export const approveTeamChangeSchema = z.object({ note: z.string().trim().max(1000).optional() });
 export const rejectTeamChangeSchema = z.object({ note: z.string().trim().min(3, 'Give a reason for rejecting').max(1000) });
 

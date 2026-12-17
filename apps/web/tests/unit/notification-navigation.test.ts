@@ -52,3 +52,11 @@ describe('notificationHref', () => {
     expect(notificationHref(n('TEAM_CHANGE_REQUESTED'), 'ADMIN')).toBe('/admin/team-requests');
   });
 });
+
+describe('edit access notifications', () => {
+  it('sends admins to the cycles page and students to their dashboard', () => {
+    expect(notificationHref(n('EDIT_ACCESS_REQUESTED'), 'ADMIN')).toBe('/admin/cycles');
+    expect(notificationHref(n('EDIT_ACCESS_APPROVED'), 'STUDENT')).toBe('/student/dashboard');
+    expect(notificationHref(n('EDIT_ACCESS_REJECTED'), 'STUDENT')).toBe('/student/dashboard');
+  });
+});

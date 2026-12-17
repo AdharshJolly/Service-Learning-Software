@@ -27,6 +27,8 @@ import { registerMonitoringRoutes } from './monitoring';
 import { registerFacultyOverviewRoutes } from './faculty-overview';
 import { registerReportRoutes } from './reports';
 import { registerNotificationRoutes } from './notifications/routes';
+import { registerCycleRoutes } from './modules/cycles/routes';
+import { assertStudentCanWrite } from './modules/cycles/service';
 import { registerClassAdminRoutes } from './modules/accounts/routes';
 import type { Env } from './shared/env';
 import { SESSION_COOKIE } from './shared/session-cookie';
@@ -49,6 +51,8 @@ const UNIQUE_VIOLATIONS = new Map<string, DbErrorBody>([
   ['team_members_student_id_unique', { error: 'A student is already assigned to a team', code: 'STUDENT_ALREADY_ASSIGNED' }],
   ['weekly_updates_team_period_idx', { error: 'Weekly update changed; reload and try again', code: 'WEEKLY_UPDATE_CONFLICT' }],
   ['evidence_visit_content_unique', { error: 'This file is already attached to the visit', code: 'EVIDENCE_DUPLICATE' }],
+  ['edit_access_requests_one_pending_unique', { error: 'You already have a pending request', code: 'EDIT_REQUEST_PENDING' }],
+  ['service_learning_cycles_one_active_unique', { error: 'Another cycle was made current at the same time; reload and try again', code: 'CYCLE_CONFLICT' }],
   ['communities_project_id_unique', { error: 'Community changed; reload and try again', code: 'COMMUNITY_CONFLICT' }],
 ]);
 
@@ -131,6 +135,17 @@ export function createApp(ctx: AppContext): Hono<Env> {
     await next();
   });
 
+  // Read-only cycles (docs/cycles.md): a student whose team is outside the current cycle may not change anything unless an admin
+  // granted a live edit window. Allowlist (fail closed): everything mutating is blocked except the paths below.
+  const CYCLE_GUARD_EXEMPT = ['/api/auth/', '/api/notifications', '/api/reports', '/api/edit-access-requests', '/api/me/'];
+  app.use('/api/*', async (c, next) => {
+    const user = c.get('user');
+    if (MUTATING_METHODS.has(c.req.method) && user?.role === 'STUDENT' && !CYCLE_GUARD_EXEMPT.some((p) => c.req.path.startsWith(p))) {
+      await assertStudentCanWrite(user.id);
+    }
+    await next();
+  });
+
   const authMiddleware: MiddlewareHandler<Env> = async (c, next) => {
     if (!c.get('user')) return c.json({ error: 'Unauthorized', code: 'UNAUTHENTICATED' }, 401);
     await next();
@@ -172,6 +187,7 @@ export function createApp(ctx: AppContext): Hono<Env> {
   registerFacultyOverviewRoutes(app, { authMiddleware, roleMiddleware });
   registerReportRoutes(app, { authMiddleware, roleMiddleware, validationHook });
   registerNotificationRoutes(app, { authMiddleware, roleMiddleware, validationHook });
+  registerCycleRoutes(app, { authMiddleware, roleMiddleware, validationHook });
   registerClassAdminRoutes(app, { authMiddleware, roleMiddleware, validationHook });
 
   return app;

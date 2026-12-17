@@ -6,6 +6,7 @@ import { logger } from '../../observability/logger';
 import type { AppContext } from '../../shared/app-context';
 import { inviteMessage } from '../../mail/templates';
 import { lockTeamForAdd, addMemberTx } from '../teams/members';
+import { resolveCycleId } from '../cycles/service';
 import { recordAudit } from './audit';
 import { ensureClassGroup } from './service';
 import { describeFill, readTeamSizeSettings, type TeamFill } from './settings';
@@ -160,7 +161,7 @@ function summarizeBulk(results: BulkTeamResult[]): BulkResult['summary'] {
 
 /** Admin bulk setup: creates missing students (and faculty), places them in teams, one transaction per team. */
 export async function bulkSetup(actorUserId: string, input: BulkSetupInput, dryRun: boolean, { config, mailer }: Pick<AppContext, 'config' | 'mailer'>): Promise<BulkResult> {
-  const [cycle] = await db.select().from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, input.cycleId));
+  const [cycle] = await db.select().from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, await resolveCycleId(input.cycleId)));
   if (!cycle) throw new HttpError(404, 'Cycle not found', 'CYCLE_NOT_FOUND');
   if (cycle.status === 'COMPLETED') throw new HttpError(409, 'This cycle is completed; its teams cannot gain members', 'CYCLE_COMPLETED');
 

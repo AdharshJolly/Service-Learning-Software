@@ -12,7 +12,7 @@ async function arrange() {
   try {
     await sql`DELETE FROM service_learning_cycles WHERE id = ${OTHER_CYCLE}`;
     await sql`INSERT INTO service_learning_cycles (id, name, academic_year, department, start_date, end_date, status)
-      VALUES (${OTHER_CYCLE}, 'Unrelated E2E Cycle', '2030', 'Other', now(), now() + interval '30 days', 'ACTIVE')`;
+      VALUES (${OTHER_CYCLE}, 'Unrelated E2E Cycle', '2030', 'Other', now(), now() + interval '30 days', 'DRAFT')`;
     // Projects started 3 days ago: exactly week 1 exists, so the progress page is deterministic.
     await startProjects(sql);
     await sql`DELETE FROM faculty_reviews WHERE weekly_update_id IN (SELECT id FROM weekly_updates WHERE team_id = ${IDS.teamA})`;

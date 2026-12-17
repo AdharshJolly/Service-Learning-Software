@@ -31,7 +31,7 @@ export default function AdminClassesPage() {
 
   useEffect(() => {
     Promise.all([api.getCycles(), api.getFaculty()])
-      .then(([c, f]) => { setCycles(c.cycles); setFaculty(f.faculty); setCycleId(c.cycles[0]?.id ?? ''); if (!c.cycles.length) setClasses([]); })
+      .then(([c, f]) => { setCycles(c.cycles); setFaculty(f.faculty); setCycleId(c.currentCycleId ?? c.cycles[0]?.id ?? ''); if (!c.cycles.length) setClasses([]); })
       .catch((e) => setError(msg(e, 'Failed to load.')));
   }, []);
 

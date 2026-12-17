@@ -7,6 +7,7 @@ import type { UserRow } from '../../sessions';
 import { availableTransitions } from '../../domain/project-workflow';
 import { assertTeamHasRoom, describeFill, readTeamSizeSettings } from '../accounts/settings';
 import { recordAudit } from '../accounts/audit';
+import { getCurrentCycle, resolveCycleId } from '../cycles/service';
 import { canWriteCommunity, canRecordFieldWork } from '../../domain/field-work';
 
 /**
@@ -24,11 +25,12 @@ function assertAllStudentsFound(found: { rollNumber: string }[], requested: stri
 
 export async function listCycles(user: UserRow) {
   const visible = await visibleCycleIds(user);
-  if (visible?.length === 0) return { cycles: [] };
+  if (visible?.length === 0) return { cycles: [], currentCycleId: null };
   const cycles = visible
     ? await db.select().from(schema.serviceLearningCycles).where(inArray(schema.serviceLearningCycles.id, visible))
     : await db.select().from(schema.serviceLearningCycles);
-  return { cycles };
+  const current = await getCurrentCycle();
+  return { cycles, currentCycleId: current?.id ?? null };
 }
 
 export async function createCycle(body: ReturnType<typeof createCycleSchema.parse>) {
@@ -38,12 +40,14 @@ export async function createCycle(body: ReturnType<typeof createCycleSchema.pars
     department: body.department,
     startDate: body.startDate,
     endDate: body.endDate,
-    status: 'DRAFT',
+    // The very first cycle becomes current right away; later ones wait as drafts until an admin switches.
+    status: (await getCurrentCycle()) ? 'DRAFT' : 'ACTIVE',
   }).returning();
   return { cycle };
 }
 
-export async function listTeams(user: UserRow) {
+/** Faculty see the running cycle's teams by default; scope 'past' lists their earlier (read-only) cycles instead. */
+export async function listTeams(user: UserRow, scope: 'current' | 'past' = 'current') {
   if (user.role === 'FACULTY') {
     const assigned = await db.select({ teamId: schema.facultyAssignments.teamId })
       .from(schema.facultyAssignments)
@@ -51,8 +55,11 @@ export async function listTeams(user: UserRow) {
       .where(eq(schema.facultyProfiles.userId, user.id));
     const teamIds = assigned.map(a => a.teamId);
     if (teamIds.length === 0) return { teams: [] };
-    const teams = await db.select().from(schema.teams).where(and(inArray(schema.teams.id, teamIds), isNull(schema.teams.archivedAt)));
-    return { teams };
+    const inScope = scope === 'past' ? eq(schema.serviceLearningCycles.status, 'COMPLETED') : eq(schema.serviceLearningCycles.status, 'ACTIVE');
+    const rows = await db.select({ team: schema.teams }).from(schema.teams)
+      .innerJoin(schema.serviceLearningCycles, eq(schema.teams.cycleId, schema.serviceLearningCycles.id))
+      .where(and(inArray(schema.teams.id, teamIds), isNull(schema.teams.archivedAt), inScope));
+    return { teams: rows.map((r) => r.team) };
   } else if (user.role === 'STUDENT') {
     const membership = await db.select({ teamId: schema.teamMembers.teamId })
       .from(schema.teamMembers)
@@ -68,9 +75,10 @@ export async function listTeams(user: UserRow) {
 }
 
 export async function createTeam(body: CreateTeamInput) {
-  const { name, cycleId, facultyId, studentRollNumbers } = body;
+  const { name, facultyId, studentRollNumbers } = body;
 
   const team = await db.transaction(async (tx) => {
+    const cycleId = await resolveCycleId(body.cycleId, tx);
     const [newTeam] = await tx.insert(schema.teams).values({ name, cycleId }).returning();
     if (!newTeam) throw new Error('Team insert returned no row');
 
@@ -179,10 +187,10 @@ export async function updateTeam(teamId: string, body: UpdateTeamInput, actorUse
     const [current] = await tx.select().from(schema.teams).where(eq(schema.teams.id, teamId)).for('update');
     if (!current) throw new HttpError(404, 'Team not found');
     if (current.archivedAt) throw new HttpError(409, 'This team is archived; restore it before editing', 'TEAM_ARCHIVED');
-    if (cycleId !== current.cycleId) await assertCycleUnlocked(tx, teamId);
+    if (cycleId && cycleId !== current.cycleId) await assertCycleUnlocked(tx, teamId);
 
     const [updatedTeam] = await tx.update(schema.teams)
-      .set({ name, cycleId })
+      .set({ name, ...(cycleId ? { cycleId } : {}) })
       .where(eq(schema.teams.id, teamId))
       .returning();
     if (!updatedTeam) throw new HttpError(404, 'Team not found');

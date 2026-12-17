@@ -2,6 +2,7 @@ import { schema, eq, and } from '@service-learning/db';
 import type { CreateProjectInput, UpdateProjectStatusInput, UpdateProjectInput } from '@service-learning/validation';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
+import { assertTeamCycleWritable } from '../cycles/service';
 import { isTeamMember, loadProjectForActor } from '../../access';
 import type { UserRow } from '../../sessions';
 import { canTransition, canEditProjectMetadata } from '../../domain/project-workflow';
@@ -63,6 +64,7 @@ export async function transitionProject(user: UserRow, projectId: string, body: 
     targetStatus,
     comment: feedback,
   });
+  if (user.role === 'FACULTY') await assertTeamCycleWritable(project.teamId);
   if (!decision.ok) {
     logger.warn('audit', { event: 'project.transition.denied', user: user.id, role: user.role, project: project.id, from: project.status, to: targetStatus, code: decision.code });
     throw new HttpError(decision.http, decision.message, decision.code);
