@@ -15,8 +15,8 @@ import { CopyLinkButton } from '@/components/users/copy-link-button';
 import { BulkBatchDialog, type BatchChoice } from '@/components/admin/bulk-batch-dialog';
 import { BULK_MAX_ROWS } from '@service-learning/validation';
 import {
-  DEFAULT_SLOTS, MAX_SLOTS, applyPaste, blankGrid, buildTeams, checkGrid, clampSlots, collectIssues, columnLabels, countStudents,
-  downloadTemplate, hasData, incompleteRows as findIncompleteRows, parseClipboard, readTeamFile, resizeGrid, slotsHoldData,
+  DEFAULT_SLOTS, applyPaste, blankGrid, buildTeams, checkGrid, clampSlots, collectIssues, columnLabels, countStudents,
+  downloadTemplate, hasData, incompleteRows as findIncompleteRows, parseClipboard, pasteSlotsNeeded, readTeamFile, resizeGrid, slotsHoldData,
   type GridRow, type RowIssue,
 } from '@/lib/bulk-team-grid';
 
@@ -86,10 +86,14 @@ export default function BulkCreateTeamsPage() {
   const [batch, setBatch] = useState<BatchChoice | null>(null);
   const [importWarnings, setImportWarnings] = useState<string[]>([]);
   const [importError, setImportError] = useState<string | null>(null);
-  const [pendingImport, setPendingImport] = useState<{ rows: GridRow[]; warnings: string[] } | null>(null);
+  const [pendingImport, setPendingImport] = useState<{ rows: GridRow[]; warnings: string[]; slots: number } | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [importing, setImporting] = useState(false);
+  // Async handlers read the grid and slot count from here, not from the render that started them.
+  const latest = useRef({ grid, slots });
+  useEffect(() => { latest.current = { grid, slots }; });
 
   useEffect(() => {
     if (result) resultRef.current?.focus();
@@ -112,6 +116,8 @@ export default function BulkCreateTeamsPage() {
       .then((s) => {
         const max = clampSlots(s.maxTeamSize);
         setMaxTeamSize(s.maxTeamSize);
+        // Never drop details the admin already typed: keep the wider grid and let validation flag an oversize team.
+        if (slotsHoldData(latest.current.grid, max)) return;
         setSlots(max);
         setGrid((g) => resizeGrid(g, max));
       })
@@ -119,7 +125,7 @@ export default function BulkCreateTeamsPage() {
   }, []);
 
   const labels = columnLabels(slots);
-  const maxSlots = Math.min(MAX_SLOTS, clampSlots(maxTeamSize));
+  const maxSlots = Math.max(clampSlots(maxTeamSize), slots);
 
   const clearPreview = () => { setResult(null); };
 
@@ -139,7 +145,13 @@ export default function BulkCreateTeamsPage() {
     if (!text) return;
     e.preventDefault();
     clearPreview();
-    const cells = parseClipboard(text);
+    const cells = parseClipboard(text, startCol);
+    const needed = pasteSlotsNeeded(slots, startCol, cells);
+    if (needed > 0) {
+      setError(`That paste needs ${needed} member slots but the grid shows ${slots}. Raise “Members per row” and paste again.`);
+      return;
+    }
+    setError(null);
     setPreviewIssues((previous) => {
       const next = new Map(previous);
       for (const row of grid.slice(startRow, startRow + cells.length)) next.delete(row.id);
@@ -173,9 +185,13 @@ export default function BulkCreateTeamsPage() {
     e.target.value = '';
     if (!file) return;
     setImportWarnings([]);
-    const res = await readTeamFile(file, slots);
+    const slotsAtStart = slots;
+    setImporting(true);
+    const res = await readTeamFile(file, slotsAtStart);
+    setImporting(false);
     if (!res.ok) { setImportError(res.error); return; }
-    if (grid.some(hasData)) setPendingImport({ rows: res.rows, warnings: res.warnings });
+    if (latest.current.slots !== slotsAtStart) { setImportError('“Members per row” changed while the file was read. Upload it again.'); return; }
+    if (latest.current.grid.some(hasData)) setPendingImport({ rows: res.rows, warnings: res.warnings, slots: slotsAtStart });
     else applyImport(res.rows, res.warnings);
   };
 
@@ -269,7 +285,7 @@ export default function BulkCreateTeamsPage() {
       <Section title="Teams" description={`${teamCount} ${teamCount === 1 ? 'team' : 'teams'}, ${filled} ${filled === 1 ? 'member' : 'members'}. Paste from Excel into any cell.`}>
         <div className="mb-4 flex flex-wrap items-end gap-3">
           <Field label="Members per row" className="w-40">
-            <Select disabled={busy !== null} value={String(slots)} onChange={(e) => changeSlots(Number(e.target.value))}>
+            <Select disabled={busy !== null || importing} value={String(slots)} onChange={(e) => changeSlots(Number(e.target.value))}>
               {Array.from({ length: maxSlots }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
             </Select>
           </Field>
@@ -368,7 +384,8 @@ export default function BulkCreateTeamsPage() {
         description="The grid already has details. Importing this file replaces everything in it."
         confirmLabel="Replace grid"
         onConfirm={() => {
-          if (pendingImport) applyImport(pendingImport.rows, pendingImport.warnings);
+          if (pendingImport?.slots === latest.current.slots) applyImport(pendingImport.rows, pendingImport.warnings);
+          else if (pendingImport) setImportError('“Members per row” changed before you confirmed. Upload the file again.');
           setPendingImport(null);
         }}
       />

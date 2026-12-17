@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { BulkFacultyChoice, BulkGroupChoice, ClassRow, FacultyProfile } from '@/lib/api/types';
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog';
@@ -98,6 +98,12 @@ export function BulkBatchDialog({ open, onOpenChange, cycleId, action, initial, 
     return () => { live = false; };
   }, [open, cycleId, initial]);
 
+  // Opened from state, so Radix has no trigger to return focus to: remember the opener and refocus it on close.
+  const openerRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (open && !openerRef.current && document.activeElement instanceof HTMLElement) openerRef.current = document.activeElement;
+  }, [open]);
+
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const { choice, facultyError, groupError } = toChoice(draft);
   const groups = classes.flatMap((c) => c.groups.map((g) => ({ id: g.id, label: `${c.className} · ${g.name} (${g.studentCount})` })));
@@ -113,6 +119,12 @@ export function BulkBatchDialog({ open, onOpenChange, cycleId, action, initial, 
         title="Batch details"
         description={`All ${teamCount} ${teamCount === 1 ? 'team' : 'teams'} get this faculty and this group.`}
         size="md"
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          const opener = openerRef.current;
+          openerRef.current = null;
+          if (opener?.isConnected) opener.focus();
+        }}
       >
         <div className="space-y-5">
           {loadError && <InlineAlert tone="danger">{loadError}</InlineAlert>}

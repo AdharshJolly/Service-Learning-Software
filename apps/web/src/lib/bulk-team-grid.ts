@@ -5,7 +5,8 @@ import type { BulkResult } from '@/lib/api/types';
 export const MEMBER_FIELDS = ['Register no', 'Name', 'Email'] as const;
 const FIELDS_PER_MEMBER = MEMBER_FIELDS.length;
 export const MIN_SLOTS = 1;
-export const MAX_SLOTS = 12;
+/** Matches the server limit of 50 students per team. */
+export const MAX_SLOTS = 50;
 export const DEFAULT_SLOTS = 4;
 export const MAX_IMPORT_ROWS = 100;
 export const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
@@ -188,16 +189,29 @@ export function collectIssues(grid: GridRow[], slots: number, result: BulkResult
 
 // ---------- Paste ----------
 
-const isHeaderLine = (line: string) => /^team(\s*name)?$/i.test((line.split('\t')[0] ?? '').trim());
+/** A header line starts with a Team label and every other cell is empty or a known column label. */
+function isHeaderLine(line: string): boolean {
+  const [first = '', ...rest] = line.split('\t');
+  if (!TEAM_NAMES.has(normalize(first))) return false;
+  return rest.every((c) => !c.trim() || matchHeader(c) !== null);
+}
 
-/** Splits clipboard text (Excel copies tab/newline separated) into rows of cells. */
-export function parseClipboard(text: string): string[][] {
+/** Splits clipboard text (Excel copies tab/newline separated) into rows of cells. A header line is dropped only when pasting from the Team column. */
+export function parseClipboard(text: string, startCol = 0): string[][] {
   const lines = text.replace(/\r?\n$/, '').split(/\r?\n/);
-  if (lines.length > 1 && lines[0] !== undefined && isHeaderLine(lines[0])) lines.shift();
+  if (startCol === 0 && lines.length > 1 && lines[0] !== undefined && isHeaderLine(lines[0])) lines.shift();
   return lines.map((line) => line.split('\t').map((c) => c.trim()));
 }
 
-/** Writes pasted cells into the grid starting at a cell; extra rows are added, cells beyond the last column are dropped. */
+/** Member slots a paste needs when it has details beyond the grid's last column; 0 when it fits. */
+export function pasteSlotsNeeded(slots: number, startCol: number, cells: string[][]): number {
+  const width = cellCount(slots);
+  let lastCol = -1;
+  for (const line of cells) line.forEach((cell, j) => { if (cell && startCol + j > lastCol) lastCol = startCol + j; });
+  return lastCol < width ? 0 : Math.ceil(lastCol / FIELDS_PER_MEMBER);
+}
+
+/** Writes pasted cells into the grid starting at a cell; extra rows are added. Callers reject pastes that overflow first (see pasteSlotsNeeded). */
 export function applyPaste(grid: GridRow[], slots: number, startRow: number, startCol: number, cells: string[][]): GridRow[] {
   const next = grid.map((r) => ({ ...r, cells: [...r.cells] }));
   const width = cellCount(slots);
@@ -329,8 +343,14 @@ function readQuoted(clean: string, start: number): { text: string; next: number 
 }
 
 function detectDelimiter(clean: string): string {
-  const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
-  return [',', ';', '\t'].map((d) => ({ d, n: firstLine.split(d).length })).sort((a, b) => b.n - a.n)[0]!.d;
+  const counts: Record<string, number> = { ',': 0, ';': 0, '\t': 0 };
+  let quoted = false;
+  for (const ch of clean) {
+    if (ch === '"') quoted = !quoted;
+    else if (!quoted && (ch === '\n' || ch === '\r')) break;
+    else if (!quoted && ch in counts) counts[ch]!++;
+  }
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]![0];
 }
 
 /** Reads an .xlsx or .csv file in the browser. Nothing is uploaded. */

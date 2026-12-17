@@ -9,7 +9,7 @@ vi.mock('write-excel-file/browser', () => ({ default: writeXlsx }));
 
 import {
   applyPaste, blankGrid, buildTeams, cellCount, cellText, checkGrid, clampSlots, collectIssues, columnLabels, countStudents,
-  downloadTemplate, hasData, importRows, incompleteRows, parseClipboard, parseCsv, readTeamFile, resizeGrid, slotsHoldData, templateRows,
+  downloadTemplate, hasData, importRows, incompleteRows, parseClipboard, parseCsv, pasteSlotsNeeded, readTeamFile, resizeGrid, slotsHoldData, templateRows,
   DEFAULT_SLOTS, MAX_IMPORT_ROWS, MAX_SLOTS, type GridRow,
 } from '@/lib/bulk-team-grid';
 import type { BulkResult } from '@/lib/api/types';
@@ -128,9 +128,21 @@ describe('incompleteRows and checkGrid', () => {
 
 describe('paste', () => {
   it('splits tab and newline text and drops a team header line', () => {
-    expect(parseClipboard('Team\tRegister\nA\tR1\tAsha\r\nB\tR2\r\n')).toEqual([['A', 'R1', 'Asha'], ['B', 'R2']]);
+    expect(parseClipboard('Team\tMember 1 Register no\nA\tR1\tAsha\r\nB\tR2\r\n')).toEqual([['A', 'R1', 'Asha'], ['B', 'R2']]);
     expect(parseClipboard('Team name\nA')).toEqual([['A']]);
     expect(parseClipboard('Team')).toEqual([['Team']]);
+  });
+
+  it('keeps a data row whose team is literally "Team" and a header pasted into a member column', () => {
+    expect(parseClipboard('Team\tR1\tAsha\nB\tR2')).toEqual([['Team', 'R1', 'Asha'], ['B', 'R2']]);
+    expect(parseClipboard('Team\nB', 2)).toEqual([['Team'], ['B']]);
+  });
+
+  it('reports the member slots a paste needs when it overflows the grid', () => {
+    expect(pasteSlotsNeeded(1, 0, [['A', 'R1', 'Asha', 'a@x.edu']])).toBe(0);
+    expect(pasteSlotsNeeded(1, 0, [['A', 'R1', 'Asha', 'a@x.edu', 'R2']])).toBe(2);
+    expect(pasteSlotsNeeded(1, 3, [['a@x.edu', 'R2', '', '']])).toBe(2);
+    expect(pasteSlotsNeeded(1, 0, [['A', 'R1', 'Asha', 'a@x.edu', '', '']])).toBe(0);
   });
 
   it('writes positionally from the chosen cell, adds rows and drops cells beyond the last column', () => {
@@ -205,6 +217,7 @@ describe('parseCsv', () => {
   });
 
   it('detects semicolons and tabs', () => {
+    expect(parseCsv('"a,b,c";d\n1;2')).toEqual([['a,b,c', 'd'], ['1', '2']]);
     expect(parseCsv('a;b\n1;2')).toEqual([['a', 'b'], ['1', '2']]);
     expect(parseCsv('a\tb\n1\t2\n')).toEqual([['a', 'b'], ['1', '2']]);
   });

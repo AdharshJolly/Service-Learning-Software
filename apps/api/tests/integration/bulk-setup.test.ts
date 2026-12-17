@@ -99,18 +99,26 @@ describe('POST /api/admin/teams/bulk', () => {
     expect(await count(sql`SELECT count(*) c FROM faculty_class_assignments WHERE faculty_id = ${facultyId} AND class_name = '3BCA Z'`)).toBe(1);
     expect(await count(sql`SELECT count(*) c FROM faculty_class_assignments WHERE faculty_id = ${facultyId} AND group_id = ${g!.id}`)).toBe(1);
     // A second batch must not duplicate the coverage row.
-    await run([{ name: 'Existing Pick 2', students: [stu(), stu()] }], false, { faculty: { facultyId }, group: { groupId: g!.id } });
+    const second = await run([{ name: 'Existing Pick 2', students: [stu(), stu()] }], false, { faculty: { facultyId }, group: { groupId: g!.id } });
+    expect(second.status).toBe(200);
+    expect(second.body.teams[0]!.status).toBe('OK');
     expect(await count(sql`SELECT count(*) c FROM faculty_class_assignments WHERE faculty_id = ${facultyId} AND group_id = ${g!.id}`)).toBe(1);
   });
 
   it('reuses a group that already exists when the same class and name are typed again', async () => {
-    await run([{ name: 'Same Group 1', students: [stu(), stu()] }], false, { group: { className: '3BCA D', name: 'Twice' } });
-    await run([{ name: 'Same Group 2', students: [stu(), stu()] }], false, { group: { className: '3BCA D', name: 'Twice' } });
+    const first = await run([{ name: 'Same Group 1', students: [stu(), stu()] }], false, { group: { className: '3BCA D', name: 'Twice' } });
+    const second = await run([{ name: 'Same Group 2', students: [stu(), stu()] }], false, { group: { className: '3BCA D', name: 'Twice' } });
+    for (const r of [first, second]) { expect(r.status).toBe(200); expect(r.body.teams[0]!.status).toBe('OK'); }
+    expect(await count(sql`SELECT count(DISTINCT sp.group_id) c FROM student_profiles sp JOIN class_groups g ON g.id = sp.group_id WHERE g.class_name = '3BCA D' AND g.name = 'Twice'`)).toBe(1);
+    expect(await count(sql`SELECT count(*) c FROM faculty_class_assignments fca JOIN class_groups g ON g.id = fca.group_id WHERE g.class_name = '3BCA D' AND g.name = 'Twice'`)).toBe(1);
     expect(await count(sql`SELECT count(*) c FROM class_groups WHERE class_name = '3BCA D' AND name = 'Twice'`)).toBe(1);
   });
 
   it('reuses an existing student with no team, and refuses one who is in another team or has another email', async () => {
+    const before = await rows<{ section: string | null; group_id: string | null }>(sql`SELECT section, group_id FROM student_profiles WHERE roll_number = 'T-STU-SPARE'`);
     const reuse = await run([{ name: 'Reuse Team', students: [{ registerNumber: 'T-STU-SPARE' }] }], false, { group: { className: '3BCA Q', name: 'Elsewhere' } });
+    const after = await rows<{ section: string | null; group_id: string | null }>(sql`SELECT section, group_id FROM student_profiles WHERE roll_number = 'T-STU-SPARE'`);
+    expect(after).toEqual(before);
     expect(reuse.body.teams[0]!.rows[0]!.status).toBe('REUSED');
     // An existing student keeps their own class and group; the batch group only applies to new students.
     expect(await count(sql`SELECT count(*) c FROM student_profiles WHERE roll_number = 'T-STU-SPARE' AND section = '3BCA Q'`)).toBe(0);
@@ -120,6 +128,12 @@ describe('POST /api/admin/teams/bulk', () => {
     const wrongEmail = await run([{ name: 'Mismatch Team', students: [{ registerNumber: 'T-STU-B', email: 'someone-else@example.test' }] }], false);
     expect(wrongEmail.body.teams[0]!.rows[0]!.code).toBe('EMAIL_MISMATCH');
     expect(await count(sql`SELECT count(*) c FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE t.name IN ('Other Team','Mismatch Team')`)).toBe(0);
+  });
+
+  it('does not create the batch group when every team is skipped', async () => {
+    const { body } = await run([{ name: 'All Skipped', students: [{ registerNumber: 'T-NEW-SKIP', name: 'No Email' }] }], false, { group: { className: '3BCA Y', name: 'Never' } });
+    expect(body.teams[0]!.status).toBe('SKIPPED');
+    expect(await count(sql`SELECT count(*) c FROM class_groups WHERE class_name = '3BCA Y' AND name = 'Never'`)).toBe(0);
   });
 
   it('skips a team with a bad row whole but saves the good teams', async () => {

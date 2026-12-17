@@ -104,11 +104,20 @@ describe('admin bulk create teams page', () => {
     render(<CreateTeamsPage />);
     const first = await screen.findByLabelText('Row 1 Team');
     fireEvent.paste(first, {
-      clipboardData: { getData: () => 'Team\tRegister\nAlpha\tR1\tAsha\ta@x.edu\tR2\tBo\n' },
+      clipboardData: { getData: () => 'Team\tMember 1 Register no\nAlpha\tR1\tAsha\ta@x.edu\tR2\tBo\n' },
     });
     await waitFor(() => expect(screen.getByLabelText('Row 1 Member 1 Register no')).toHaveValue('R1'));
     expect(screen.getByLabelText('Row 1 Member 1 Name')).toHaveValue('Asha');
     expect(screen.getByLabelText('Row 1 Member 2 Register no')).toHaveValue('R2');
+  });
+
+  it('rejects a paste that would not fit the member slots instead of dropping cells', async () => {
+    render(<CreateTeamsPage />);
+    const first = await screen.findByLabelText('Row 1 Team');
+    const cells = ['Alpha', ...Array.from({ length: 60 }, (_, i) => (i % 3 === 0 ? `R${i}` : ''))];
+    fireEvent.paste(first, { clipboardData: { getData: () => cells.join('\t') } });
+    expect(await screen.findByText(/That paste needs/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Row 1 Team')).toHaveValue('');
   });
 
   it('runs a preview then creates and shows the result', async () => {

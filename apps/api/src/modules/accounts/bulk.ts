@@ -50,8 +50,8 @@ const errInfo = (e: unknown) => (e instanceof HttpError ? { code: e.code ?? 'ERR
 type BatchError = { code: string; message: string };
 type StudentInput = BulkSetupInput['teams'][number]['students'][number];
 type FacultyTarget = { email: string; name?: string };
-/** The batch group: className is always known; groupId is null only for a dry run that would create the group. */
-interface BatchGroup { className: string; groupId: string | null }
+/** The batch group: className is always known. groupId is null until a group that does not exist yet is created, inside the first team that is saved. */
+interface BatchGroup { className: string; groupId: string | null; createName?: string }
 
 /** Duplicates across teams of one request cannot be seen by per-team transactions (a dry run rolls each back): catch them up front. */
 function checkBatchStudent(s: StudentInput, teamName: string, regOwner: Map<string, string>, emailOwner: Map<string, string>): BatchError | null {
@@ -91,7 +91,7 @@ function markTeamSkipped(out: BulkTeamResult) {
   if (out.faculty && out.faculty.status !== 'ERROR') { out.faculty = { email: out.faculty.email, status: 'SKIPPED', message: 'Not saved: the team was skipped' }; }
 }
 
-interface TeamCtx { tx: Tx; teamRow: typeof schema.teams.$inferSelect; teamName: string; env: BulkEnv; out: BulkTeamResult; teamPending: PendingInvite[] }
+interface TeamCtx { tx: Tx; group: BatchGroup; teamRow: typeof schema.teams.$inferSelect; teamName: string; env: BulkEnv; out: BulkTeamResult; teamPending: PendingInvite[] }
 
 async function addStudentRow(c: TeamCtx, index: number, s: StudentInput) {
   const { tx, teamRow, teamName, env, out, teamPending } = c;
@@ -100,7 +100,7 @@ async function addStudentRow(c: TeamCtx, index: number, s: StudentInput) {
   const preset = env.batchErrors.get(`${teamName}|${index}`);
   if (preset) { Object.assign(r, preset); return; }
   try {
-    const res = await placeStudent(tx, teamRow, env.group, s, env.actorUserId, env.ttlMs);
+    const res = await placeStudent(tx, teamRow, c.group, s, env.actorUserId, env.ttlMs);
     r.status = res.created ? 'CREATED_USER' : 'REUSED';
     r.email = res.email;
     if (res.created) teamPending.push({ userId: res.userId, email: res.email, name: res.name, token: res.token, target: r });
@@ -111,22 +111,28 @@ async function addStudentRow(c: TeamCtx, index: number, s: StudentInput) {
   }
 }
 
-async function runTeamTransaction(team: BulkSetupInput['teams'][number], env: BulkEnv, out: BulkTeamResult, teamPending: PendingInvite[]) {
+async function runTeamTransaction(team: BulkSetupInput['teams'][number], env: BulkEnv, out: BulkTeamResult, teamPending: PendingInvite[]): Promise<string | null> {
+  let savedGroupId = env.group.groupId;
   await db.transaction(async (tx) => {
     const settings = await readTeamSizeSettings(tx);
     const teamId = await findOrCreateTeam(tx, env.cycleId, team.name, out);
     const row = await lockTeamForAdd(tx, teamId);
     if (row.archivedAt) throw new HttpError(409, `Team "${team.name}" is archived; restore it before adding people`, 'TEAM_ARCHIVED');
 
-    await attachFaculty(tx, teamId, env.faculty, out, teamPending, env.actorUserId, env.ttlMs);
-    const ctx: TeamCtx = { tx, teamRow: row, teamName: team.name, env, out, teamPending };
+    const facultyId = await attachFaculty(tx, teamId, env.faculty, out, teamPending, env.actorUserId, env.ttlMs);
+    // A new group is created by the first team that is saved, so a batch where every team is skipped leaves no empty group behind.
+    if (!env.dryRun && !savedGroupId && env.group.createName) savedGroupId = await ensureClassGroup(tx, env.cycleId, env.group.className, env.group.createName);
+    const group: BatchGroup = { className: env.group.className, groupId: savedGroupId };
+    const ctx: TeamCtx = { tx, group, teamRow: row, teamName: team.name, env, out, teamPending };
     await [...team.students.entries()].reduce<Promise<void>>((prev, [i, s]) => prev.then(() => addStudentRow(ctx, i, s)), Promise.resolve());
 
     const size = (await tx.select({ studentId: schema.teamMembers.studentId }).from(schema.teamMembers).where(eq(schema.teamMembers.teamId, teamId))).length;
     out.fill = describeFill(size, settings);
     if (teamFailed(out) || env.dryRun) throw new Rollback();
+    if (facultyId && group.groupId) await grantFacultyCoverage(tx, env.cycleId, facultyId, group.className, group.groupId);
     await recordAudit(tx, { actorUserId: env.actorUserId, action: 'BULK_SETUP_COMMITTED', teamId, metadata: { cycleId: env.cycleId, students: team.students.length } });
   });
+  return savedGroupId;
 }
 
 /** A dry run rolls every team back, so each would create the new faculty. A real run creates it once and later teams reuse it: preview the same. */
@@ -143,7 +149,8 @@ async function processTeam(team: BulkSetupInput['teams'][number], env: BulkEnv):
   const teamPending: PendingInvite[] = [];
   let committed = false;
   try {
-    await runTeamTransaction(team, env, out, teamPending);
+    const groupId = await runTeamTransaction(team, env, out, teamPending);
+    if (!env.dryRun) env.group.groupId = groupId;
     committed = true;
   } catch (e) {
     if (!(e instanceof Rollback)) {
@@ -178,7 +185,7 @@ export async function bulkSetup(actorUserId: string, input: BulkSetupInput, dryR
   if (cycle.status === 'COMPLETED') throw new HttpError(409, 'This cycle is completed; its teams cannot gain members', 'CYCLE_COMPLETED');
 
   const faculty = await resolveBatchFaculty(input.faculty);
-  const group = await resolveBatchGroup(input.group, cycle.id, dryRun);
+  const group = await resolveBatchGroup(input.group, cycle.id);
   const env: BulkEnv = { actorUserId, ttlMs: config.mail.tokenTtlMs, dryRun, cycleId: cycle.id, batchErrors: findBatchDuplicates(input.teams, faculty.email), faculty, group, previewFaculty: new Set() };
   const pending: PendingInvite[] = [];
   const results: BulkTeamResult[] = [];
@@ -190,7 +197,6 @@ export async function bulkSetup(actorUserId: string, input: BulkSetupInput, dryR
     results.push(out);
   }), Promise.resolve());
 
-  if (!dryRun && results.some((t) => t.status === 'OK')) await grantFacultyCoverage(cycle.id, faculty.email, group);
   if (!dryRun) await sendInvites(pending, config.frontendUrl, ttlHours, mailer, actorUserId);
   return { dryRun, summary: summarizeBulk(results), teams: results };
 }
@@ -205,27 +211,24 @@ async function resolveBatchFaculty(f: BulkSetupInput['faculty']): Promise<Facult
 }
 
 /** The group is resolved once for the whole batch. A dry run never creates it. */
-async function resolveBatchGroup(g: BulkSetupInput['group'], cycleId: string, dryRun: boolean): Promise<BatchGroup> {
+async function resolveBatchGroup(g: BulkSetupInput['group'], cycleId: string): Promise<BatchGroup> {
   if ('groupId' in g) {
     const [found] = await db.select().from(schema.classGroups).where(eq(schema.classGroups.id, g.groupId));
     if (found?.cycleId !== cycleId) throw new HttpError(400, 'The selected group does not exist in this cycle', 'GROUP_NOT_FOUND');
     return { className: found.className, groupId: found.id };
   }
-  if (!dryRun) return { className: g.className, groupId: await db.transaction((tx) => ensureClassGroup(tx, cycleId, g.className, g.name)) };
   const [existing] = await db.select({ id: schema.classGroups.id }).from(schema.classGroups)
     .where(and(eq(schema.classGroups.cycleId, cycleId), eq(schema.classGroups.className, g.className), eq(schema.classGroups.name, g.name)));
-  return { className: g.className, groupId: existing?.id ?? null };
+  return { className: g.className, groupId: existing?.id ?? null, createName: g.name };
 }
 
-/** Adds (never replaces) the faculty's coverage of the batch group, so the faculty sees these students. */
-async function grantFacultyCoverage(cycleId: string, email: string, group: BatchGroup) {
-  const [fp] = await db.select({ id: schema.facultyProfiles.id }).from(schema.facultyProfiles)
-    .innerJoin(schema.users, eq(schema.users.id, schema.facultyProfiles.userId)).where(eq(schema.users.email, email));
-  if (!fp || !group.groupId) return;
+/** Adds (never replaces) the faculty's coverage of the batch group, in the team's transaction. A lock per faculty and group keeps overlapping requests from adding it twice. */
+async function grantFacultyCoverage(tx: Tx, cycleId: string, facultyId: string, className: string, groupId: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`coverage:${facultyId}:${groupId}`}))`);
   const cov = schema.facultyClassAssignments;
-  const [have] = await db.select({ id: cov.id }).from(cov)
-    .where(and(eq(cov.cycleId, cycleId), eq(cov.facultyId, fp.id), eq(cov.className, group.className), eq(cov.groupId, group.groupId)));
-  if (!have) await db.insert(cov).values({ cycleId, facultyId: fp.id, className: group.className, groupId: group.groupId });
+  const [have] = await tx.select({ id: cov.id }).from(cov)
+    .where(and(eq(cov.cycleId, cycleId), eq(cov.facultyId, facultyId), eq(cov.className, className), eq(cov.groupId, groupId)));
+  if (!have) await tx.insert(cov).values({ cycleId, facultyId, className, groupId });
 }
 
 async function findOrCreateTeam(tx: Tx, cycleId: string, name: string, out: BulkTeamResult): Promise<string> {
@@ -264,8 +267,8 @@ async function createFaculty(
   return { facultyId: fp.id };
 }
 
-async function attachFaculty(tx: Tx, teamId: string, f: FacultyTarget, out: BulkTeamResult, teamPending: PendingInvite[], actorUserId: string, ttlMs: number) {
-  const fail = (code: string, message: string) => { out.faculty = { email: f.email, status: 'ERROR', message }; out.errors.push({ code, message }); };
+async function attachFaculty(tx: Tx, teamId: string, f: FacultyTarget, out: BulkTeamResult, teamPending: PendingInvite[], actorUserId: string, ttlMs: number): Promise<string | null> {
+  const fail = (code: string, message: string) => { out.faculty = { email: f.email, status: 'ERROR', message }; out.errors.push({ code, message }); return null; };
   const [u] = await tx.select().from(schema.users).where(eq(schema.users.email, f.email));
   const resolved = u ? await reuseFaculty(tx, u, f.email, out) : await createFaculty(tx, teamId, f, out, teamPending, actorUserId, ttlMs);
   if ('code' in resolved) return fail(resolved.code, resolved.message);
@@ -276,6 +279,7 @@ async function attachFaculty(tx: Tx, teamId: string, f: FacultyTarget, out: Bulk
     await tx.insert(schema.facultyAssignments).values({ teamId, facultyId });
     await recordAudit(tx, { actorUserId, action: 'TEAM_FACULTY_CHANGED', teamId, targetUserId: u?.id ?? null, metadata: { facultyId, bulk: true } });
   }
+  return facultyId;
 }
 
 type PlaceResult = { created: boolean; userId: string; email: string; name: string; token: string };
