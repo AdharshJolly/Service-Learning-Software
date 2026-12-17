@@ -31,8 +31,8 @@ test('bulk setup invites a student who sets a password and reaches the dashboard
   await page.context().clearCookies();
   const url = new URL(link);
   await page.goto(`${url.pathname}${url.search}`);
-  await page.getByLabel('New password').fill(NEW_PASSWORD);
-  await page.getByLabel('Confirm password').fill(NEW_PASSWORD);
+  await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
+  await page.getByLabel('Confirm password', { exact: true }).fill(NEW_PASSWORD);
   await page.getByRole('button', { name: 'Set password and sign in' }).click();
   await expect(page).toHaveURL(`${APP}/student/dashboard`);
 
