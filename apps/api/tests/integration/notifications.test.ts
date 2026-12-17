@@ -26,7 +26,7 @@ beforeAll(async () => {
 });
 
 type N = { id: string; type: string; title: string; body: string; actor_user_id: string; read_at: Date | null; recipient_user_id: string; metadata: Record<string, unknown> };
-const clear = () => withDb(async (db) => { await db.execute(sql`TRUNCATE notifications, domain_events`); });
+const clear = () => withDb(async (db) => { await db.execute(sql`TRUNCATE notification_dismissals, notifications, domain_events`); });
 const forUser = (userId: string, type?: string) =>
   rows<N>(type
     ? sql`SELECT * FROM notifications WHERE recipient_user_id = ${userId} AND type = ${type} ORDER BY created_at, id`
@@ -328,6 +328,25 @@ describe('REST API', () => {
     // read-all only touches the caller's rows.
     await mutate('/api/notifications/read-all', faculty2, 'POST');
     expect((await forUser(FX.users.faculty1.id))[0]!.read_at).toBeNull();
+  });
+
+  it('limits bulk operations to the caller and keeps dismissed records out of history', async () => {
+    await seed(3);
+    const rows = await forUser(FX.users.faculty1.id);
+    const ids = rows.slice(0, 2).map(row => row.id);
+    const path = '/api/notifications/bulk';
+    for (const action of ['read', 'delete']) {
+      await mutate(path, faculty2, 'POST', { action, ids });
+    }
+    expect(await unread(faculty1)).toBe(3);
+    expect((await mutate(path, faculty1, 'POST', { action: 'read', ids })).status).toBe(200);
+    expect(await unread(faculty1)).toBe(1);
+    const remove = { action: 'delete', ids: [ids[0], rows[2]!.id] };
+    await mutate(path, faculty1, 'POST', remove);
+    await mutate(path, faculty1, 'POST', remove);
+    expect(await unread(faculty1)).toBe(0);
+    expect((await list(faculty1)).body.notifications).toMatchObject([{ id: ids[1] }]);
+    expect(await forUser(FX.users.faculty1.id)).toHaveLength(3);
   });
 
   it('pushes read state to the user\'s other connections', async () => {

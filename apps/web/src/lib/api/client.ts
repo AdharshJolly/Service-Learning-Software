@@ -82,12 +82,12 @@ function requestBody(body: unknown, isForm: boolean): BodyInit | undefined {
   return isForm ? (body as FormData) : JSON.stringify(body);
 }
 
-async function send<T>(method: Method, path: string, body?: unknown): Promise<T> {
+async function send<T>(method: Method, path: string, body?: unknown, token = csrfToken): Promise<T> {
   const headers: Record<string, string> = {};
   // FormData bodies (evidence upload) must not get a Content-Type: the browser adds the multipart boundary.
   const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
-  if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
+  if (method !== 'GET' && token) headers['X-CSRF-Token'] = token;
 
   const res = await fetch(`${API_URL}${path}`, {
     method,
@@ -140,7 +140,29 @@ async function request<T>(method: Method, path: string, body?: unknown): Promise
   return result;
 }
 
+function evidenceForm(file: File, meta: EvidenceUploadMeta) {
+  const form = new FormData();
+  form.set('file', file);
+  for (const [k, v] of Object.entries(meta)) if (v !== undefined && v !== '') form.set(k, String(v));
+  return form;
+}
+
 export const api = {
+  // Bind retries to the freshly verified session. Never replay a queued write with
+  // a replacement cookie's CSRF token if another tab switches accounts.
+  async studentReplay(owner: string) {
+    const { user, csrfToken: token } = await send<MeResponse>('GET', '/api/me');
+    if (user.id !== owner || user.role !== 'STUDENT' || !token) throw new Error('Sign in as the original student to sync.');
+    return {
+      visit: (projectId: string, body: CreateFieldVisitInput) =>
+        send<{ visit: FieldVisit }>('POST', `/api/projects/${encodeURIComponent(projectId)}/field-visits`, body, token),
+      edit: (id: string, body: UpdateFieldVisitInput) =>
+        send<{ visit: FieldVisit }>('PATCH', `/api/field-visits/${encodeURIComponent(id)}`, body, token),
+      weekly: (body: WeeklyUpdateInput) => send<{ update: WeeklyUpdate }>('POST', '/api/weekly-updates', body, token),
+      evidence: (id: string, file: File, meta: EvidenceUploadMeta) =>
+        send<{ evidence: EvidenceItem }>('POST', `/api/field-visits/${encodeURIComponent(id)}/evidence`, evidenceForm(file, meta), token),
+    };
+  },
   async login(credentials: LoginInput) {
     mePromise = null;
     refCache.clear();
@@ -167,6 +189,9 @@ export const api = {
   },
   async markNotificationRead(id: string) {
     return request<{ id: string; unreadCount: number }>('POST', `/api/notifications/${encodeURIComponent(id)}/read`);
+  },
+  async bulkNotifications(action: 'read' | 'delete', ids: string[]) {
+    return request<{ unreadCount: number }>('POST', '/api/notifications/bulk', { action, ids });
   },
   async markAllNotificationsRead() {
     return request<{ updated: number; unreadCount: number }>('POST', '/api/notifications/read-all');
@@ -310,9 +335,7 @@ export const api = {
     request<{ visit: FieldVisit }>('PATCH', `/api/field-visits/${encodeURIComponent(id)}`, body),
 
   uploadEvidence(visitId: string, file: File, meta: EvidenceUploadMeta = {}) {
-    const form = new FormData();
-    form.set('file', file);
-    for (const [k, v] of Object.entries(meta)) if (v !== undefined && v !== '') form.set(k, String(v));
+    const form = evidenceForm(file, meta);
     return request<{ evidence: EvidenceItem }>('POST', `/api/field-visits/${encodeURIComponent(visitId)}/evidence`, form);
   },
   deleteEvidence: (id: string) => request<{ success: true }>('DELETE', `/api/evidence/${encodeURIComponent(id)}`),

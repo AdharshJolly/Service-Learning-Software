@@ -1,11 +1,12 @@
 "use client";
 
+import { PortalIcon } from '@/components/ui/portal-icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api, ApiError, type FieldVisit, type TeamDetail } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Section } from '@/components/layout/section';
-import { formatDateTimeLocal } from '@/lib/datetime';
+import { formatVisitTime } from '@/lib/datetime';
 import { PageHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -13,8 +14,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { CommunityCard } from '@/components/field-work/community-card';
 import { VisitForm } from '@/components/field-work/visit-form';
 import { EvidenceUploadForm } from '@/components/field-work/evidence-upload-form';
-import { OfflineStudentButton } from '@/components/field-work/offline-student-button';
-import { readPendingStudentVisits, type PendingStudentVisit } from '@/lib/offline-student';
+import { onStudentSync, QUEUE_CHANGED, recordVisit, readPendingStudentVisits, type PendingStudentVisit } from '@/lib/offline-student';
 import { Badge } from '@/components/ui/badge';
 
 /** Why visits cannot be recorded yet, or null when nothing is blocking (status is already past the flag check). */
@@ -32,9 +32,9 @@ function VisitListItem({ visit: v, pending }: Readonly<{ visit: FieldVisit; pend
         <div className="flex flex-wrap items-baseline justify-between gap-x-4">
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-sm font-semibold text-foreground group-hover:underline">{v.title}</span>
-            <Badge variant={pending?.pendingPhotos ? 'warning' : 'success'}>{pending?.pendingPhotos ? 'Photos waiting to sync' : 'Saved to team'}</Badge>
+            <Badge variant={pending?.pendingPhotos ? 'warning' : 'success'}>{pending?.pendingPhotos ? 'Files waiting to sync' : 'Saved to team'}</Badge>
           </div>
-          <span className="text-caption text-foreground-muted">{formatDateTimeLocal(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</span>
+          <span className="text-caption text-foreground-muted">{formatVisitTime(v.visitedAt)}{v.createdByName ? `, recorded by ${v.createdByName}` : ''}</span>
         </div>
         <p className="mt-1 line-clamp-2 max-w-prose text-sm text-foreground">{v.purpose}</p>
         <p className="mt-1 text-caption text-foreground-muted">{v.evidence.length} evidence file{v.evidence.length === 1 ? '' : 's'}</p>
@@ -116,25 +116,35 @@ export default function StudentVisitsPage() {
     let sequence = 0;
     const refresh = () => {
       const current = ++sequence;
-      void readPendingStudentVisits(projectId).catch(() => []).then((items) => {
+      void readPendingStudentVisits(projectId, visits).catch(() => []).then((items) => {
         if (active && current === sequence) setPending(items);
       });
     };
     const refreshAfterSync = (event: StorageEvent) => {
       refresh();
-      if (event.key === 'sl-offline-visit-change' && navigator.onLine) void load();
+      if (event.key?.startsWith('sl-pending:') && !event.newValue && navigator.onLine) void load();
     };
     refresh();
+    const unsubscribe = onStudentSync(result => {
+      if (result.kind === 'report') return;
+      refresh();
+      void api.getFieldVisits(projectId).then(data => {
+        if (active) setVisits(data.visits);
+      }).catch(() => undefined);
+    });
+    window.addEventListener(QUEUE_CHANGED, refresh);
     window.addEventListener('pageshow', refresh);
     window.addEventListener('focus', refresh);
     window.addEventListener('storage', refreshAfterSync);
     return () => {
       active = false;
+      unsubscribe();
+      window.removeEventListener(QUEUE_CHANGED, refresh);
       window.removeEventListener('pageshow', refresh);
       window.removeEventListener('focus', refresh);
       window.removeEventListener('storage', refreshAfterSync);
     };
-  }, [load, projectId]);
+  }, [load, projectId, visits]);
 
   if (loading) return <LoadingState message="Loading field visits..." />;
   if (error) return <ErrorState message={error} onRetry={() => { setLoading(true); load(); }} />;
@@ -162,7 +172,7 @@ export default function StudentVisitsPage() {
   } else if (savedVisitId) {
     recordPanel = (
       <div className="space-y-4">
-        <h3 ref={savedHeading} tabIndex={-1} className="break-words text-h3">Visit saved. Attach a photo or document</h3>
+        <h3 ref={savedHeading} tabIndex={-1} className="break-words text-h3">{savedVisitIds.has(savedVisitId) ? 'Visit saved. Attach a photo or document' : 'Saved on this device. Attach a photo or document'}</h3>
         <EvidenceUploadForm
           visitId={savedVisitId}
           onAddLater={() => setSavedVisitId(null)}
@@ -179,49 +189,48 @@ export default function StudentVisitsPage() {
       <VisitForm
         submitLabel="Record visit"
         onSubmit={async (body) => {
-          const { visit } = await api.createFieldVisit(project.id, body);
-          setVisits((current) => [{ ...visit, evidence: [], createdByName: null }, ...current]
-            .sort((a, b) => Date.parse(b.visitedAt) - Date.parse(a.visitedAt)));
+          const { id, visit } = await recordVisit(project.id, body);
+          if (visit) {
+            setVisits((current) => [{ ...visit, evidence: [], createdByName: null }, ...current]
+              .sort((a, b) => Date.parse(b.visitedAt) - Date.parse(a.visitedAt)));
+          }
           setRecording(false);
           setEvidenceNotice('');
-          setSavedVisitId(visit.id);
+          setSavedVisitId(id);
         }}
         onCancel={visits.length > 0 ? () => setRecording(false) : undefined}
       />
     );
   } else {
-    recordPanel = <Button type="button" variant="outline" onClick={() => setRecording(true)}>Record another visit</Button>;
+    recordPanel = <Button type="button" variant="outline" onClick={() => setRecording(true)}><PortalIcon name="visits" />Record another visit</Button>;
   }
 
   return (
     <div className="space-y-2">
       <PageHeader title="Field visits" description={`Project: ${project.title}`}>
-        <OfflineStudentButton />
         <StatusBadge status={project.status} />
       </PageHeader>
 
       <div className="grid grid-cols-1 items-start gap-x-8 gap-y-6 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 space-y-6">
-          <Section title="Record a visit" description="Date, purpose and evidence">
+          <Section icon="visits" title="Record a visit" description="Date, purpose and evidence">
             {recordPanel}
             {flags.canRecordVisits && <EvidenceNotice text={evidenceNotice} />}
           </Section>
 
           {pendingForProject.length > 0 && (
-            <Section title="Waiting to sync" className="rounded-xl border border-warning-border bg-surface p-4" actions={
-              <a href="/student-offline.html#pending-heading" className="inline-flex min-h-11 items-center font-semibold text-primary-text hover:underline">Open pending uploads</a>
-            }>
+            <Section icon="requests" title="Waiting to sync" className="rounded-xl border border-warning-border bg-surface p-4">
               <ul className="divide-y divide-border">
                 {pendingForProject.map((item) => (
                   <li key={item.id} className="space-y-1 py-2">
                     <p className="break-words font-medium">{item.title}</p>
-                    <p className="text-caption text-foreground-muted">{savedVisitIds.has(item.id) ? 'Visit saved to team' : 'Saved on this device'}{item.pendingPhotos ? ` · ${item.pendingPhotos} ${item.pendingPhotos === 1 ? 'photo' : 'photos'} waiting` : ''}</p>
+                    <p className="text-caption text-foreground-muted">{savedVisitIds.has(item.id) ? 'Waiting for sync' : 'Saved on this device'}{item.pendingPhotos ? ` · ${item.pendingPhotos} ${item.pendingPhotos === 1 ? 'file' : 'files'} waiting` : ''}</p>
                   </li>
                 ))}
               </ul>
             </Section>
           )}
-          <Section title="Visit history" description={`${visitCountLabel(visits.length)} recorded, newest first`}>
+          <Section icon="calendar" title="Visit history" description={`${visitCountLabel(visits.length)} recorded, newest first`}>
             <VisitHistory visits={visits} pending={pendingForProject} />
 
           </Section>

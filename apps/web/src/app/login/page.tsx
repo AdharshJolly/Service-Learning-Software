@@ -6,6 +6,7 @@ import Image from 'next/image';
 import { BrandLogo } from '@/components/brand-logo';
 import { api, ApiError } from '@/lib/api';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Field } from '@/components/ui/field';
 import { InlineAlert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -32,7 +33,7 @@ export default function LoginPage() {
 
     try {
       const { user } = await api.login({ email, password });
-      // A different account must not inherit the previous student's offline workspace.
+      // A different account must not inherit the previous student's pending uploads.
       checkOfflineOwner(user);
       router.push(dashboardFor(user.role));
     } catch (err) {
@@ -91,8 +92,7 @@ export default function LoginPage() {
             </Field>
 
             <Field label="Password">
-              <Input
-                type="password"
+              <PasswordInput
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required

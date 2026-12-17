@@ -96,6 +96,7 @@ const PROTECTED: Record<string, Role[]> = {
   'GET /api/reports/:id/file': SF,
   'GET /api/notifications': ALL,
   'GET /api/notifications/unread-count': ALL,
+  'POST /api/notifications/bulk': ALL,
   'POST /api/notifications/read-all': ALL,
   'POST /api/notifications/:id/read': ALL,
 };

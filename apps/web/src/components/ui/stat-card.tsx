@@ -24,16 +24,16 @@ interface StatCardProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'titl
 export function StatCard({ title, value, icon: Icon, tone = 'primary', description, className, ...props }: Readonly<StatCardProps>) {
   return (
     <Card className={className} {...props}>
-      <CardContent className="p-4 sm:p-5">
-        <div className="flex items-start gap-4">
+      <CardContent className="p-3 sm:p-5">
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:gap-4">
           {Icon ? (
-            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full ${TONE[tone]}`}>
-              <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
+            <span className={`flex size-8 shrink-0 items-center justify-center rounded-xl sm:size-11 ${TONE[tone]}`}>
+              <Icon className="size-5" strokeWidth={1.8} aria-hidden="true" />
             </span>
           ) : null}
           <div className="min-w-0 space-y-1 text-left">
             <p className="text-sm font-medium text-foreground-muted">{title}</p>
-            <div className="text-data-lg tabular text-foreground">{value}</div>
+            <div className="break-words text-xl font-semibold tabular sm:text-data-lg text-foreground">{value}</div>
             {description ? <p className="text-caption text-foreground-muted">{description}</p> : null}
           </div>
         </div>

@@ -77,3 +77,9 @@ Navigation targets are presentation only: students go to `/student/progress`, `/
 - API integration: `notifications.test.ts` (events, recipients, rollback, dedupe, REST, IDOR, immutability, cursor) and `notifications-units.test.ts` (policy, hub, upgrade auth, socket handlers).
 - Web pure modules: `e2e/notifications-unit.spec.ts` (toast queue, backoff, store with fake socket, stream URL, navigation). They run under Playwright's TypeScript loader because the web workspace has no unit runner and no new packages were added.
 - Browser E2E: `e2e/notifications.spec.ts` (live badge and toast for a teammate and for the assigned faculty, no self-notification, no leak to an unrelated student, sequential queue, hover pause, refresh/offline/reconnect recovery, unread/read and navigation, multi-tab sync).
+
+## Inbox history and removal
+
+Apply 0019_notification_dismissals before running this API version. Each role has a notifications route under its own dashboard prefix. The bell and history share one store. POST /api/notifications/bulk takes an action of read or delete and 1 to 100 UUIDs in ids. The server ignores inaccessible IDs, publishes changed IDs only to the recipient and returns the current unread count.
+
+Delete removes the item from that recipient's inbox by inserting a dismissal. The original notification remains immutable and its deduplication key remains reserved. Listing, counts and read operations all exclude dismissed items. A successful reconnect refresh starts at the newest page to reconcile missed removals. Older pages remain available via Load older notifications.

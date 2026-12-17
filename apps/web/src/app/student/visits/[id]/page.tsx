@@ -6,7 +6,8 @@ import { api, ApiError, type FieldVisit, type FieldVisitDetail } from '@/lib/api
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Breadcrumbs } from '@/components/layout/breadcrumbs';
-import { formatDateTimeLocal } from '@/lib/datetime';
+import { editVisit, onStudentSync } from '@/lib/offline-student';
+import { formatVisitTime } from '@/lib/datetime';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -16,7 +17,7 @@ import { EvidenceUploadForm } from '@/components/field-work/evidence-upload-form
 
 function VisitSummary({ visit }: Readonly<{ visit: FieldVisitDetail['visit'] }>) {
   const author = visit.createdByName ? ` by ${visit.createdByName}` : '';
-  const edited = visit.updatedAt === visit.createdAt ? '' : `, last edited ${formatDateTimeLocal(visit.updatedAt)}`;
+  const edited = visit.updatedAt === visit.createdAt ? '' : `, last edited ${formatVisitTime(visit.updatedAt)}`;
   return (
     <div className="space-y-5">
       <div>
@@ -28,7 +29,7 @@ function VisitSummary({ visit }: Readonly<{ visit: FieldVisitDetail['visit'] }>)
         <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{visit.outcome || 'None recorded.'}</p>
       </div>
       <p className="text-caption text-foreground-muted">
-        Recorded {formatDateTimeLocal(visit.createdAt)}{author}
+        Recorded {formatVisitTime(visit.createdAt)}{author}
         {edited}
       </p>
     </div>
@@ -65,6 +66,10 @@ export default function StudentVisitDetailPage() {
   const patchVisit = (change: (v: FieldVisit) => FieldVisit) =>
     setData((d) => (d ? { ...d, visit: change(d.visit) } : d));
 
+  useEffect(() => onStudentSync(result => {
+    if (result.kind !== 'report' && result.id === params.id) void load();
+  }), [load, params.id]);
+
   const loadedVisitId = data?.visit.id;
   useEffect(() => {
     const focusEvidence = () => {
@@ -88,7 +93,7 @@ export default function StudentVisitDetailPage() {
   return (
     <div className="space-y-8">
       <Breadcrumbs items={[{ label: 'Dashboard', href: '/student/dashboard' }, { label: 'Field visits', href: '/student/visits' }, { label: visit.title }]} />
-      <PageHeader title={visit.title} description={`${formatDateTimeLocal(visit.visitedAt)}${communitySuffix}`}>
+      <PageHeader title={visit.title} description={`${formatVisitTime(visit.visitedAt)}${communitySuffix}`}>
         <StatusBadge status={project.status} />
       </PageHeader>
 
@@ -107,7 +112,13 @@ export default function StudentVisitDetailPage() {
           {editing ? (
             <VisitForm initial={visit} submitLabel="Save changes" onCancel={() => setEditing(false)}
               onSubmit={async (body) => {
-                const { visit: saved } = await api.updateFieldVisit(visit.id, body);
+                const result = await editVisit(project.id, visit.id, body);
+                if (!result) {
+                  patchVisit(v => ({ ...v, ...body }));
+                  setEditing(false);
+                  return;
+                }
+                const { visit: saved } = result;
                 // The PATCH returns the bare row: keep the author name and evidence already on screen.
                 patchVisit((v) => ({ ...v, title: saved.title, purpose: saved.purpose, outcome: saved.outcome, visitedAt: saved.visitedAt, updatedAt: saved.updatedAt }));
                 setEditing(false);

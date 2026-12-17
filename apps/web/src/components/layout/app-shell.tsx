@@ -5,13 +5,15 @@ import { useRouter, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { LogOut, Menu, X } from 'lucide-react';
+import { PortalIcon } from '@/components/ui/portal-icon';
+import { ArrowLeft, LogOut, Menu, X } from 'lucide-react';
 import { api, ApiError, ME_CHANGED_EVENT, type Role } from '@/lib/api';
 import { isActive, visibleNav, type NavItem } from '@/lib/nav';
 import { cn } from '@/lib/utils';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { NotificationCenter } from '@/components/notifications/notification-center';
 import { Button } from '@/components/ui/button';
+import { StudentSync } from '@/components/field-work/student-sync';
 import { checkOfflineOwner, clearOfflineAccess } from '@/lib/offline-student';
 import { PageTitleSlotContext } from './page-title-slot';
 
@@ -30,7 +32,7 @@ function RailLogo({ className }: Readonly<{ className?: string }>) {
 
 function RailNav({ items, pathname, onNavigate }: Readonly<{ items: NavItem[]; pathname: string; onNavigate?: () => void }>) {
   return (
-    <nav aria-label="Primary" className="flex flex-col gap-0.5">
+    <nav aria-label="Primary" className="flex flex-col gap-1.5">
       {items.map((item) => {
         const active = isActive(item, pathname);
         return (
@@ -42,10 +44,10 @@ function RailNav({ items, pathname, onNavigate }: Readonly<{ items: NavItem[]; p
             className={cn(
               'relative flex h-11 items-center gap-3 rounded-full px-4 text-sm transition-colors duration-fast max-lg:min-h-11',
               RAIL_FOCUS,
-              active ? 'bg-rail-active font-medium text-rail-active-foreground shadow-elev-1' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
+              active ? 'before:absolute before:left-0 before:h-5 before:w-1 before:rounded-full before:bg-rail-marker bg-rail-active font-semibold text-rail-active-foreground shadow-elev-1' : 'text-rail-muted hover:bg-rail-hover hover:text-rail-foreground'
             )}
           >
-            <item.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <PortalIcon name={item.icon} inheritColor />
             <span className="truncate">{item.label}</span>
           </Link>
         );
@@ -72,7 +74,7 @@ function RailAccount({ user, role, onLogout, showIdentity = false }: Readonly<{ 
           RAIL_FOCUS
         )}
       >
-        <LogOut className="h-[18px] w-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        <LogOut className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
         Sign out
       </button>
     </div>
@@ -86,7 +88,7 @@ function RailAccount({ user, role, onLogout, showIdentity = false }: Readonly<{ 
 export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
   const router = useRouter();
   const pathname = usePathname();
-  const [user, setUser] = useState<{ email: string; role: string } | null>(null);
+  const [user, setUser] = useState<{ id: string; email: string; role: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const [projectStatus, setProjectStatus] = useState<string | null>(null);
@@ -113,7 +115,10 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
         })
         .catch((err: unknown) => {
           // A network blip keeps the last known user; only an ended session clears it.
-          if (current() && err instanceof ApiError && err.status === 401) setUser(null);
+          if (current() && err instanceof ApiError && err.status === 401) {
+            clearOfflineAccess();
+            setUser(null);
+          }
         });
     };
     load();
@@ -159,7 +164,12 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
 
   const role = user?.role as Role | undefined;
   const railItems = visibleNav(role, projectStatus);
-  const showMobileTabs = (role === 'STUDENT' || role === 'FACULTY') && railItems.length > 1;
+  const historyPath = role ? `/${role.toLowerCase()}/notifications` : '';
+  const menuItems: NavItem[] = role ? [...railItems, { label: 'Notifications', icon: 'bell', href: historyPath, match: [historyPath] }] : [];
+  const parent = pathname === '/admin/teams/new' ? undefined
+    : railItems.find(item => item.label === 'Teams' && pathname.startsWith(item.href + '/'));
+  const mobileItems = role === 'ADMIN' ? railItems.slice(0, 3) : railItems;
+  const showMobileTabs = mobileItems.length > 1;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -169,15 +179,15 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
         <Link href="/" aria-label="CHRIST University Service Learning, home" className={cn('mb-1 block rounded-md px-2', RAIL_FOCUS)}>
           <RailLogo className="w-36" />
         </Link>
-        <p className="mb-8 mt-3 px-2 text-sm font-medium tracking-tight text-rail-muted">Service Learning</p>
+        <p className="mb-5 mt-3 border-b border-rail-border px-2 pb-5 text-sm font-medium tracking-tight text-rail-muted">Service Learning</p>
         <div className="flex-1 overflow-y-auto">
-          <RailNav items={railItems} pathname={pathname} />
+          <RailNav items={menuItems} pathname={pathname} />
         </div>
         {user && <RailAccount user={user} role={role} onLogout={handleLogout} />}
       </aside>
 
       <div className="flex min-h-screen min-w-0 flex-col lg:pl-[232px]">
-        <header className="relative z-30 flex min-h-16 items-center justify-between gap-3 px-4 pt-3 sm:px-6 lg:px-10">
+        <header className="relative z-30 flex min-h-16 items-center justify-between gap-3 border-b border-border bg-surface px-4 py-3 lg:py-5 sm:px-6 lg:px-10">
           <div className="flex items-center gap-2 lg:hidden">
             <DialogPrimitive.Root open={menuOpen} onOpenChange={setMenuOpen}>
               <DialogPrimitive.Trigger asChild>
@@ -202,7 +212,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
                     </DialogPrimitive.Close>
                   </div>
                   <div className="flex-1 overflow-y-auto">
-                    <RailNav items={railItems} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
+                    <RailNav items={menuItems} pathname={pathname} onNavigate={() => setMenuOpen(false)} />
                   </div>
                   {user && <RailAccount user={user} role={role} onLogout={handleLogout} showIdentity />}
                 </DialogPrimitive.Content>
@@ -214,7 +224,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
 
           <div ref={setTitleSlot} className="hidden min-w-0 flex-1 lg:block" />
 
-          <div className="ml-auto flex items-center gap-1 rounded-full border border-border bg-surface py-1 pl-2 pr-1 shadow-elev-1 sm:gap-2">
+          <div className="ml-auto flex items-center gap-1 rounded-full bg-background py-1 pl-1 pr-1 sm:gap-2">
             <ThemeToggle />
             {user && role && <NotificationCenter role={role} />}
             {user && (
@@ -232,20 +242,35 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
         </header>
 
         <main id="main" tabIndex={-1} className={cn('w-full min-w-0 flex-grow p-4 focus:outline-none sm:p-6 lg:px-10 lg:pb-9 lg:pt-6', showMobileTabs && 'max-lg:pb-[calc(4.5rem+env(safe-area-inset-bottom))]')}>
-          <PageTitleSlotContext.Provider value={titleSlot}>{children}</PageTitleSlotContext.Provider>
+          <PageTitleSlotContext.Provider value={titleSlot}>
+            {user?.role === 'STUDENT' && <StudentSync key={user.id} userId={user.id} />}
+            {parent && (
+              <Link href={parent.href} className="mb-3 inline-flex min-h-11 items-center gap-2 font-medium text-primary-text hover:underline">
+                <ArrowLeft size={16} aria-hidden="true" /> Back to {parent.label.toLowerCase()}
+              </Link>
+            )}
+            {children}
+          </PageTitleSlotContext.Provider>
         </main>
         {showMobileTabs && (
           <nav aria-label="Quick navigation" className="fixed inset-x-0 bottom-0 z-30 flex gap-1 border-t border-border bg-surface px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] lg:hidden">
-            {railItems.map((item) => {
-              const { href, label, icon: Icon } = item;
+            {mobileItems.map((item) => {
+              const { href, label, icon } = item;
               const active = isActive(item, pathname);
               return (
                 <Link key={href} href={href} aria-current={active ? 'page' : undefined}
                   className={cn('flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1 text-center text-caption font-medium', active ? 'bg-selected text-primary-text' : 'text-foreground-muted hover:bg-hover')}>
-                  <Icon className="size-4 shrink-0" aria-hidden="true" />{label}
+                  <PortalIcon name={icon} inheritColor />{label === 'Team requests' ? 'Requests' : label}
                 </Link>
               );
             })}
+            {role === 'ADMIN' && (
+              <button onClick={() => setMenuOpen(true)} aria-haspopup="dialog"
+                className={cn('flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg text-caption font-medium',
+                  !mobileItems.some(item => isActive(item, pathname)) ? 'bg-selected text-primary-text' : 'text-foreground-muted')}>
+                <Menu size={18} aria-hidden="true" /> More
+              </button>
+            )}
           </nav>
         )}
       </div>

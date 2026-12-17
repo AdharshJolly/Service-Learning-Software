@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api, ApiError, ME_CHANGED_EVENT, notifyMeChanged } from '@/lib/api';
 import Link from 'next/link';
-import { Users, CalendarDays, MapPin, ArrowRight, FileCheck2, ClipboardList } from 'lucide-react';
+import { PortalIcon } from '@/components/ui/portal-icon';
+import { Users, CalendarDays, ArrowRight, FileCheck2, ClipboardList } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -305,16 +306,19 @@ export default function StudentDashboard() {
   const memberCount: number | undefined = data.team.members?.length;
   const stats: StatGridItem[] = [
     {
+      href: currentWeek ? `/student/progress#week-${currentWeek.weekNumber}` : undefined,
       testId: 'stat-current-week', label: 'Current week', icon: CalendarDays, tone: 'primary',
       value: currentWeek ? formatWeekLabel(currentWeek.weekNumber) : '-',
       hint: currentWeek ? formatWeekDeadline(currentWeek.end, now) : 'Opens when the project starts',
     },
     {
+      href: weeks.length ? '/student/progress#submission-history' : undefined,
       testId: 'stat-reports-filed', label: 'Reports filed', icon: FileCheck2, tone: 'success',
       value: weeks.length ? `${filedCount} of ${weeks.length}` : '-',
       hint: 'Submitted or reviewed',
     },
     {
+      href: attentionCount ? '/student/progress' : undefined,
       testId: 'stat-needs-attention', label: 'Needs attention', icon: ClipboardList, tone: attentionCount ? 'warning' : 'success',
       value: weeks.length ? attentionCount : '-',
       hint: 'Overdue or changes requested',
@@ -341,7 +345,7 @@ export default function StudentDashboard() {
             <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <CalendarDays className="size-5" aria-hidden="true" />
             </span>
-            <h2 id="week-milestone-heading" className="text-h3">Weekly milestone</h2>
+            <h2 id="week-milestone-heading" className="flex items-center gap-2 text-h3"><PortalIcon name="progress" />Weekly milestone</h2>
           </div>
           {currentWeek ? (
             <WeeklyMilestone week={currentWeek} update={currentUpdate} review={latestReview} finalWeek={data.project?.status === 'COMPLETED'} />
@@ -365,12 +369,12 @@ export default function StudentDashboard() {
         <section aria-labelledby="workspace-heading" className="min-w-0 space-y-4 xl:col-start-2 xl:row-span-2 xl:row-start-1">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 id="workspace-heading" className="text-h2">Project</h2>
+              <h2 id="workspace-heading" className="flex items-center gap-2 text-h2"><PortalIcon name="project" />Project</h2>
               <p className="mt-1 break-words text-sm text-foreground-muted">{data.team.name}</p>
             </div>
             {data.project?.status === 'IN_PROGRESS' && (
               <Link href="/student/visits" className={buttonClasses('outline', 'sm')}>
-                <MapPin className="size-4" aria-hidden="true" />Log a field visit
+                <PortalIcon name="visits" />Log a field visit
               </Link>
             )}
           </div>

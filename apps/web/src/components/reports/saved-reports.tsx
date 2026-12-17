@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { FileText } from 'lucide-react';
+import { PortalIcon } from '@/components/ui/portal-icon';
 import { api, type ReportMeta } from '@/lib/api';
 import { Section } from '@/components/layout/section';
 import { ErrorState, LoadingState } from '@/components/ui/states';
@@ -46,7 +46,7 @@ export function SavedReports({ teamId, testId, title = 'Student-generated report
             {visible.map(report => (
               <li key={report.id} data-report-id={report.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-start gap-3">
-                  <FileText className="mt-1 size-5 shrink-0 text-primary-text" aria-hidden="true" />
+                  <PortalIcon name="reports" className="mt-1" />
                   <div className="min-w-0">
                     <p className="break-words font-medium">{report.scope.kind === 'TEAM' ? report.scope.teamName : 'Project report'}</p>
                     <p className="break-words text-sm text-foreground-muted">

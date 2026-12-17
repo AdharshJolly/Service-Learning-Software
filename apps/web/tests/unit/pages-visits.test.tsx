@@ -170,6 +170,25 @@ describe('StudentVisitsPage', () => {
 });
 
 describe('VisitForm', () => {
+  it('chooses a date before local time and saves midnight without a zone suffix', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    const initial = visit({ visitedAt: new Date(2020, 5, 12, 16, 20).toISOString() });
+    render(<VisitForm initial={initial as never} submitLabel="Save" onSubmit={onSubmit} />);
+    const trigger = screen.getByLabelText('Date and time of visit');
+    expect(trigger).toHaveTextContent('12 Jun 2020 at 4:20 PM');
+    await user.click(trigger);
+    expect(screen.queryByRole('group', { name: 'Select hour' })).toBeNull();
+    await user.click(screen.getByText('15'));
+    await user.click(screen.getByRole('button', { name: 'hour 12' }));
+    await user.click(screen.getByRole('button', { name: 'minute 05' }));
+    await user.click(screen.getByRole('button', { name: 'AM' }));
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(trigger).toHaveTextContent(/^15 Jun 2020 at 12:05 AM$/);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ visitedAt: new Date(2020, 5, 15, 0, 5).toISOString() }));
+  });
+
   it('formats a Date for datetime-local inputs', () => {
     expect(toLocalInput(new Date(2026, 0, 5, 7, 3))).toBe('2026-01-05T07:03');
   });

@@ -15,7 +15,8 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge, StatusType } from '@/components/ui/status-badge';
 import { ChevronDown, MessageSquareText } from 'lucide-react';
 import { formatDateOnly, formatWeekDeadline, formatWeekLabel, formatWeekRange } from '@/lib/datetime';
-import { OfflineStudentButton } from '@/components/field-work/offline-student-button';
+
+import { onStudentSync, saveReport } from '@/lib/offline-student';
 
 const DRAFT_FIELDS = ['summary', 'workCompleted', 'challenges', 'nextSteps'] as const;
 
@@ -88,10 +89,26 @@ export default function StudentProgressPage() {
     return () => window.removeEventListener('hashchange', readAnchor);
   }, []);
 
+  useEffect(() => onStudentSync(result => {
+    if (result.kind !== 'report') return;
+    const { update } = result;
+    setData(current => current && current.teamId === update.teamId ? {
+      ...current,
+      updates: [...current.updates.filter(row => row.weekNumber !== update.weekNumber), update],
+    } : current);
+    setNotice({ weekNumber: update.weekNumber, text: (update.status === 'DRAFT' || update.status === 'NEEDS_REVISION') ? 'Draft synced.' : 'Submitted for review.', saved: true });
+  }), []);
+
   const linkedUpdate = requestedAnchor.startsWith('#update-')
     ? data?.updates.find((update) => update.id === requestedAnchor.slice(8))
     : undefined;
   const targetAnchor = linkedUpdate ? `#week-${linkedUpdate.weekNumber}` : requestedAnchor;
+
+  useEffect(() => {
+    if (!loading && targetAnchor === '#submission-history') {
+      document.getElementById('submission-history')?.focus();
+    }
+  }, [loading, targetAnchor]);
 
   async function handleSubmit(form: HTMLFormElement, action: 'DRAFT' | 'SUBMIT') {
     if (!data) return;
@@ -100,7 +117,9 @@ export default function StudentProgressPage() {
     setSubmittingWeek(weekNumber);
     setNotice(null);
     try {
-      const { update } = await api.saveWeeklyUpdate({
+      const result = await saveReport(data.userId, {
+        expectedUpdatedAt: data.updates.find(row => row.weekNumber === weekNumber)?.updatedAt ?? null,
+        expectedWeekStart: data.weeks.find(week => week.weekNumber === weekNumber)?.start,
         teamId: data.teamId,
         weekNumber,
         summary: fd.get('summary') as string,
@@ -110,6 +129,11 @@ export default function StudentProgressPage() {
         action,
       });
 
+      if (!result) {
+        setNotice({ weekNumber, text: 'Saved on this device. Waiting for connection.', saved: true });
+        return;
+      }
+      const { update } = result;
       const key = draftKey(data.userId, data.teamId, weekNumber);
       // Only drop the local draft this request actually sent; newer edits (another tab) stay.
       try {
@@ -161,12 +185,14 @@ export default function StudentProgressPage() {
 
   return (
     <div className="space-y-2">
-      <PageHeader title="Weekly progress"><OfflineStudentButton /></PageHeader>
+      <PageHeader title="Weekly progress">
+        <a href="#submission-history" className="inline-flex min-h-11 items-center font-medium text-primary-text hover:underline">View submissions</a>
+      </PageHeader>
 
       <div className="grid grid-cols-1 gap-8 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div>
           {data.weeks.length === 0 ? (
-            <Section title="Weekly reports" description="Weeks start when your project is In progress">
+            <Section icon="progress" title="Weekly reports" description="Weeks start when your project is In progress">
               <EmptyState
                 title="Your project hasn't started yet"
                 description="Weekly reports open once it moves to In progress."
@@ -174,6 +200,18 @@ export default function StudentProgressPage() {
             </Section>
           ) : (
             <>
+              {data.weeks.length > 2 && (
+                <details className="mb-4 rounded-xl border border-border bg-surface px-4">
+                  <summary className="cursor-pointer py-3 font-semibold text-primary-text">Jump to a week</summary>
+                  <nav aria-label="Reporting weeks" className="grid max-h-56 grid-cols-2 gap-2 overflow-auto pb-3">
+                    {data.weeks.map(({ weekNumber }) => (
+                      <a key={weekNumber} href={`#week-${weekNumber}`} className="flex min-h-11 items-center rounded-lg bg-background px-3 font-medium hover:bg-selected">
+                        {formatWeekLabel(weekNumber)}
+                      </a>
+                    ))}
+                  </nav>
+                </details>
+              )}
               <p className="mb-4 text-sm text-foreground-muted" data-testid="week-count">
                 {data.weeks.length === 1
                   ? 'Your project is in week 1.'
@@ -202,7 +240,7 @@ export default function StudentProgressPage() {
           )}
         </div>
 
-        <Section title="Submission history" description="Past updates and faculty feedback">
+        <Section id="submission-history" tabIndex={-1} icon="reports" title="Submission history" description="Past updates and faculty feedback">
           {data.updates.length === 0 ? (
             <EmptyState title="No submissions yet" description="Submit your first weekly update from the report on this page." />
           ) : (

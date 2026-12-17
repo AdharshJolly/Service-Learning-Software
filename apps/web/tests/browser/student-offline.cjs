@@ -1,4 +1,4 @@
-// Run against Next with NEXT_PUBLIC_API_URL=same-origin.
+// Intercept the API while exercising the real student forms.
 const assert = require('node:assert/strict');
 const { chromium, expect: baseExpect } = require('@playwright/test');
 const expect = baseExpect.configure({ timeout: 25_000 });
@@ -6,7 +6,7 @@ const origin = process.env.OFFLINE_TEST_ORIGIN || 'http://localhost:3456';
 const start = '2026-12-01T06:30:00.000Z';
 const week = { weekNumber: 1, start, end: '2026-12-08T06:30:00.000Z', current: true };
 const student = { id: 'student-1', role: 'STUDENT', email: 'student@example.test', teamId: 'team-1', projectStatus: 'IN_PROGRESS' };
-const team = { team: { id: 'team-1' }, project: { id: 'project-1', title: 'Reading project', status: 'IN_PROGRESS' }, community: { name: 'Community partner' } };
+const team = { fieldWork: { canRecordVisits: true }, team: { id: 'team-1' }, project: { id: 'project-1', title: 'Reading project', status: 'IN_PROGRESS' }, community: { name: 'Community partner' } };
 const visitAttempts = [];
 const photoAttempts = [];
 let teamDraft = null;
@@ -22,11 +22,11 @@ async function fixture(route) {
   if (path === '/api/teams/team-1/weekly-updates') return route.fulfill({ json: { weeks: [week], updates: teamDraft ? [teamDraft] : [], reviews: [] } });
   if (path === '/api/weekly-updates') {
     const input = request.postDataJSON();
-    assert.equal(input.action, 'DRAFT');
+    assert.ok(['DRAFT', 'SUBMIT'].includes(input.action));
     assert.equal(input.expectedWeekStart, start);
     if (conflict) return route.fulfill({ status: 409, json: { error: 'Weekly update changed' } });
     assert.equal(input.expectedUpdatedAt, teamDraft?.updatedAt ?? null);
-    teamDraft = { ...input, id: 'draft-1', status: 'DRAFT', updatedAt: '2026-12-13T10:00:00.000Z' };
+    teamDraft = { ...input, id: 'draft-1', status: input.action === 'SUBMIT' ? 'SUBMITTED' : 'DRAFT', updatedAt: '2026-12-13T10:00:00.000Z' };
     return route.fulfill({ json: { update: teamDraft } });
   }
   if (path === '/api/projects/project-1/field-visits') {
@@ -46,82 +46,85 @@ async function fixture(route) {
     if (photoAttempts.length === 1) return route.abort('connectionreset');
     return route.fulfill({ json: { evidence: { id } } });
   }
-  return route.fulfill({ json: { items: [], unreadCount: 0 } });
+  return route.fulfill({ json: { notifications: [], nextCursor: null, unreadCount: 0 } });
 }
 
 async function main() {
   const browser = await chromium.launch();
   try {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, ignoreHTTPSErrors: true });
     await context.route('**/api/**', fixture);
     let page = await context.newPage();
     await page.goto(origin + '/student/progress');
-    await page.getByRole('button', { name: 'Open offline workspace' }).click();
-    await expect(page.getByRole('heading', { name: 'Offline workspace' })).toBeVisible();
-    const summary = () => page.getByLabel('Summary of progress');
+    const pending = () => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('sl-pending:')).length);
+    await page.getByLabel('Summary of progress').fill('Local draft');
+    await expect(page.getByText('Open offline workspace')).toHaveCount(0);
     await context.setOffline(true);
-    await summary().fill('Fieldwork notes from airplane mode');
-    await page.getByLabel('Visit title').fill('Community visit');
-    await page.getByLabel('Purpose', { exact: true }).fill('Read with students');
-    await page.getByLabel('Photos (optional)').setInputFiles({
-      name: 'field-photo.png', mimeType: 'image/png', buffer: Buffer.from('test photo'),
-    });
-    await page.getByRole('button', { name: 'Save visit on this device' }).click();
-    await expect(page.getByText('Visit saved on this device.')).toBeVisible();
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect.poll(pending).toBe(1);
+    assert.equal(teamDraft, null);
+    await context.setOffline(false);
+    await expect.poll(pending).toBe(0);
+    assert.equal(teamDraft.summary, 'Local draft');
+
+    await page.goto(origin + '/student/visits');
+    await page.getByLabel('Title', { exact: true }).fill('Field trip');
+    await context.setOffline(true);
+    await page.getByLabel('Purpose').fill('Community visit');
+    await page.getByRole('button', { name: 'Record visit' }).click();
+    await expect(page.getByRole('heading', { name: /Saved on this device/ })).toBeVisible();
+    await page.locator('input[type=file]').setInputFiles({ name: 'field-photo.png', mimeType: 'image/png', buffer: Buffer.from('sample') });
+    await page.getByRole('button', { name: 'Attach evidence' }).click();
+    await expect(page.getByText(/2 pending/)).toBeVisible();
+    assert.equal(visitAttempts.length, 0);
     await page.close();
 
-    page = await context.newPage();
-    await page.goto(origin + '/student/progress');
-    await expect(page.getByRole('heading', { name: 'Offline workspace' })).toBeVisible();
-    await expect(summary()).toHaveValue('Fieldwork notes from airplane mode');
-    await expect(page.getByText(/1 pending photo/)).toBeVisible();
-    await page.getByText('View saved notes').click();
-    await expect(page.getByText('Read with students')).toBeVisible();
-    await expect(page.getByText('field-photo.png')).toBeVisible();
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    activeUser = { ...student, id: 'student-2' };
     await context.setOffline(false);
+    page = await context.newPage();
     await page.goto(origin + '/student/visits');
-    const pendingVisits = page.getByRole('region', { name: 'Waiting to sync' });
-    await expect(pendingVisits.getByText('Community visit')).toBeVisible();
-    await expect(pendingVisits).toContainText(/1 photo waiting/);
-    await pendingVisits.getByRole('link', { name: 'Open pending uploads' }).click();
-
-    await page.getByRole('button', { name: 'Save team draft' }).click();
-    await expect(page.getByText(/Team draft saved/)).toBeVisible();
-    assert.equal(teamDraft.summary, 'Fieldwork notes from airplane mode');
-    conflict = true;
-    await summary().fill('Unmerged edits');
-    await page.getByRole('button', { name: 'Save team draft' }).click();
-    await expect(page.getByText(/The team report changed/)).toBeVisible();
+    await expect(page.getByText('No visits yet')).toBeVisible();
+    await expect(page.getByText('Field trip')).toHaveCount(0);
+    assert.equal(visitAttempts.length, 0);
+    activeUser = student;
     await page.reload();
-    await expect(summary()).toHaveValue('Unmerged edits');
-
-    const sync = () => page.getByRole('button', { name: 'Sync visit: Community visit' });
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      await sync().click();
-      await expect(page.getByText(/Could not reach Service Learning/)).toBeVisible();
-      await expect(sync()).toBeEnabled();
-      await page.reload();
-    }
-    await sync().click();
-    await expect(page.getByText('Synced Community visit.')).toBeVisible();
+    await expect.poll(() => visitAttempts.length).toBeGreaterThanOrEqual(1);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect.poll(() => photoAttempts.length).toBeGreaterThanOrEqual(1);
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect.poll(() => photoAttempts.length).toBe(2);
+    await expect.poll(pending).toBe(0);
+    assert.equal(visitAttempts.length, 2);
     assert.equal(new Set(visitAttempts).size, 1);
     assert.equal(new Set(photoAttempts).size, 1);
-    assert.deepEqual([visitAttempts.length, photoAttempts.length], [3, 2]);
-    await page.goto(origin + '/student/visits');
-    await expect(page.getByTestId('visit-card')).toContainText('Saved to team');
-    await expect(page.getByRole('region', { name: 'Waiting to sync' })).toHaveCount(0);
-    activeUser = { ...student, id: 'another-student' };
-    await page.goto(origin + '/student-offline.html');
-    await expect(page.getByText(/workspace belongs to a different account/)).toBeVisible();
-    await expect(summary()).toBeHidden();
-    console.log('Offline reopen, 390 px layout, draft sync and conflict, visit/photo retry and account isolation passed.');
+    await expect(page.getByText('Waiting to sync')).toHaveCount(0);
+
+    await page.goto(origin + '/student/progress');
+    await page.getByLabel('Summary of progress').fill('Changes retained');
+    await context.setOffline(true);
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect.poll(pending).toBe(1);
+    conflict = true;
+    await context.setOffline(false);
+    await expect(page.getByText(/A report changed/)).toBeVisible();
+    assert.equal(await pending(), 1);
+    assert.equal(teamDraft.summary, 'Local draft');
+    conflict = false;
+    await page.getByLabel('Work completed').fill('Interviews');
+    await page.getByLabel('Next steps').fill('Follow up');
+    await context.setOffline(true);
+    await page.getByRole('button', { name: 'Submit for review' }).click();
+    await expect.poll(() => page.evaluate(() => {
+      const id = Object.keys(localStorage).find(k => k.startsWith('sl-pending:'));
+      return id && JSON.parse(localStorage.getItem(id)).body.action;
+    })).toBe('SUBMIT');
+    await context.setOffline(false);
+    await expect.poll(pending).toBe(0);
+    assert.equal(teamDraft.status, 'SUBMITTED');
+    await expect(page.getByText(/Update locked/)).toBeVisible();
+    console.log('PASS automatic report sync, visit and file retries, account separation, conflict retention');
   } finally {
     await browser.close();
   }
 }
-
-main().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+main().catch(error => { console.error(error); process.exitCode = 1; });

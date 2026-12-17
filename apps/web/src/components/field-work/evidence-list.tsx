@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Download, Eye, FileText, Image as ImageIcon, MapPin, Mic, Trash2, Video } from 'lucide-react';
 import { api, type EvidenceItem } from '@/lib/api';
 import { InlineAlert } from '@/components/ui/alert';
-import { formatDateTimeLocal } from '@/lib/datetime';
+import { formatVisitTime } from '@/lib/datetime';
 
 const TYPE_META = {
   PHOTO: { label: 'Photo', Icon: ImageIcon },
@@ -67,10 +67,10 @@ function EvidenceRow({ item, canDelete, onDelete }: Readonly<{ item: EvidenceIte
           <div className="min-w-0">
             <p className="font-medium text-sm text-foreground break-all">{item.fileName}</p>
             <p className="text-caption text-foreground-muted">
-              {label} · {formatBytes(item.sizeBytes)} · uploaded {formatDateTimeLocal(item.createdAt)}
+              {label} · {formatBytes(item.sizeBytes)} · uploaded {formatVisitTime(item.createdAt)}
             </p>
             {item.caption && <p className="mt-1 text-sm text-foreground">{item.caption}</p>}
-            {item.capturedAt && <p className="mt-1 text-caption text-foreground-muted">Captured (as reported): {formatDateTimeLocal(item.capturedAt)}</p>}
+            {item.capturedAt && <p className="mt-1 text-caption text-foreground-muted">Captured (as reported): {formatVisitTime(item.capturedAt)}</p>}
             {item.latitude !== null && item.longitude !== null && (
               <p className="mt-1 flex flex-wrap items-center gap-1 text-caption text-foreground-muted">
                 <MapPin className="h-3 w-3" aria-hidden="true" />

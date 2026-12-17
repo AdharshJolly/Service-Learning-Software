@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { api, type EvidenceItem } from '@/lib/api';
+import { attachEvidence } from '@/lib/offline-student';
+import { type EvidenceItem } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -202,11 +203,11 @@ export function AudioRecorderPanel({ visitId, onBack, onUploaded }: Readonly<{
     setUploading(true);
     setError(null);
     try {
-      const { evidence } = await api.uploadEvidence(visitId, result.file, {
+      const upload = await attachEvidence(visitId, result.file, {
         caption: caption.trim() || undefined,
         capturedAt: result.capturedAt,
       });
-      await onUploaded(evidence);
+      if (upload) await onUploaded(upload.evidence);
       onBack();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not upload the audio.');

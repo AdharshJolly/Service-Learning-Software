@@ -1,9 +1,9 @@
 import type { Hono, MiddlewareHandler } from 'hono';
 import { zValidator } from '@hono/zod-validator';
-import { notificationListQuerySchema } from '@service-learning/validation';
+import { notificationBulkSchema, notificationListQuerySchema } from '@service-learning/validation';
 import type { Env } from '../shared/env';
 import type { ValidationHook } from '../shared/validation-hook';
-import { listNotifications, getUnreadCount, markAllRead, markRead } from './inbox';
+import { bulkNotifications, listNotifications, getUnreadCount, markAllRead, markRead } from './inbox';
 
 /**
  * Notification REST API (Milestone K; docs/notifications.md). Transport only: every operation is scoped to the session's
@@ -26,6 +26,11 @@ export function registerNotificationRoutes(app: Hono<Env>, { authMiddleware, val
 
     .get('/api/notifications/unread-count', authMiddleware, async (c) => {
       return c.json(await getUnreadCount(c.get('user').id));
+    })
+
+    .post('/api/notifications/bulk', authMiddleware, zValidator('json', notificationBulkSchema, validationHook), async (c) => {
+      const { action, ids } = c.req.valid('json');
+      return c.json(await bulkNotifications(c.get('user').id, action, ids));
     })
 
     .post('/api/notifications/read-all', authMiddleware, async (c) => {
