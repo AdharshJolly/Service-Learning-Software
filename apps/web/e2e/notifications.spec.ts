@@ -10,7 +10,7 @@ const MATE = { id: '00000000-0000-4000-8000-000000000007', email: USERS.spare.em
 async function arrange() {
   const sql = testSql();
   try {
-    await sql`TRUNCATE notifications, domain_events`;
+    await sql`TRUNCATE notification_dismissals, notifications, domain_events`;
     await sql`DELETE FROM team_members WHERE student_id IN (SELECT id FROM student_profiles WHERE user_id = ${MATE.id})`;
     const [p] = await sql`SELECT id FROM student_profiles WHERE user_id = ${MATE.id}`;
     await sql`INSERT INTO team_members (team_id, student_id) VALUES (${IDS.teamA}, ${p!.id})`;
@@ -31,7 +31,7 @@ async function arrange() {
 async function cleanup() {
   const sql = testSql();
   try {
-    await sql`TRUNCATE notifications, domain_events`;
+    await sql`TRUNCATE notification_dismissals, notifications, domain_events`;
     await sql`DELETE FROM team_members WHERE student_id IN (SELECT id FROM student_profiles WHERE user_id = ${MATE.id})`;
     await sql`DELETE FROM field_visits WHERE project_id IN (${IDS.projectA}, ${IDS.projectB})`;
     await sql`DELETE FROM sessions`;
