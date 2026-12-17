@@ -129,8 +129,8 @@ test.describe('product polish', () => {
     const create = page.getByRole('button', { name: 'Create teams' });
     await expect(create).toBeDisabled();
     await page.getByLabel('Row 1 Team', { exact: true }).fill('New team');
-    await expect(page.getByText(/Add a team and register number in rows 1/)).toBeVisible();
-    await expect(page.getByLabel('Row 1 Register no')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByText(/Complete rows 1/)).toBeVisible();
+    await expect(page.getByLabel('Row 1 Member 1 Register no')).toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByRole('button', { name: 'Preview' })).toBeDisabled();
   });
 

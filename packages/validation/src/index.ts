@@ -79,28 +79,38 @@ export const createAdminSchema = z.object({
 export const createUserSchema = z.discriminatedUnion('role', [createStudentSchema, createFacultySchema, createAdminSchema]);
 
 export const BULK_MAX_ROWS = 300;
+const classNameField = z.string().trim().min(1, 'Class is required').max(50);
 const bulkText = (max: number) => z.string().trim().max(max).optional().transform((v) => v || undefined);
 
-// Existing students need only a register number; new ones need name, email and class (checked per row so one bad row does not reject the batch).
+// Existing students need only a register number; new ones need name and email (their class and group come from the batch).
 export const bulkStudentRowSchema = z.object({
   registerNumber: z.string().trim().min(1, 'Register number is required').max(50),
   name: bulkText(255),
   email: z.string().trim().toLowerCase().max(255).optional().transform((v) => v || undefined),
-  className: bulkText(50),
-  groupName: bulkText(100),
 });
 
 export const bulkTeamSchema = z.object({
   name: z.string().trim().min(1, 'Team name is required').max(255),
-  // The name is only needed when the faculty account does not exist yet; the service checks that.
-  faculty: z.object({ email: emailField, name: bulkText(255) }).optional(),
   students: z.array(bulkStudentRowSchema).min(1, 'A team needs at least one student').max(50),
 });
 
+// One faculty and one group for the whole batch: an existing one (by id) or a new one.
+export const bulkFacultySchema = z.union([
+  z.object({ facultyId: z.string().uuid() }).strict(),
+  z.object({ email: emailField, name: z.string().trim().min(1, 'Faculty name is required').max(255) }).strict(),
+]);
+
+export const bulkGroupSchema = z.union([
+  z.object({ groupId: z.string().uuid() }).strict(),
+  z.object({ className: classNameField, name: z.string().trim().min(1, 'Group name is required').max(100) }).strict(),
+]);
+
 export const bulkSetupSchema = z.object({
   cycleId: z.string().uuid().optional(),
+  faculty: bulkFacultySchema,
+  group: bulkGroupSchema,
   teams: z.array(bulkTeamSchema).min(1).max(100),
-}).superRefine((v, ctx) => {
+}).strict().superRefine((v, ctx) => {
   const rows = v.teams.reduce((n, t) => n + t.students.length, 0);
   if (rows > BULK_MAX_ROWS) ctx.addIssue({ code: 'custom', message: `At most ${BULK_MAX_ROWS} students per request (got ${rows})` });
   const seen = new Set<string>();
@@ -127,7 +137,6 @@ export const teamSizeSettingsSchema = z.object({
 }).refine((v) => v.minTeamSize <= v.maxTeamSize, { message: 'Minimum cannot exceed maximum', path: ['minTeamSize'] });
 
 export const classesQuerySchema = z.object({ cycleId: z.string().uuid().optional() });
-const classNameField = z.string().trim().min(1, 'Class is required').max(50);
 export const createClassGroupSchema = z.object({
   cycleId: z.string().uuid().optional(),
   className: classNameField,

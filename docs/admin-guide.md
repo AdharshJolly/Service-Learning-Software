@@ -13,27 +13,27 @@ Admin > Settings.
 
 ## 2. Create teams in bulk
 
-Admin > Teams > Create teams (bulk). One row per student:
+Admin > Teams > Create teams (bulk). One row per team: the team name, then Member 1, Member 2 and so on, each with register number, name and email. The number of member slots follows the maximum team size (change it with **Members per row**).
 
 | Column | Required | Notes |
 | --- | --- | --- |
-| Team | yes | Rows with the same team name form one team |
-| Register no | yes | Unique per student |
-| Name | new students | Not needed for a student who already has an account |
-| Email | new students | The invite is sent here |
-| Class | new students | For example `3BCA A` |
-| Group | no | A group inside the class |
-| Faculty email, Faculty name | no | Assigns a supervising faculty member to the team |
+| Team | yes | One team per row |
+| Member N Register no | Member 1 yes | Unique per student |
+| Member N Name, Email | new students | Not needed for a student who already has an account |
 
-1. Copy the rows from your spreadsheet, paste them into the grid, and click **Preview**. Nothing is saved.
-2. Fix any rows marked as errors.
-3. Click **Create**.
+Faculty and group are not in the rows. You choose them once for the whole batch.
+
+1. Fill the grid, paste from Excel into any cell, or click **Upload Excel** (.xlsx or .csv, up to 100 rows and 5 MB). **Download template** gives the expected headers.
+2. Click **Preview**. A **Batch details** pop-up asks for one faculty and one group: pick an existing one or create a new one. Nothing is saved yet.
+3. Fix any rows marked as errors.
+4. Click **Create** and confirm the same batch details. Saved teams leave the grid; failed rows stay so you can fix and retry.
 
 Rules:
 
 - A team with any bad row is skipped as a whole. Its faculty row shows `SKIPPED`. Other teams are still saved.
+- Existing accounts are checked, never overwritten. A register number that already exists is matched by register number and email only (the name is ignored): if you type an email it must match the account, otherwise the row fails (`EMAIL_MISMATCH`). An email that belongs to another account fails (`EMAIL_TAKEN`). A student cannot use the batch faculty's email. Repeats inside one batch are flagged before anything is saved.
 - A student already in another team fails the row. Nobody is moved silently.
-- Up to 300 rows per run.
+- Up to 100 rows per run. A new faculty or group is created once and reused by every team in the batch.
 - Invites that could not be sent are listed in the result with a **Copy link** button. Send those links yourself.
 
 ## 3. Accounts and invites

@@ -338,6 +338,15 @@ export interface NotificationItem {
 }
 export interface NotificationPage { notifications: NotificationItem[]; nextCursor: string | null }
 
+export type BulkFacultyChoice = { facultyId: string } | { email: string; name: string }
+export type BulkGroupChoice = { groupId: string } | { className: string; name: string }
+export interface BulkSetupBody {
+  cycleId?: string;
+  faculty: BulkFacultyChoice;
+  group: BulkGroupChoice;
+  teams: { name: string; students: { registerNumber: string; name?: string; email?: string }[] }[];
+}
+
 export interface BulkInviteInfo { sent: boolean; link: string; error?: string }
 export interface BulkRowResult {
   registerNumber: string;
