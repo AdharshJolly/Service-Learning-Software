@@ -41,6 +41,7 @@ export const NAV: Record<Role, NavItem[]> = {
     { label: 'Dashboard', href: '/admin/dashboard', icon: 'dashboard', match: ['/admin/dashboard'], exact: true },
     { label: 'Teams', href: '/admin/teams', icon: 'teams', match: ['/admin/teams'] },
     { label: 'Team requests', href: '/admin/team-requests', icon: 'requests', match: ['/admin/team-requests'] },
+    { label: 'Cycles', href: '/admin/cycles', icon: 'calendar', match: ['/admin/cycles'] },
     { label: 'Classes', href: '/admin/classes', icon: 'classes', match: ['/admin/classes'] },
     { label: 'Accounts', href: '/admin/users', icon: 'accounts', match: ['/admin/users'] },
     { label: 'Settings', href: '/admin/settings', icon: 'settings', match: ['/admin/settings'] },

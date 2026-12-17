@@ -112,7 +112,10 @@ export const serviceLearningCycles = pgTable('service_learning_cycles', {
   endDate: timestamp('end_date').notNull(),
   status: cycleStatusEnum('status').default('DRAFT').notNull(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
-});
+}, (t) => ({
+  // Exactly one cycle is "current" (ACTIVE) at a time; switching cycles demotes the old one in the same transaction.
+  oneActive: uniqueIndex('service_learning_cycles_one_active_unique').on(t.status).where(sql`status = 'ACTIVE'`),
+}));
 
 export const teams = pgTable('teams', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -186,6 +189,26 @@ export const teamChangeRequests = pgTable('team_change_requests', {
   // At most one open request per student.
   onePendingPerStudent: uniqueIndex('team_change_requests_one_pending_unique').on(t.studentId).where(sql`status = 'PENDING'`),
   statusIdx: index('team_change_requests_status_idx').on(t.status, t.createdAt),
+}));
+
+export const editAccessStatusEnum = pgEnum('edit_access_status', ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED']);
+
+/** A student in a non-current cycle is read-only; an admin can grant a short edit window (15 or 30 minutes). */
+export const editAccessRequests = pgTable('edit_access_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  cycleId: uuid('cycle_id').references(() => serviceLearningCycles.id).notNull(),
+  reason: text('reason').notNull(),
+  status: editAccessStatusEnum('status').default('PENDING').notNull(),
+  durationMinutes: integer('duration_minutes'),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  decidedBy: uuid('decided_by').references(() => users.id),
+  decidedAt: timestamp('decided_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (t) => ({
+  onePendingPerUser: uniqueIndex('edit_access_requests_one_pending_unique').on(t.userId).where(sql`status = 'PENDING'`),
+  userIdx: index('edit_access_requests_user_idx').on(t.userId, t.createdAt),
+  statusIdx: index('edit_access_requests_status_idx').on(t.status, t.createdAt),
 }));
 
 export const projects = pgTable('projects', {
@@ -383,6 +406,7 @@ export const domainEventTypeEnum = pgEnum('domain_event_type', [
   'WEEKLY_UPDATE_SUBMITTED', 'WEEKLY_UPDATE_REVIEWED', 'WEEKLY_UPDATE_REVISION_REQUESTED', 'WEEKLY_UPDATE_RESUBMITTED',
   'FIELD_VISIT_RECORDED', 'EVIDENCE_UPLOADED', 'EVIDENCE_DELETED', 'COMMUNITY_ADDED', 'COMMUNITY_UPDATED',
   'TEAM_CHANGE_APPROVED', 'TEAM_CHANGE_REJECTED',
+  'EDIT_ACCESS_REQUESTED', 'EDIT_ACCESS_APPROVED', 'EDIT_ACCESS_REJECTED',
 ]);
 
 // Milestone K (docs/notifications.md, ADR 25). The authoritative record that a workflow mutation happened: inserted by the

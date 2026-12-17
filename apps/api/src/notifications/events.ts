@@ -8,10 +8,11 @@ export const DOMAIN_EVENT_TYPES = [
   'WEEKLY_UPDATE_SUBMITTED', 'WEEKLY_UPDATE_REVIEWED', 'WEEKLY_UPDATE_REVISION_REQUESTED', 'WEEKLY_UPDATE_RESUBMITTED',
   'FIELD_VISIT_RECORDED', 'EVIDENCE_UPLOADED', 'EVIDENCE_DELETED', 'COMMUNITY_ADDED', 'COMMUNITY_UPDATED',
   'TEAM_CHANGE_APPROVED', 'TEAM_CHANGE_REJECTED',
+  'EDIT_ACCESS_REQUESTED', 'EDIT_ACCESS_APPROVED', 'EDIT_ACCESS_REJECTED',
 ] as const;
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
 
-export type EntityType = 'project' | 'weekly_update' | 'field_visit' | 'evidence' | 'community' | 'team_change_request';
+export type EntityType = 'project' | 'weekly_update' | 'field_visit' | 'evidence' | 'community' | 'team_change_request' | 'edit_access_request';
 export type RecipientRole = 'STUDENT' | 'FACULTY' | 'ADMIN';
 
 /** Facts the caller already holds inside the mutation. Only what the sentence needs; never free text from a request body except titles. */
@@ -103,6 +104,9 @@ export function describeNotification(
     case 'COMMUNITY_ADDED': return { title: 'Community added', body: `${actor} added the community${p.communityName ? ` “${p.communityName}”` : ''}${forTeam}.` };
     case 'TEAM_CHANGE_APPROVED': return { title: 'Team change approved', body: `${actor} approved your request to ${teamMove(p)}.` };
     case 'TEAM_CHANGE_REJECTED': return { title: 'Team change rejected', body: `${actor} rejected your request to ${teamMove(p)}${noteSuffix(p.note)}` };
+    case 'EDIT_ACCESS_REQUESTED': return { title: 'Edit access requested', body: `${actor} asked for temporary edit access${forTeam}${p.note ? `: ${p.note}` : '.'}` };
+    case 'EDIT_ACCESS_APPROVED': return { title: 'Edit access granted', body: `${actor} gave you ${p.note ?? 'a short window'} of edit access. It ends automatically.` };
+    case 'EDIT_ACCESS_REJECTED': return { title: 'Edit access declined', body: `${actor} declined your request for edit access.` };
     case 'COMMUNITY_UPDATED': return { title: 'Community updated', body: `${actor} updated the community${p.communityName ? ` “${p.communityName}”` : ''}${forTeam}.` };
   }
 }

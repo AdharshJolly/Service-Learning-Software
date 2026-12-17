@@ -24,7 +24,7 @@ export function registerFacultyOverviewRoutes(app: Hono<Env>, { authMiddleware, 
     const user = c.get('user') as UserRow;
     const now = new Date();
 
-    const teams = await loadScopedTeams(user);
+    const teams = await loadScopedTeams(user, c.req.query('scope') === 'past' ? 'past' : 'current');
 
     if (teams.length === 0) {
       return c.json({ generatedAt: now, summary: summarizeOverview([]), teams: [], attention: [] });

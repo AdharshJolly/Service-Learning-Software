@@ -56,6 +56,7 @@ function facultyTeamHref({ type, weekNumber, updateId, visitId }: Target, teamId
 
 export function notificationHref(notification: NotificationType | Pick<NotificationItem, 'type' | 'metadata' | 'entityId'>, role: Role): string {
   const target = readTarget(notification);
+  if (target.type === 'EDIT_ACCESS_REQUESTED') return role === 'ADMIN' ? '/admin/cycles' : dashboardFor(role);
   if (role === 'STUDENT') return studentHref(target);
   if (role === 'FACULTY' && target.teamId) {
     const href = facultyTeamHref(target, target.teamId);

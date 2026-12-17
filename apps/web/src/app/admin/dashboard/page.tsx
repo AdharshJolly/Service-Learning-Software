@@ -61,6 +61,7 @@ export default function AdminDashboard() {
   const cycles = data?.cycles ?? [];
   const teams = data?.teams ?? [];
   const teamCount = (cycleId: string) => teams.filter((t) => t.cycleId === cycleId).length;
+  const currentCycle = cycles.find((c) => c.status === 'ACTIVE');
   const cycleOf = (cycleId: string) => cycles.find((c) => c.id === cycleId);
 
   return (
@@ -73,7 +74,7 @@ export default function AdminDashboard() {
       <StatGrid
         label="Summary"
         items={[
-          { href: '#cycles', label: 'Cycles', value: cycles.length, icon: CalendarRange, tone: 'primary', hint: `${cycles.filter((c) => c.status === 'ACTIVE').length} active` },
+          { href: '/admin/cycles', label: 'Cycles', value: cycles.length, icon: CalendarRange, tone: 'primary', hint: currentCycle ? `Current: ${currentCycle.name}` : 'None current' },
           { href: '/admin/teams', label: 'Teams', value: teams.length, icon: Users, tone: 'info', hint: 'Across all cycles' },
           { href: '/admin/users?role=STUDENT', label: 'Students', value: data?.students ?? 0, icon: GraduationCap, tone: 'success', hint: 'Enrolled accounts' },
           { href: '/admin/users?role=FACULTY', label: 'Faculty', value: data?.faculty ?? 0, icon: UserCheck, tone: 'warning', hint: 'Mentor accounts' },

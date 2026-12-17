@@ -2,6 +2,7 @@ import { schema, eq, and, inArray, desc } from '@service-learning/db';
 import type { WeeklyUpdateInput, FacultyReviewInput } from '@service-learning/validation';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
+import { assertTeamCycleWritable } from '../cycles/service';
 import { requireTeamAccess, isRelatedToTeam, isTeamMember } from '../../access';
 import type { UserRow } from '../../sessions';
 import { transactionWithEvents, type Tx, type Emit } from '../../notifications/recorder';
@@ -162,6 +163,7 @@ export async function reviewWeeklyUpdate(user: UserRow, updateId: string, body: 
   if (!update || !(await isRelatedToTeam(user, update.teamId))) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
   const [profile] = await db.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, user.id)).limit(1);
   if (!profile) throw new HttpError(403, 'Forbidden', 'FORBIDDEN');
+  await assertTeamCycleWritable(update.teamId);
   if (update.status !== 'SUBMITTED') throw new HttpError(409, 'Only SUBMITTED updates can be reviewed', 'INVALID_STATE');
 
   const review = await transactionWithEvents(async (tx, emit) => {

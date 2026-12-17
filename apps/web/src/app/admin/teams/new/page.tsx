@@ -19,12 +19,13 @@ export default function NewTeamPage() {
   const [faculty, setFaculty] = useState<FacultyProfile[]>([]);
   const [name, setName] = useState('');
   const [cycleId, setCycleId] = useState('');
+  const [currentName, setCurrentName] = useState('');
   const [facultyId, setFacultyId] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    api.getCycles().then((d) => setCycles(d.cycles)).catch(() => setError('Could not load cycles.'));
+    api.getCycles().then((d) => { setCycles(d.cycles); setCurrentName(d.cycles.find((c) => c.id === d.currentCycleId)?.name ?? ''); }).catch(() => setError('Could not load cycles.'));
     api.getFaculty().then((d) => setFaculty(d.faculty)).catch(() => setError('Could not load faculty.'));
   }, []);
 
@@ -33,7 +34,7 @@ export default function NewTeamPage() {
     setSaving(true);
     setError('');
     try {
-      const { team } = await api.createTeam({ name: name.trim(), cycleId, ...(facultyId ? { facultyId } : {}) });
+      const { team } = await api.createTeam({ name: name.trim(), ...(cycleId ? { cycleId } : {}), ...(facultyId ? { facultyId } : {}) });
       router.push(`/admin/teams/${team.id}`);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not create the team');
@@ -56,8 +57,8 @@ export default function NewTeamPage() {
               <Input value={name} onChange={(e) => setName(e.target.value)} required maxLength={255} />
             </Field>
             <Field label="Service learning cycle">
-              <Select value={cycleId} onChange={(e) => setCycleId(e.target.value)} required>
-                <option value="">Select a cycle...</option>
+              <Select value={cycleId} onChange={(e) => setCycleId(e.target.value)}>
+                <option value="">{currentName ? `Current cycle (${currentName})` : 'Current cycle'}</option>
                 {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
             </Field>

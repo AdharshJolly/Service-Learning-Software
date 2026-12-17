@@ -2,6 +2,7 @@ import { schema, eq, and, inArray, sql } from '@service-learning/db';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
 import { recordAudit } from './audit';
+import { resolveCycleId } from '../cycles/service';
 import { readTeamSizeSettings, writeTeamSizeSettings, type TeamSizeSettings } from './settings';
 
 export function getSettings(): Promise<TeamSizeSettings> {
@@ -17,14 +18,17 @@ export function updateSettings(actorUserId: string, next: TeamSizeSettings): Pro
   });
 }
 
-async function requireCycle(cycleId: string) {
-  const [c] = await db.select({ id: schema.serviceLearningCycles.id }).from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, cycleId));
+/** Resolves an omitted cycle to the current one and checks it exists. */
+async function requireCycle(cycleId?: string): Promise<string> {
+  const id = await resolveCycleId(cycleId);
+  const [c] = await db.select({ id: schema.serviceLearningCycles.id }).from(schema.serviceLearningCycles).where(eq(schema.serviceLearningCycles.id, id));
   if (!c) throw new HttpError(404, 'Cycle not found', 'CYCLE_NOT_FOUND');
+  return id;
 }
 
 /** Classes seen in a cycle (from its teams' students, its groups and its faculty allotments) with groups and covering faculty. */
-export async function listClasses(cycleId: string) {
-  await requireCycle(cycleId);
+export async function listClasses(cycleIdInput?: string) {
+  const cycleId = await requireCycle(cycleIdInput);
   const students = await db.select({
     id: schema.studentProfiles.id, name: schema.studentProfiles.name, rollNumber: schema.studentProfiles.rollNumber,
     className: schema.studentProfiles.section, groupId: schema.studentProfiles.groupId, teamId: schema.teams.id, teamName: schema.teams.name,
@@ -53,8 +57,8 @@ export async function listClasses(cycleId: string) {
   return { classes };
 }
 
-export async function createGroup(actorUserId: string, input: { cycleId: string; className: string; name: string }) {
-  await requireCycle(input.cycleId);
+export async function createGroup(actorUserId: string, rawInput: { cycleId?: string; className: string; name: string }) {
+  const input = { ...rawInput, cycleId: await requireCycle(rawInput.cycleId) };
   return db.transaction(async (tx) => {
     const [dupe] = await tx.select({ id: schema.classGroups.id }).from(schema.classGroups)
       .where(and(eq(schema.classGroups.cycleId, input.cycleId), eq(schema.classGroups.className, input.className), eq(schema.classGroups.name, input.name)));
@@ -105,8 +109,8 @@ export function setStudentGroup(actorUserId: string, studentId: string, groupId:
 }
 
 /** Replaces the whole set of class/group allotments for one faculty in one cycle. */
-export async function setFacultyClassAssignments(actorUserId: string, input: { cycleId: string; facultyId: string; assignments: { className: string; groupId: string | null }[] }) {
-  await requireCycle(input.cycleId);
+export async function setFacultyClassAssignments(actorUserId: string, rawInput: { cycleId?: string; facultyId: string; assignments: { className: string; groupId: string | null }[] }) {
+  const input = { ...rawInput, cycleId: await requireCycle(rawInput.cycleId) };
   return db.transaction(async (tx) => {
     const [f] = await tx.select({ id: schema.facultyProfiles.id, userId: schema.facultyProfiles.userId }).from(schema.facultyProfiles).where(eq(schema.facultyProfiles.id, input.facultyId));
     if (!f) throw new HttpError(404, 'Faculty not found', 'NOT_FOUND');

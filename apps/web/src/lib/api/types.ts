@@ -68,6 +68,33 @@ export interface Cycle {
   status: 'DRAFT' | 'ACTIVE' | 'COMPLETED';
 }
 
+/** Where a student's own cycle stands: read-only unless it is the current one or an edit window is live. */
+export interface CycleAccess {
+  teamId: string | null;
+  cycleId: string | null;
+  cycleName: string | null;
+  isCurrent: boolean;
+  canEdit: boolean;
+  editWindow: { requestId: string; expiresAt: string } | null;
+  pendingRequest: { id: string; reason: string; createdAt: string } | null;
+}
+
+export type EditAccessStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
+
+export interface EditAccessRequestRow {
+  id: string;
+  status: EditAccessStatus;
+  reason: string;
+  durationMinutes: number | null;
+  createdAt: string;
+  decidedAt: string | null;
+  expiresAt: string | null;
+  live: boolean;
+  student: { name: string; registerNumber: string | null };
+  cycleName: string | null;
+  teamName: string | null;
+}
+
 export interface Team {
   id: string;
   cycleId: string;
@@ -294,7 +321,8 @@ export type NotificationType =
   | 'PROJECT_SUBMITTED' | 'PROJECT_APPROVED' | 'PROJECT_REJECTED' | 'PROJECT_STARTED'
   | 'WEEKLY_UPDATE_SUBMITTED' | 'WEEKLY_UPDATE_REVIEWED' | 'WEEKLY_UPDATE_REVISION_REQUESTED' | 'WEEKLY_UPDATE_RESUBMITTED'
   | 'FIELD_VISIT_RECORDED' | 'EVIDENCE_UPLOADED' | 'EVIDENCE_DELETED' | 'COMMUNITY_ADDED' | 'COMMUNITY_UPDATED'
-  | 'TEAM_CHANGE_APPROVED' | 'TEAM_CHANGE_REJECTED';
+  | 'TEAM_CHANGE_APPROVED' | 'TEAM_CHANGE_REJECTED'
+  | 'EDIT_ACCESS_REQUESTED' | 'EDIT_ACCESS_APPROVED' | 'EDIT_ACCESS_REJECTED';
 export interface NotificationItem {
   id: string;
   type: NotificationType;

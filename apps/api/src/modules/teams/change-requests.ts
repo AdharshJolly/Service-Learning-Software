@@ -1,6 +1,7 @@
 import { schema, eq, and, desc, inArray, sql, isNull } from '@service-learning/db';
 import { db } from '../../db';
 import { HttpError } from '../../errors';
+import { assertTeamCycleWritable } from '../cycles/service';
 import { isUniqueViolation } from '../../db-errors';
 import { recordAudit } from '../accounts/audit';
 import { describeFill, readTeamSizeSettings } from '../accounts/settings';
@@ -32,6 +33,7 @@ export async function createRequest(facultyUserId: string, input: { studentId: s
       const [supervises] = await tx.select().from(schema.facultyAssignments)
         .where(and(eq(schema.facultyAssignments.teamId, membership.teamId), eq(schema.facultyAssignments.facultyId, facultyId)));
       if (!supervises) throw new HttpError(403, 'You do not supervise this student\'s team', 'FORBIDDEN');
+      await assertTeamCycleWritable(membership.teamId);
       if (membership.teamId === input.toTeamId) throw new HttpError(400, 'Choose a different team', 'SAME_TEAM');
       const [source] = await tx.select({ archivedAt: schema.teams.archivedAt }).from(schema.teams).where(eq(schema.teams.id, membership.teamId));
       if (source?.archivedAt) throw new HttpError(409, 'This student\'s team is archived; restore it before requesting a change', 'TEAM_ARCHIVED');

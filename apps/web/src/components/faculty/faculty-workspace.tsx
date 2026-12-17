@@ -7,6 +7,7 @@ import { api, ApiError } from '@/lib/api';
 import type { FacultyOverview } from '@/lib/api/types';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonClasses } from '@/components/ui/button';
+import { InlineAlert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/layout/page-header';
 import { Section } from '@/components/layout/section';
 import { PortalIcon } from '@/components/ui/portal-icon';
@@ -94,13 +95,15 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
   const [teamSearch, setTeamSearch] = useState('');
   const [browse, setBrowse] = useState(false);
   const [focusBrowser, setFocusBrowser] = useState(false);
+  // View-only look at teams from earlier cycles; the default is always the running cycle.
+  const [past, setPast] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     setDenied(false);
     try {
-      setData(await api.getFacultyOverview());
+      setData(await api.getFacultyOverview(past ? 'past' : 'current'));
     } catch (e: unknown) {
       if (e instanceof ApiError && e.status === 401) router.push('/login');
       else if (e instanceof ApiError && e.status === 403) setDenied(true);
@@ -108,7 +111,7 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
     } finally {
       setLoading(false);
     }
-  }, [router]);
+  }, [router, past]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -165,15 +168,22 @@ export function FacultyWorkspace({ view = 'dashboard', initialQueue = 'faculty' 
     : teams.filter((team) => !search || team.name.toLocaleLowerCase().includes(search) || team.project?.title.toLocaleLowerCase().includes(search));
   return (
     <div>
-      <PageHeader {...VIEW[view]} description={dashboard ? `${greetingFor()}. ${summary.pendingReviews > 0 ? `${summary.pendingReviews} weekly ${summary.pendingReviews === 1 ? 'report awaits' : 'reports await'} your review.` : VIEW.dashboard.description}` : VIEW[view].description} />
+      <PageHeader {...VIEW[view]} description={dashboard ? `${greetingFor()}. ${summary.pendingReviews > 0 ? `${summary.pendingReviews} weekly ${summary.pendingReviews === 1 ? 'report awaits' : 'reports await'} your review.` : VIEW.dashboard.description}` : VIEW[view].description}>
+        {view === 'teams' && (
+          <Button variant={past ? 'primary' : 'outline'} aria-pressed={past} data-testid="past-cycles-toggle" onClick={() => setPast((p) => !p)}>
+            {past ? 'Showing past cycles' : 'Show past cycles'}
+          </Button>
+        )}
+      </PageHeader>
+      {past && <InlineAlert tone="info" className="mb-5" data-testid="past-cycles-note">Teams from earlier cycles. You can look but not change anything here.</InlineAlert>}
       {dashboard && <div className="mb-5"><StatGrid label="Teams at a glance" items={facultyStats(summary)} /></div>}
       <div className={cn(dashboard && 'grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,21rem)]')}>
         <div className="min-w-0 space-y-5">
           {teams.length === 0 ? (
             <Section icon="teams" title="Your teams" description="Teams assigned to you this cycle">
               <EmptyState
-                title="No teams assigned"
-                description="You have no Service Learning teams in the current cycle. Ask the coordinator to assign you to a team."
+                title={past ? 'No past teams' : 'No teams assigned'}
+                description={past ? 'You have no teams from earlier cycles.' : 'You have no Service Learning teams in the current cycle. Ask the coordinator to assign you to a team.'}
                 data-testid="overview-empty"
               />
             </Section>

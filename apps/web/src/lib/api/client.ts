@@ -5,7 +5,7 @@ import type {
 } from '@service-learning/validation';
 import { API_URL } from './config';
 import type {
-  AdminUser, AdminUserPage, Cycle, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ProjectWeek,
+  AdminUser, AdminUserPage, Cycle, CycleAccess, EditAccessRequestRow, EditAccessStatus, FacultyProfile, FacultyReview, LoginResponse, MeResponse, Project, ProjectWeek,
   StudentProfile, Team, TeamDetail, TeamMonitoring, FacultyOverview, WeeklyUpdate, Community, FieldVisit, FieldVisitDetail, EvidenceItem, EvidenceUploadMeta, ReportMeta, ReportFormat, ReportJob, NotificationPage, BulkResult, TeamOverviewPage, CreatedUserResult, AccountLinkResult,
   TeamChangeRequestRow, TeamChangeStatus, TeamFill,
   TeamSizeSettings, ClassRow, ClassGroupRow, FacultyClassAssignmentInput,
@@ -214,11 +214,21 @@ export const api = {
     return mePromise;
   },
 
-  getCycles: () => cachedGet<{ cycles: Cycle[] }>('/api/cycles'),
+  getCycles: () => cachedGet<{ cycles: Cycle[]; currentCycleId: string | null }>('/api/cycles'),
   createCycle: (body: CreateCycleInput) => request<{ cycle: Cycle }>('POST', '/api/cycles', body),
+  activateCycle: (id: string) => request<{ cycle: Cycle }>('POST', `/api/cycles/${encodeURIComponent(id)}/activate`, {}),
+  getCycleAccess: () => request<CycleAccess>('GET', '/api/me/cycle-access'),
+  requestEditAccess: (reason: string) => request<{ request: { id: string; status: EditAccessStatus } }>('POST', '/api/edit-access-requests', { reason }),
+  cancelEditAccess: (id: string) => request<{ id: string; status: EditAccessStatus }>('POST', `/api/edit-access-requests/${encodeURIComponent(id)}/cancel`, {}),
+  getEditAccessRequests: (status?: EditAccessStatus) =>
+    request<{ requests: EditAccessRequestRow[]; pendingCount: number }>('GET', `/api/admin/edit-access-requests${status ? `?status=${status}` : ''}`),
+  approveEditAccess: (id: string, durationMinutes: 15 | 30) =>
+    request<{ id: string; status: EditAccessStatus; expiresAt: string }>('POST', `/api/admin/edit-access-requests/${encodeURIComponent(id)}/approve`, { durationMinutes }),
+  rejectEditAccess: (id: string) =>
+    request<{ id: string; status: EditAccessStatus }>('POST', `/api/admin/edit-access-requests/${encodeURIComponent(id)}/reject`, {}),
 
-  getTeams: () => request<{ teams: Team[] }>('GET', '/api/teams'),
-  getFacultyOverview: () => request<FacultyOverview>('GET', '/api/faculty/overview'),
+  getTeams: (scope: 'current' | 'past' = 'current') => request<{ teams: Team[] }>('GET', `/api/teams${scope === 'past' ? '?scope=past' : ''}`),
+  getFacultyOverview: (scope: 'current' | 'past' = 'current') => request<FacultyOverview>('GET', `/api/faculty/overview${scope === 'past' ? '?scope=past' : ''}`),
   getTeamMonitoring: (id: string) => request<TeamMonitoring>('GET', `/api/teams/${encodeURIComponent(id)}/monitoring`),
   getTeam: (id: string) => request<TeamDetail>('GET', `/api/teams/${encodeURIComponent(id)}`),
   createTeam: (body: CreateTeamInput) => request<{ team: Team }>('POST', '/api/teams', body),
@@ -301,12 +311,12 @@ export const api = {
   getStudents: () => cachedGet<{ students: StudentProfile[] }>('/api/students'),
   getSettings: () => request<TeamSizeSettings>('GET', '/api/admin/settings'),
   updateSettings: (body: TeamSizeSettings) => request<TeamSizeSettings>('PATCH', '/api/admin/settings', body),
-  getClasses: (cycleId: string) => request<{ classes: ClassRow[] }>('GET', `/api/admin/classes?cycleId=${encodeURIComponent(cycleId)}`),
-  createClassGroup: (body: { cycleId: string; className: string; name: string }) => request<{ group: ClassGroupRow }>('POST', '/api/admin/class-groups', body),
+  getClasses: (cycleId?: string) => request<{ classes: ClassRow[] }>('GET', `/api/admin/classes${cycleId ? `?cycleId=${encodeURIComponent(cycleId)}` : ''}`),
+  createClassGroup: (body: { cycleId?: string; className: string; name: string }) => request<{ group: ClassGroupRow }>('POST', '/api/admin/class-groups', body),
   renameClassGroup: (id: string, name: string) => request<{ group: ClassGroupRow }>('PATCH', `/api/admin/class-groups/${encodeURIComponent(id)}`, { name }),
   deleteClassGroup: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/admin/class-groups/${encodeURIComponent(id)}`),
   setStudentGroup: (studentId: string, groupId: string | null) => request<{ studentId: string; groupId: string | null }>('PUT', `/api/admin/students/${encodeURIComponent(studentId)}/group`, { groupId }),
-  setFacultyClassAssignments: (body: { cycleId: string; facultyId: string; assignments: FacultyClassAssignmentInput[] }) =>
+  setFacultyClassAssignments: (body: { cycleId?: string; facultyId: string; assignments: FacultyClassAssignmentInput[] }) =>
     request<{ facultyId: string; assignments: FacultyClassAssignmentInput[] }>('PUT', '/api/admin/faculty-class-assignments', body),
   getSuggestedFaculty: (teamId: string) => request<{ facultyIds: string[] }>('GET', `/api/admin/teams/${encodeURIComponent(teamId)}/suggested-faculty`),
   getFaculty: () => cachedGet<{ faculty: FacultyProfile[] }>('/api/faculty'),
