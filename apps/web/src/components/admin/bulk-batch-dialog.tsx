@@ -44,13 +44,18 @@ function toDraft(choice: BatchChoice | null): Draft {
   };
 }
 
+function choiceError(key: string, parsed: { success: boolean } | null, missing: string, invalid: string): string | undefined {
+  if (!key) return missing;
+  return parsed && !parsed.success ? invalid : undefined;
+}
+
 function toChoice(d: Draft): { choice?: BatchChoice; facultyError?: string; groupError?: string } {
   const faculty = d.facultyKey === NEW ? { email: d.facultyEmail.trim(), name: d.facultyName.trim() } : { facultyId: d.facultyKey };
   const group = d.groupKey === NEW ? { className: d.className.trim(), name: d.groupName.trim() } : { groupId: d.groupKey };
   const f = d.facultyKey ? bulkFacultySchema.safeParse(faculty) : null;
   const g = d.groupKey ? bulkGroupSchema.safeParse(group) : null;
-  const facultyError = !d.facultyKey ? 'Choose a faculty.' : f && !f.success ? 'Enter a valid faculty email and a name.' : undefined;
-  const groupError = !d.groupKey ? 'Choose a group.' : g && !g.success ? 'Enter a class name and a group name.' : undefined;
+  const facultyError = choiceError(d.facultyKey, f, 'Choose a faculty.', 'Enter a valid faculty email and a name.');
+  const groupError = choiceError(d.groupKey, g, 'Choose a group.', 'Enter a class name and a group name.');
   if (facultyError || groupError) return { facultyError, groupError };
   return { choice: { faculty: faculty as BulkFacultyChoice, group: group as BulkGroupChoice } };
 }

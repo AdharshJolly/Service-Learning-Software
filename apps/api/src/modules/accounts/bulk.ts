@@ -208,7 +208,7 @@ async function resolveBatchFaculty(f: BulkSetupInput['faculty']): Promise<Facult
 async function resolveBatchGroup(g: BulkSetupInput['group'], cycleId: string, dryRun: boolean): Promise<BatchGroup> {
   if ('groupId' in g) {
     const [found] = await db.select().from(schema.classGroups).where(eq(schema.classGroups.id, g.groupId));
-    if (!found || found.cycleId !== cycleId) throw new HttpError(400, 'The selected group does not exist in this cycle', 'GROUP_NOT_FOUND');
+    if (found?.cycleId !== cycleId) throw new HttpError(400, 'The selected group does not exist in this cycle', 'GROUP_NOT_FOUND');
     return { className: found.className, groupId: found.id };
   }
   if (!dryRun) return { className: g.className, groupId: await db.transaction((tx) => ensureClassGroup(tx, cycleId, g.className, g.name)) };

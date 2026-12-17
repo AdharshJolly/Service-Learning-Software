@@ -83,40 +83,52 @@ export function countStudents(grid: GridRow[], slots: number) {
 export function checkGrid(grid: GridRow[], slots: number, maxTeamSize: number): Map<number, RowIssue> {
   const issues = new Map<number, RowIssue>();
   const seenTeams = new Map<string, number>();
-  for (const row of grid) {
-    if (!hasData(row)) continue;
-    const team = (row.cells[0] ?? '').trim();
-    const members = membersOf(row, slots);
-    const fail = (column: number, message: string) => { if (!issues.has(row.id)) issues.set(row.id, { column, message }); };
-
-    if (!team) { fail(0, 'Enter a team name.'); continue; }
-    if (!bulkTeamSchema.shape.name.safeParse(team).success) { fail(0, 'Use 255 characters or fewer for the team name.'); continue; }
-    if (members.length === 0) { fail(columnOf(0, 0), 'Add at least one member.'); continue; }
-
-    const key = team.toLowerCase();
-    if (seenTeams.has(key)) { fail(0, `Team name repeats row ${seenTeams.get(key)}. Use each team name once.`); continue; }
-    seenTeams.set(key, grid.indexOf(row) + 1);
-
-    const missing = members.find((m) => !m.registerNumber);
-    if (missing) { fail(columnOf(missing.slot, 0), `Member ${missing.slot + 1} needs a register number.`); continue; }
-    if (members.length > maxTeamSize) { fail(columnOf(members[maxTeamSize]!.slot, 0), `A team can have at most ${maxTeamSize} members.`); continue; }
-
-    const registers = new Set<string>();
-    for (const m of members) {
-      const reg = m.registerNumber.toLowerCase();
-      if (registers.has(reg)) { fail(columnOf(m.slot, 0), `Member ${m.slot + 1} repeats a register number in this team.`); break; }
-      registers.add(reg);
-      const parsed = bulkStudentRowSchema.safeParse({ registerNumber: m.registerNumber, name: m.name, email: m.email });
-      if (!parsed.success) {
-        const issue = parsed.error.issues[0];
-        const f = ['registerNumber', 'name', 'email'].indexOf(String(issue?.path[0]));
-        fail(columnOf(m.slot, Math.max(0, f)), issue?.message ?? 'Check this member’s details.');
-        break;
-      }
-    }
-  }
+  grid.forEach((row, index) => {
+    if (!hasData(row)) return;
+    const issue = checkRow(row, index + 1, slots, maxTeamSize, seenTeams);
+    if (issue) issues.set(row.id, issue);
+  });
   repeatedRegisters(grid, slots).forEach((issue, id) => { if (!issues.has(id)) issues.set(id, issue); });
   return issues;
+}
+
+function checkRow(row: GridRow, rowNumber: number, slots: number, maxTeamSize: number, seenTeams: Map<string, number>): RowIssue | null {
+  const team = (row.cells[0] ?? '').trim();
+  const members = membersOf(row, slots);
+  if (!team) return { column: 0, message: 'Enter a team name.' };
+  if (!bulkTeamSchema.shape.name.safeParse(team).success) return { column: 0, message: 'Use 255 characters or fewer for the team name.' };
+  if (members.length === 0) return { column: columnOf(0, 0), message: 'Add at least one member.' };
+
+  const key = team.toLowerCase();
+  const earlier = seenTeams.get(key);
+  if (earlier !== undefined) return { column: 0, message: `Team name repeats row ${earlier}. Use each team name once.` };
+  seenTeams.set(key, rowNumber);
+
+  return checkMembers(members, maxTeamSize);
+}
+
+function checkMembers(members: Member[], maxTeamSize: number): RowIssue | null {
+  const missing = members.find((m) => !m.registerNumber);
+  if (missing) return { column: columnOf(missing.slot, 0), message: `Member ${missing.slot + 1} needs a register number.` };
+  if (members.length > maxTeamSize) return { column: columnOf(members[maxTeamSize]!.slot, 0), message: `A team can have at most ${maxTeamSize} members.` };
+
+  const registers = new Set<string>();
+  for (const m of members) {
+    const reg = m.registerNumber.toLowerCase();
+    if (registers.has(reg)) return { column: columnOf(m.slot, 0), message: `Member ${m.slot + 1} repeats a register number in this team.` };
+    registers.add(reg);
+    const issue = memberIssue(m);
+    if (issue) return issue;
+  }
+  return null;
+}
+
+function memberIssue(m: Member): RowIssue | null {
+  const parsed = bulkStudentRowSchema.safeParse({ registerNumber: m.registerNumber, name: m.name, email: m.email });
+  if (parsed.success) return null;
+  const issue = parsed.error.issues[0];
+  const field = ['registerNumber', 'name', 'email'].indexOf(String(issue?.path[0]));
+  return { column: columnOf(m.slot, Math.max(0, field)), message: issue?.message ?? 'Check this member’s details.' };
 }
 
 /** Whether row-level validation has found a student that appears across rows (the server rejects the same register in two teams). */
@@ -214,7 +226,9 @@ export function cellText(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? '' : value.toISOString().slice(0, 10);
   if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
-  return String(value).trim();
+  if (typeof value === 'string') return value.trim();
+  if (typeof value === 'boolean' || typeof value === 'bigint') return String(value);
+  return '';
 }
 
 type ColumnTarget = { kind: 'team' } | { kind: 'member'; member: number; field: 0 | 1 | 2 };
@@ -222,7 +236,7 @@ type ColumnTarget = { kind: 'team' } | { kind: 'member'; member: number; field: 
 function matchHeader(header: string): ColumnTarget | null {
   const key = normalize(header);
   if (TEAM_NAMES.has(key)) return { kind: 'team' };
-  const m = /^member(\d+)(.*)$/.exec(key);
+  const m = /^member(\d+)([a-z]*)$/.exec(key);
   if (!m) return null;
   const member = Number(m[1]);
   const rest = m[2] ?? '';
@@ -281,27 +295,42 @@ export function importRows(sheet: unknown[][], slots: number): ImportResult {
 /** Minimal CSV reader: quoted fields, doubled quotes, commas or semicolons or tabs, CRLF or LF. */
 export function parseCsv(text: string): string[][] {
   const clean = text.replace(/^\uFEFF/, '');
-  const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
-  const delimiter = [',', ';', '\t'].map((d) => ({ d, n: firstLine.split(d).length })).sort((a, b) => b.n - a.n)[0]!.d;
+  const delimiter = detectDelimiter(clean);
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
-  let quoted = false;
-  for (let i = 0; i < clean.length; i++) {
+  let i = 0;
+  while (i < clean.length) {
     const ch = clean[i]!;
-    if (quoted) {
-      if (ch === '"') {
-        if (clean[i + 1] === '"') { field += '"'; i++; } else quoted = false;
-      } else field += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === delimiter) { row.push(field); field = ''; }
-    else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && clean[i + 1] === '\n') i++;
+    if (ch === '"') {
+      const quoted = readQuoted(clean, i + 1);
+      field += quoted.text;
+      i = quoted.next;
+    } else if (ch === delimiter) {
+      row.push(field); field = ''; i++;
+    } else if (ch === '\n' || ch === '\r') {
       row.push(field); rows.push(row); row = []; field = '';
-    } else field += ch;
+      i += ch === '\r' && clean[i + 1] === '\n' ? 2 : 1;
+    } else { field += ch; i++; }
   }
   if (field !== '' || row.length) { row.push(field); rows.push(row); }
   return rows;
+}
+
+/** Reads a quoted field starting just after its opening quote; a doubled quote is a literal quote. */
+function readQuoted(clean: string, start: number): { text: string; next: number } {
+  let text = '';
+  let i = start;
+  while (i < clean.length) {
+    if (clean[i] !== '"') text += clean[i++];
+    else if (clean[i + 1] === '"') { text += '"'; i += 2; } else return { text, next: i + 1 };
+  }
+  return { text, next: i };
+}
+
+function detectDelimiter(clean: string): string {
+  const firstLine = clean.split(/\r?\n/, 1)[0] ?? '';
+  return [',', ';', '\t'].map((d) => ({ d, n: firstLine.split(d).length })).sort((a, b) => b.n - a.n)[0]!.d;
 }
 
 /** Reads an .xlsx or .csv file in the browser. Nothing is uploaded. */

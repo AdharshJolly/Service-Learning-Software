@@ -88,7 +88,7 @@ export default function BulkCreateTeamsPage() {
   const [importError, setImportError] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<{ rows: GridRow[]; warnings: string[] } | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -288,7 +288,7 @@ export default function BulkCreateTeamsPage() {
           </InlineAlert>
         )}
         {rowIssues.length > 0 && (
-          <div className="mb-4 rounded-lg border border-warning-border bg-warning-subtle p-3" role="region" aria-label="Rows to check">
+          <section className="mb-4 rounded-lg border border-warning-border bg-warning-subtle p-3" aria-label="Rows to check">
             <p className="mb-2 text-sm font-semibold text-warning-text">{rowIssues.length} {rowIssues.length === 1 ? 'row needs' : 'rows need'} attention</p>
             <ul className="flex max-h-32 flex-wrap gap-2 overflow-auto">
               {rowIssues.map((issue) => (
@@ -298,10 +298,10 @@ export default function BulkCreateTeamsPage() {
                 </li>
               ))}
             </ul>
-          </div>
+          </section>
         )}
-        {activeIssue && <p role="status" className="mb-3 text-sm text-foreground-muted">Row {activeIssue.number}: {activeIssue.message}</p>}
-        <div ref={gridRef} tabIndex={0} role="region" aria-label="Team entry grid" className="overflow-x-auto rounded-lg border border-border">
+        {activeIssue && <output className="mb-3 block text-sm text-foreground-muted">Row {activeIssue.number}: {activeIssue.message}</output>}
+        <section ref={gridRef} aria-label="Team entry grid" className="overflow-x-auto rounded-lg border border-border">
           <table className="w-full min-w-max border-collapse text-left text-sm">
             <caption className="sr-only">Teams to set up, one row per team</caption>
             <thead className="border-b border-border bg-surface-sunken text-caption text-foreground-muted">
@@ -336,7 +336,7 @@ export default function BulkCreateTeamsPage() {
               ))}
             </tbody>
           </table>
-        </div>
+        </section>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setGrid((g) => [...g, ...blankGrid(5, slots)])}>Add more rows</Button>
         </div>
