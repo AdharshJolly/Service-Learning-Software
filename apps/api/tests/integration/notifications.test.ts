@@ -26,7 +26,7 @@ beforeAll(async () => {
 });
 
 type N = { id: string; type: string; title: string; body: string; actor_user_id: string; read_at: Date | null; recipient_user_id: string; metadata: Record<string, unknown> };
-const clear = () => withDb(async (db) => { await db.execute(sql`TRUNCATE notifications, domain_events`); });
+const clear = () => withDb(async (db) => { await db.execute(sql`TRUNCATE notification_dismissals, notifications, domain_events`); });
 const forUser = (userId: string, type?: string) =>
   rows<N>(type
     ? sql`SELECT * FROM notifications WHERE recipient_user_id = ${userId} AND type = ${type} ORDER BY created_at, id`
