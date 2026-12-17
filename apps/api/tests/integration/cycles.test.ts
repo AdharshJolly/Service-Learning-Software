@@ -108,6 +108,13 @@ describe('read-only students and edit windows', () => {
     expect(state.editWindow.requestId).toBe(requestId);
     expect([200, 201]).toContain((await trySave()).status);
 
+    // A grant belongs to the cycle it was issued for: the same student in another non-current cycle gets nothing.
+    const other = await adminCreateCycle(admin, 'Grant scope draft');
+    await rows(sql`UPDATE teams SET cycle_id = ${other} WHERE id = ${FX.teamA}`);
+    expect(await body(await call('/api/me/cycle-access', as(student)))).toMatchObject({ canEdit: false, editWindow: null });
+    expect((await trySave()).status).toBe(403);
+    await rows(sql`UPDATE teams SET cycle_id = ${FX.cycle} WHERE id = ${FX.teamA}`);
+
     await rows(sql`UPDATE edit_access_requests SET expires_at = now() - interval '1 minute' WHERE id = ${requestId}`);
     const after = await trySave();
     expect(after.status).toBe(403);

@@ -76,7 +76,7 @@ export async function getStudentCycleState(userId: string): Promise<StudentCycle
   if (isCurrent) return { teamId: row.teamId, cycleId: row.cycleId, cycleName: row.cycleName, isCurrent, canEdit: true, editWindow: null, pendingRequest: null };
   const now = new Date();
   const [grant] = await db.select().from(schema.editAccessRequests)
-    .where(and(eq(schema.editAccessRequests.userId, userId), eq(schema.editAccessRequests.status, 'APPROVED'), gt(schema.editAccessRequests.expiresAt, now)))
+    .where(and(eq(schema.editAccessRequests.userId, userId), eq(schema.editAccessRequests.cycleId, row.cycleId), eq(schema.editAccessRequests.status, 'APPROVED'), gt(schema.editAccessRequests.expiresAt, now)))
     .orderBy(desc(schema.editAccessRequests.expiresAt)).limit(1);
   const [pending] = await db.select().from(schema.editAccessRequests)
     .where(and(eq(schema.editAccessRequests.userId, userId), eq(schema.editAccessRequests.status, 'PENDING'))).limit(1);

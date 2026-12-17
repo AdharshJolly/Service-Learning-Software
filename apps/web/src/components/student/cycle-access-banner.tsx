@@ -82,7 +82,8 @@ export function CycleAccessBanner() {
   useEffect(() => {
     const onChange = () => { void load(); };
     window.addEventListener(ME_CHANGED_EVENT, onChange);
-    return () => window.removeEventListener(ME_CHANGED_EVENT, onChange);
+    window.addEventListener('focus', onChange); // also recovers from a failed earlier load
+    return () => { window.removeEventListener(ME_CHANGED_EVENT, onChange); window.removeEventListener('focus', onChange); };
   }, [load]);
 
   const expiresAt = access?.editWindow?.expiresAt;
