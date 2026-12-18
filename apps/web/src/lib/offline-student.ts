@@ -61,14 +61,14 @@ async function files<T>(mode: IDBTransactionMode, operation: (store: IDBObjectSt
     const request = indexedDB.open('sl-offline-work', 1);
     request.onupgradeneeded = () => request.result.createObjectStore('visits', { keyPath: 'id' }).createIndex('owner', 'owner');
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () => reject(request.error ?? new Error('Could not open offline storage.'));
   });
   try {
     return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction('visits', mode);
       const request = operation(tx.objectStore('visits'));
       tx.oncomplete = () => resolve(request.result);
-      tx.onabort = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error ?? new Error('The offline storage transaction was aborted.'));
     });
   } finally { db.close(); }
 }
@@ -199,43 +199,61 @@ async function syncFiles(row: FileRow, replay: Replay): Promise<SyncResult> {
   }
   for (const photo of row.photos) {
     if (user !== owner) throw new Error('Account changed.');
-    const { evidence } = await replay.evidence(row.visitId ?? id, photo.file, { ...photo.meta, clientId: photo.id });
+    const { evidence } = await replay.evidence(row.visitId ?? id, photo.file, { ...photo.meta, clientId: photo.id }); // NOSONAR: photos upload one at a time in order
     if (evidence.id !== photo.id) throw new Error('File was not confirmed.');
   }
   await files('readwrite', store => store.delete(id));
   return { kind: 'file', id: row.visitId ?? id };
 }
 
+type QueueItem = ReturnType<typeof jobs>[number] | FileRow;
+
+/** Replays one queued item. Resolves null when the item changed or was already handled and must be skipped. */
+async function syncItem(user: string, item: QueueItem, replay: Replay): Promise<SyncResult | null> {
+  if (!('kind' in item)) {
+    if (item.visitId && localStorage.getItem(`${PREFIX}${user}:visit:${item.visitId}`)) return null;
+    return syncFiles(item, replay);
+  }
+  const k = key(user, item);
+  const raw = JSON.stringify(item);
+  if (localStorage.getItem(k) !== raw) return null;
+  const result = await syncJob(user, item, replay);
+  if (localStorage.getItem(k) === raw) localStorage.removeItem(k);
+  return result;
+}
+
+function syncErrorText(item: QueueItem, err: unknown): string {
+  const reportChanged = 'kind' in item && item.kind === 'report' && err instanceof ApiError && err.status === 409;
+  return reportChanged
+    ? 'A report changed. Review your saved text in Weekly progress before saving again.'
+    : 'Some work could not sync. Check your entries and try again.';
+}
+
+/** Replays the queue in order, one item at a time, so a dropped connection stops it. Returns how many synced and the last failure. */
+async function replayQueue(user: string, items: QueueItem[], replay: Awaited<ReturnType<typeof api.studentReplay>>) {
+  let synced = 0;
+  let error = '';
+  for (const item of items) {
+    if (owner !== user) break;
+    try {
+      const result = await syncItem(user, item, replay); // NOSONAR: sequential by design
+      if (!result) continue;
+      synced++;
+      if (owner === user) window.dispatchEvent(new CustomEvent(SYNCED, { detail: result }));
+    } catch (err) {
+      if (err instanceof TypeError) break;
+      error = syncErrorText(item, err);
+    }
+  }
+  return { synced, error };
+}
+
 export async function syncStudentWork(user: string) {
   const text = jobs(user);
   const media = await fileRows(user);
-  let count = text.length + media.length;
-  let error = '';
-  if (count && user === owner && navigator.onLine) {
-    const replay = await api.studentReplay(user);
-    for (const item of [...text, ...media]) {
-      if (owner !== user) break;
-      try {
-        let result: SyncResult;
-        if ('kind' in item) {
-          const k = key(user, item);
-          const raw = JSON.stringify(item);
-          if (localStorage.getItem(k) !== raw) continue;
-          result = await syncJob(user, item, replay);
-          if (localStorage.getItem(k) === raw) localStorage.removeItem(k);
-        } else {
-          if (item.visitId && localStorage.getItem(`${PREFIX}${user}:visit:${item.visitId}`)) continue;
-          result = await syncFiles(item, replay);
-        }
-        count--;
-        if (owner === user) window.dispatchEvent(new CustomEvent(SYNCED, { detail: result }));
-      } catch (err) {
-        if (err instanceof TypeError) break;
-        error = 'kind' in item && item.kind === 'report' && err instanceof ApiError && err.status === 409
-          ? 'A report changed. Review your saved text in Weekly progress before saving again.'
-          : 'Some work could not sync. Check your entries and try again.';
-      }
-    }
-  }
-  return { count, error };
+  const total = text.length + media.length;
+  if (!total || user !== owner || !navigator.onLine) return { count: total, error: '' };
+  const replay = await api.studentReplay(user);
+  const { synced, error } = await replayQueue(user, [...text, ...media], replay);
+  return { count: total - synced, error };
 }

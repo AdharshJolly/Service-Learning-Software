@@ -436,6 +436,47 @@ function RecentActivitySection({ activity }: Readonly<{ activity: TeamMonitoring
   );
 }
 
+function weekProgressLabel(progress: string): string {
+  if (progress === 'SUBMITTED') return 'Awaiting review';
+  if (progress === 'NOT_STARTED') return statusLabel('Not started');
+  return statusLabel(progress === 'MISSING' ? 'Missing' : progress);
+}
+
+function loadFailure(err: unknown): { message: string; status?: number } {
+  return {
+    message: err instanceof Error ? err.message : 'Failed to load team',
+    status: err instanceof ApiError ? err.status : undefined,
+  };
+}
+
+/** Tracks the URL hash (the section the page should scroll to) and re-reads it when the team changes. */
+function useHashLocation(teamId: string, setLocation: (value: { anchor: string; focus: boolean }) => void) {
+  useEffect(() => {
+    const readLocation = () => setLocation({ anchor: window.location.hash.slice(1), focus: true });
+    readLocation();
+    window.addEventListener('hashchange', readLocation);
+    return () => window.removeEventListener('hashchange', readLocation);
+  }, [teamId, setLocation]);
+}
+
+/** Resolves the linked section (an `update-` link becomes its week) and moves focus there once the team has loaded. */
+function useSectionFocus(data: TeamMonitoring | null, location: { anchor: string; focus: boolean }) {
+  const linkedUpdate = location.anchor.startsWith('update-')
+    ? data?.weekly.weeks.find((item) => item.update?.id === location.anchor.slice(7))
+    : undefined;
+  const anchor = linkedUpdate ? `week-${linkedUpdate.week.weekNumber}` : location.anchor;
+  const activeSection = anchorFallback(anchor);
+  const loadedTeamId = data?.team.id;
+  useEffect(() => {
+    if (!loadedTeamId || !location.focus || !anchor) return;
+    if (document.querySelector('[role="dialog"]')) return;
+    const target = document.getElementById(anchor) ?? document.getElementById(activeSection);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView?.({ block: 'start' });
+  }, [loadedTeamId, location, anchor, activeSection]);
+  return { anchor, activeSection };
+}
+
 export default function FacultyTeamMonitoringPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -458,7 +499,7 @@ export default function FacultyTeamMonitoringPage() {
       setData(await api.getTeamMonitoring(teamId));
       setError(null);
     } catch (err: unknown) {
-      setError({ message: err instanceof Error ? err.message : 'Failed to load team', status: err instanceof ApiError ? err.status : undefined });
+      setError(loadFailure(err));
     } finally {
       setLoading(false);
     }
@@ -466,26 +507,9 @@ export default function FacultyTeamMonitoringPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  useEffect(() => {
-    const readLocation = () => setLocation({ anchor: window.location.hash.slice(1), focus: true });
-    readLocation();
-    window.addEventListener('hashchange', readLocation);
-    return () => window.removeEventListener('hashchange', readLocation);
-  }, [teamId]);
+  useHashLocation(teamId, setLocation);
 
-  const linkedUpdate = location.anchor.startsWith('update-')
-    ? data?.weekly.weeks.find((item) => item.update?.id === location.anchor.slice(7))
-    : undefined;
-  const anchor = linkedUpdate ? `week-${linkedUpdate.week.weekNumber}` : location.anchor;
-  const activeSection = anchorFallback(anchor);
-  const loadedTeamId = data?.team.id;
-  useEffect(() => {
-    if (!loadedTeamId || !location.focus || !anchor) return;
-    if (document.querySelector('[role="dialog"]')) return;
-    const target = document.getElementById(anchor) ?? document.getElementById(activeSection);
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView?.({ block: 'start' });
-  }, [loadedTeamId, location, anchor, activeSection]);
+  const { anchor, activeSection } = useSectionFocus(data, location);
 
   function showSection(nextAnchor: string) {
     if (window.location.hash !== `#${nextAnchor}`) window.history.pushState(null, '', `#${nextAnchor}`);
@@ -623,7 +647,7 @@ export default function FacultyTeamMonitoringPage() {
                   <Field label="Reporting week" className="w-full sm:max-w-72">
                     <Select value={selectedWeek} onChange={(event) => showSection(`week-${event.target.value}`)}>
                       {weeks.map(({ week, progress }) => (
-                        <option key={week.weekNumber} value={week.weekNumber}>{formatWeekLabel(week.weekNumber)} · {progress === 'SUBMITTED' ? 'Awaiting review' : statusLabel(progress === 'NOT_STARTED' ? 'Not started' : progress === 'MISSING' ? 'Missing' : progress)}</option>
+                        <option key={week.weekNumber} value={week.weekNumber}>{formatWeekLabel(week.weekNumber)} · {weekProgressLabel(progress)}</option>
                       ))}
                     </Select>
                   </Field>

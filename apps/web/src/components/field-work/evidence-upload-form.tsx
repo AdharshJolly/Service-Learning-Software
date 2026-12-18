@@ -16,6 +16,8 @@ import { ApiError, type EvidenceItem, type LocationSource } from '@/lib/api';
 const UNSUPPORTED_TYPE_MESSAGE = 'Only photos (JPEG, PNG, WebP), PDF, video (MP4, MOV, WebM) or audio (WebM, Ogg, MP3, M4A, WAV) files are accepted.';
 
 /** Why a chosen file cannot be uploaded, or null when it passes the client-side checks. */
+const failureMessage = (err: unknown) => (err instanceof Error ? err.message : 'Upload failed');
+
 function fileProblem(file: File): string | null {
   const kind = evidenceKindOfFile(file);
   if (!kind) return UNSUPPORTED_TYPE_MESSAGE;
@@ -41,6 +43,9 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
   const [uploaded, setUploaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [canRetry, setCanRetry] = useState(false);
+  let submitLabel = 'Attach evidence';
+  if (busy) submitLabel = 'Uploading…';
+  else if (canRetry) submitLabel = 'Retry upload';
   const [uploadedFile, setUploadedFile] = useState<string | null>(null);
   const [missingCoordinate, setMissingCoordinate] = useState<'latitude' | 'longitude' | null>(null);
   const [lat, setLat] = useState('');
@@ -139,7 +144,7 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
       setCanRetry(retryable);
       setError(retryable
         ? 'The upload could not be confirmed. Your file and details are still selected. Check the visit’s evidence if the connection dropped mid-upload, then retry if needed.'
-        : err instanceof Error ? err.message : 'Upload failed');
+        : failureMessage(err));
       setBusy(false);
       return;
     }
@@ -199,9 +204,9 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
         </fieldset>
 
         {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-        {uploadedFile && <p role="status" className="break-words text-sm text-success-text">Uploaded {uploadedFile}.</p>}
+        {uploadedFile && <output className="block break-words text-sm text-success-text">Uploaded {uploadedFile}.</output>}
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" loading={busy} disabled={busy}>{busy ? 'Uploading…' : canRetry ? 'Retry upload' : 'Attach evidence'}</Button>
+          <Button type="submit" loading={busy} disabled={busy}>{submitLabel}</Button>
           {onAddLater && <Button type="button" variant="outline" disabled={busy} onClick={onAddLater}>{uploaded ? 'Done' : 'Add later'}</Button>}
         </div>
         <span className="sr-only" aria-live="polite">{busy ? 'Uploading evidence' : ''}</span>

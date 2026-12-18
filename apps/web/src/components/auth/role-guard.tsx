@@ -49,7 +49,7 @@ export function RoleGuard({ role, children }: Readonly<{ role: Role; children: R
     return () => window.removeEventListener('online', retry);
   }, [disconnected]);
 
-  if (disconnected) return <p role="status">Reconnect to check your session. Pending work stays on this device.</p>;
+  if (disconnected) return <output className="block">Reconnect to check your session. Pending work stays on this device.</output>;
   if (!allowed) return <LoadingState message="Checking your session..." />;
   return <>{children}</>;
 }
