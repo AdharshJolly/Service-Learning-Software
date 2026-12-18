@@ -27,7 +27,7 @@ export async function resolveCycleId(cycleId: string | undefined, exec: Exec = d
 }
 
 /** Makes `id` the current cycle. The old current cycle is completed first so the one-ACTIVE unique index never trips. */
-export async function activateCycle(adminUserId: string, id: string) {
+export function activateCycle(adminUserId: string, id: string) {
   return db.transaction(async (tx) => {
     // One switch at a time: the demote-then-promote below must not interleave with another admin's switch to a different cycle.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'cycle-activation'}))`);
@@ -110,12 +110,11 @@ export async function requestEditAccess(user: { id: string }, reason: string) {
     if (live) throw new HttpError(409, 'You already have an active edit window', 'EDIT_WINDOW_ACTIVE');
     const [r] = await tx.insert(schema.editAccessRequests).values({ userId: user.id, cycleId: state.cycleId!, reason }).returning();
     const admins = await tx.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.role, 'ADMIN'), eq(schema.users.status, 'ACTIVE')));
-    for (const a of admins) {
-      created.push(...await recordDirectNotification(tx, {
-        type: 'EDIT_ACCESS_REQUESTED', actorUserId: user.id, teamId: state.teamId!, entityType: 'edit_access_request', entityId: r!.id, occurrenceKey: r!.id,
-        payload: { note: reason }, recipientUserId: a.id, recipientRole: 'ADMIN',
-      }));
-    }
+    const perAdmin = await Promise.all(admins.map(a => recordDirectNotification(tx, {
+      type: 'EDIT_ACCESS_REQUESTED', actorUserId: user.id, teamId: state.teamId!, entityType: 'edit_access_request', entityId: r!.id, occurrenceKey: r!.id,
+      payload: { note: reason }, recipientUserId: a.id, recipientRole: 'ADMIN',
+    })));
+    created.push(...perAdmin.flat());
     return r!;
   });
   publishNotifications(created);
@@ -137,8 +136,11 @@ const DECIDED_STATUSES = ['APPROVED', 'REJECTED', 'CANCELLED'] as const;
  * applied in SQL before the page limit, and `before` (the previous page's `nextCursor`) continues the listing.
  */
 export async function listEditAccessRequests(status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'DECIDED', before?: string) {
+  let statusFilter;
+  if (status === 'DECIDED') statusFilter = inArray(schema.editAccessRequests.status, [...DECIDED_STATUSES]);
+  else if (status) statusFilter = eq(schema.editAccessRequests.status, status);
   const conditions = [
-    status === 'DECIDED' ? inArray(schema.editAccessRequests.status, [...DECIDED_STATUSES]) : status ? eq(schema.editAccessRequests.status, status) : undefined,
+    statusFilter,
     before ? lt(schema.editAccessRequests.createdAt, new Date(before)) : undefined,
   ];
   const rows = await db.select({

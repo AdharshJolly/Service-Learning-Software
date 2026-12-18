@@ -111,13 +111,10 @@ export function ChangeRequestsPanel({
               <div className="space-y-4">
                 {selected && <p className="text-sm font-semibold">{selected.name} · {selected.rollNumber}</p>}
                 {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-                {pending ? (
-                  <InlineAlert tone="warning">{selected?.name} already has a pending request. Cancel it in request history before sending another.</InlineAlert>
-                ) : !loaded ? (
-                  <p role="status">Loading destination teams…</p>
-                ) : targets.length === 0 ? (
-                  <p className="text-sm text-foreground-muted">There are no other teams available in this cycle.</p>
-                ) : (
+                {pending && <InlineAlert tone="warning">{selected?.name} already has a pending request. Cancel it in request history before sending another.</InlineAlert>}
+                {!pending && !loaded && <output className="block">Loading destination teams…</output>}
+                {!pending && loaded && targets.length === 0 && <p className="text-sm text-foreground-muted">There are no other teams available in this cycle.</p>}
+                {!pending && loaded && targets.length > 0 && (
                   <form onSubmit={submit} className="space-y-4">
                     <Field label="Move to">
                       <Select ref={targetRef} value={toTeamId} onChange={(e) => setToTeamId(e.target.value)} required disabled={busy} className="[&_option]:bg-surface [&_option]:text-foreground">

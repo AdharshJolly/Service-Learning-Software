@@ -1,4 +1,4 @@
-import { schema, eq, and, isNull, inArray, ne, sql } from '@service-learning/db';
+import { schema, eq, and, isNull, inArray, sql } from '@service-learning/db';
 import { db } from '../db';
 import type { UserRow } from '../sessions';
 
@@ -12,6 +12,7 @@ export async function loadScopedTeams(user: UserRow, scope: 'current' | 'past' =
   const base = db.select({ id: schema.teams.id, name: schema.teams.name, createdAt: schema.teams.createdAt, cycleId: schema.teams.cycleId, cycleName: schema.serviceLearningCycles.name })
     .from(schema.teams).innerJoin(schema.serviceLearningCycles, eq(schema.teams.cycleId, schema.serviceLearningCycles.id));
   // Archived teams are finished or closed (ADR 26): the live overview skips them; reports still include them as records.
+  const cycleStatus = scope === 'past' ? 'COMPLETED' : 'ACTIVE';
   return user.role === 'ADMIN'
     ? await base.where(isNull(schema.teams.archivedAt))
     : await base
@@ -19,7 +20,7 @@ export async function loadScopedTeams(user: UserRow, scope: 'current' | 'past' =
       .innerJoin(schema.facultyProfiles, eq(schema.facultyAssignments.facultyId, schema.facultyProfiles.id))
       .where(and(
         eq(schema.facultyProfiles.userId, user.id), isNull(schema.teams.archivedAt),
-        scope === 'past' ? eq(schema.serviceLearningCycles.status, 'COMPLETED') : eq(schema.serviceLearningCycles.status, 'ACTIVE'),
+        eq(schema.serviceLearningCycles.status, cycleStatus),
       ));
 }
 

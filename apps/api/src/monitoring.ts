@@ -14,7 +14,7 @@ import type { ValidationHook } from './shared/validation-hook';
 
 /** Sentence-case label for a project status enum in activity text, e.g. IN_PROGRESS -> "In progress". */
 const projectStatusLabel = (s: string): string => {
-  const words = s.toLowerCase().replace(/_/g, ' ');
+  const words = s.toLowerCase().replaceAll('_', ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 

@@ -238,7 +238,7 @@ export function AudioRecorderPanel({ visitId, onBack, onUploaded }: Readonly<{
       <h3 ref={headingRef} tabIndex={-1} className="text-h3">Record audio</h3>
       {result ? (
         <form className="space-y-4" onSubmit={upload}>
-          {preview && <audio src={preview} controls aria-label="Recorded audio preview" className="w-full" />}
+          {preview && <audio src={preview} controls aria-label="Recorded audio preview" className="w-full"><track kind="captions" /></audio>}
           <p className="text-sm text-foreground-muted">{formatDuration(result.seconds)} recorded · {formatBytes(result.file.size)}</p>
           <Field label="Caption" optional>
             <Input value={caption} onChange={(event) => setCaption(event.target.value)} maxLength={1000} disabled={uploading} placeholder="What does this show?" />

@@ -12,7 +12,7 @@ import type { EvidenceKind, EvidenceMimeType } from '@service-learning/validatio
 export type SniffedFile = { mimeType: EvidenceMimeType; type: EvidenceKind };
 
 const startsWith = (b: Uint8Array, sig: number[], offset = 0) => sig.every((v, i) => b[offset + i] === v);
-const ascii = (b: Uint8Array, start: number, end: number) => String.fromCharCode(...b.subarray(start, end));
+const ascii = (b: Uint8Array, start: number, end: number) => String.fromCodePoint(...b.subarray(start, end));
 const u32 = (b: Uint8Array, p: number) => ((b[p]! << 24) >>> 0) + (b[p + 1]! << 16) + (b[p + 2]! << 8) + b[p + 3]!;
 
 function pick(candidates: EvidenceMimeType[], declared: string | undefined): SniffedFile {
@@ -69,25 +69,34 @@ function* ebmlChildren(b: Uint8Array, start: number, end: number) {
   }
 }
 
+function trackKinds(b: Uint8Array, tracks: { data: number; end: number }): Tracks {
+  const found: Tracks = { video: false, audio: false };
+  for (const entry of ebmlChildren(b, tracks.data, tracks.end)) {
+    if (entry.id !== TRACK_ENTRY) continue;
+    for (const field of ebmlChildren(b, entry.data, entry.end)) {
+      if (field.id !== TRACK_TYPE || field.end - field.data !== 1) continue;
+      if (b[field.data] === 1) found.video = true;
+      if (b[field.data] === 2) found.audio = true;
+    }
+  }
+  return found;
+}
+
+/** The Tracks element of the first Segment, or null when media data comes first or there is no Segment. */
+function findTracksElement(b: Uint8Array, segment: { data: number; end: number }) {
+  for (const child of ebmlChildren(b, segment.data, segment.end)) {
+    if (child.id === CLUSTER) return null; // tracks always precede the media data
+    if (child.id === TRACKS) return child;
+  }
+  return null;
+}
+
 export function webmTracks(b: Uint8Array): Tracks | null {
   for (const top of ebmlChildren(b, 0, b.length)) {
     if (top.id === EBML_HEADER) continue;
     if (top.id !== SEGMENT) return null;
-    for (const child of ebmlChildren(b, top.data, top.end)) {
-      if (child.id === CLUSTER) return null; // tracks always precede the media data
-      if (child.id !== TRACKS) continue;
-      const found: Tracks = { video: false, audio: false };
-      for (const entry of ebmlChildren(b, child.data, child.end)) {
-        if (entry.id !== TRACK_ENTRY) continue;
-        for (const field of ebmlChildren(b, entry.data, entry.end)) {
-          if (field.id !== TRACK_TYPE || field.end - field.data !== 1) continue;
-          if (b[field.data] === 1) found.video = true;
-          if (b[field.data] === 2) found.audio = true;
-        }
-      }
-      return found;
-    }
-    return null;
+    const tracks = findTracksElement(b, top);
+    return tracks ? trackKinds(b, tracks) : null;
   }
   return null;
 }
@@ -162,50 +171,71 @@ const MAX_COMPATIBLE_BRANDS = 64;
 /** QuickTime files written without an ftyp box start straight with one of these atoms. */
 const QUICKTIME_LEADING_ATOMS = new Set(['moov', 'mdat', 'wide', 'free', 'skip', 'pnot']);
 
-export function sniffEvidenceFile(b: Uint8Array, declaredType?: string): SniffedFile | null {
-  if (b.length >= 3 && startsWith(b, [0xff, 0xd8, 0xff])) return fixed('image/jpeg');
-  if (b.length >= 8 && startsWith(b, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return fixed('image/png');
-  if (b.length >= 12 && startsWith(b, [0x52, 0x49, 0x46, 0x46])) {
-    // RIFF <size> WEBP | WAVE
-    if (startsWith(b, [0x57, 0x45, 0x42, 0x50], 8)) return fixed('image/webp');
-    if (startsWith(b, [0x57, 0x41, 0x56, 0x45], 8)) return fixed('audio/wav');
-    return null;
-  }
-  if (b.length >= 5 && startsWith(b, [0x25, 0x50, 0x44, 0x46, 0x2d])) return fixed('application/pdf');
-  // EBML header (Matroska/WebM): the DocType sits in the first few dozen bytes; the tracks decide the kind.
-  if (b.length >= 4 && startsWith(b, [0x1a, 0x45, 0xdf, 0xa3])) {
-    const head = ascii(b, 4, Math.min(b.length, 64));
-    if (!head.includes('webm') && !head.includes('matroska')) return null;
-    const tracks = webmTracks(b);
-    if (tracks?.video) return fixed('video/webm');
-    if (tracks?.audio) return fixed('audio/webm');
-    return pick(['video/webm', 'audio/webm'], declaredType);
-  }
-  // ISO base media (MP4, M4A, MOV): <size> "ftyp" <major brand> <minor version> <compatible brands...>
-  if (b.length >= 12 && startsWith(b, [0x66, 0x74, 0x79, 0x70], 4)) {
-    const size = u32(b, 0);
-    if (size < 16 || size > b.length || size % 4 !== 0) return null;
-    const major = ascii(b, 8, 12);
-    if (IMAGE_BRANDS.has(major)) return null;
-    // Real ftyp boxes list a handful of brands; cap the scan so a huge declared box cannot cost a loop over the whole file.
-    let media = MEDIA_BRANDS.has(major);
-    const end = Math.min(size, 16 + 4 * MAX_COMPATIBLE_BRANDS);
-    for (let p = 16; !media && p + 4 <= end; p += 4) media = MEDIA_BRANDS.has(ascii(b, p, p + 4));
-    if (!media) return null;
-    if (major === 'M4A ' || major === 'M4B ') return fixed('audio/mp4');
-    return isoMedia(b, declaredType, major === 'qt  ');
-  }
-  // Older QuickTime files have no ftyp box: accept them only when a movie header is present.
-  if (b.length >= 8 && QUICKTIME_LEADING_ATOMS.has(ascii(b, 4, 8))) {
-    const first = u32(b, 0);
-    if ((first === 0 || first === 1 || first >= 8) && isoTracks(b)) return isoMedia(b, declaredType, true);
-    return null;
-  }
-  if (b.length >= 4 && startsWith(b, [0x4f, 0x67, 0x67, 0x53])) return fixed('audio/ogg'); // "OggS"
-  // MP3: an ID3v2 tag, or a bare MPEG audio frame sync with a valid (non-reserved) layer.
+function sniffRiff(b: Uint8Array): SniffedFile | null {
+  // RIFF <size> WEBP | WAVE
+  if (startsWith(b, [0x57, 0x45, 0x42, 0x50], 8)) return fixed('image/webp');
+  if (startsWith(b, [0x57, 0x41, 0x56, 0x45], 8)) return fixed('audio/wav');
+  return null;
+}
+
+/** EBML header (Matroska/WebM): the DocType sits in the first few dozen bytes; the tracks decide the kind. */
+function sniffEbml(b: Uint8Array, declaredType?: string): SniffedFile | null {
+  const head = ascii(b, 4, Math.min(b.length, 64));
+  if (!head.includes('webm') && !head.includes('matroska')) return null;
+  const tracks = webmTracks(b);
+  if (tracks?.video) return fixed('video/webm');
+  if (tracks?.audio) return fixed('audio/webm');
+  return pick(['video/webm', 'audio/webm'], declaredType);
+}
+
+/** Whether the ftyp brands mark a sound or movie file. Capped so a huge declared box cannot cost a loop over the whole file. */
+function hasMediaBrand(b: Uint8Array, size: number, major: string): boolean {
+  if (MEDIA_BRANDS.has(major)) return true;
+  const end = Math.min(size, 16 + 4 * MAX_COMPATIBLE_BRANDS);
+  for (let p = 16; p + 4 <= end; p += 4) if (MEDIA_BRANDS.has(ascii(b, p, p + 4))) return true;
+  return false;
+}
+
+/** ISO base media (MP4, M4A, MOV): <size> "ftyp" <major brand> <minor version> <compatible brands...> */
+function sniffFtyp(b: Uint8Array, declaredType?: string): SniffedFile | null {
+  const size = u32(b, 0);
+  if (size < 16 || size > b.length || size % 4 !== 0) return null;
+  const major = ascii(b, 8, 12);
+  if (IMAGE_BRANDS.has(major) || !hasMediaBrand(b, size, major)) return null;
+  if (major === 'M4A ' || major === 'M4B ') return fixed('audio/mp4');
+  return isoMedia(b, declaredType, major === 'qt  ');
+}
+
+/** Older QuickTime files have no ftyp box: accept them only when a movie header is present. */
+function sniffBareQuickTime(b: Uint8Array, declaredType?: string): SniffedFile | null {
+  const first = u32(b, 0);
+  if ((first === 0 || first === 1 || first >= 8) && isoTracks(b)) return isoMedia(b, declaredType, true);
+  return null;
+}
+
+/** MP3: an ID3v2 tag, or a bare MPEG audio frame sync with a valid (non-reserved) layer. */
+function sniffMp3(b: Uint8Array): SniffedFile | null {
   if (b.length >= 3 && startsWith(b, [0x49, 0x44, 0x33])) return fixed('audio/mpeg');
   if (b.length >= 2 && b[0] === 0xff && (b[1]! & 0xe0) === 0xe0 && (b[1]! & 0x06) !== 0) return fixed('audio/mpeg');
   return null;
+}
+
+/** Formats identified by their leading bytes alone. */
+const FIXED_SIGNATURES: [number[], EvidenceMimeType][] = [
+  [[0xff, 0xd8, 0xff], 'image/jpeg'],
+  [[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'image/png'],
+  [[0x25, 0x50, 0x44, 0x46, 0x2d], 'application/pdf'],
+  [[0x4f, 0x67, 0x67, 0x53], 'audio/ogg'], // "OggS"
+];
+
+export function sniffEvidenceFile(b: Uint8Array, declaredType?: string): SniffedFile | null {
+  const known = FIXED_SIGNATURES.find(([bytes]) => b.length >= bytes.length && startsWith(b, bytes));
+  if (known) return fixed(known[1]);
+  if (b.length >= 12 && startsWith(b, [0x52, 0x49, 0x46, 0x46])) return sniffRiff(b);
+  if (b.length >= 4 && startsWith(b, [0x1a, 0x45, 0xdf, 0xa3])) return sniffEbml(b, declaredType);
+  if (b.length >= 12 && startsWith(b, [0x66, 0x74, 0x79, 0x70], 4)) return sniffFtyp(b, declaredType);
+  if (b.length >= 8 && QUICKTIME_LEADING_ATOMS.has(ascii(b, 4, 8))) return sniffBareQuickTime(b, declaredType);
+  return sniffMp3(b);
 }
 
 /** Containers that can hold sound or picture: the declared audio/video half is only a label. */

@@ -24,6 +24,27 @@ function notificationIcon(type: string) {
 const limit = 100;
 const date = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
+function matchesFilter(n: { readAt?: string | null; type: Parameters<typeof notificationNeedsAction>[0] }, filter: string, role: Role): boolean {
+  if (filter === 'All') return true;
+  return filter === 'Unread' ? !n.readAt : notificationNeedsAction(n.type, role);
+}
+
+function emptyText(hasMore: boolean, filter: string): string {
+  if (hasMore) return 'No matches in the loaded history.';
+  if (filter === 'Unread') return 'All caught up.';
+  return filter === 'All' ? 'No notifications yet.' : 'No actions needed.';
+}
+
+function selectLabel(count: number, total: number): string {
+  if (count) return 'Clear selection';
+  return total > limit ? 'Select first 100' : 'Select all shown';
+}
+
+function moreLabel(moreError: boolean, loadingMore: boolean): string {
+  if (moreError) return 'Retry older notifications';
+  return loadingMore ? 'Loading...' : 'Load older notifications';
+}
+
 export function NotificationHistory({ role }: Readonly<{ role: Role }>) {
   const state = useNotifications();
   const [filter, setFilter] = useState('All');
@@ -33,7 +54,7 @@ export function NotificationHistory({ role }: Readonly<{ role: Role }>) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const filters = role === 'ADMIN' ? ['All', 'Unread'] : ['All', 'Unread', 'Action needed'];
-  const rows = state.items.filter(n => filter === 'All' || (filter === 'Unread' ? !n.readAt : notificationNeedsAction(n.type, role)));
+  const rows = state.items.filter(n => matchesFilter(n, filter, role));
   const selected = rows.filter(n => selection.includes(n.id));
   const count = selected.length;
   const ready = state.load === 'ready';
@@ -44,7 +65,7 @@ export function NotificationHistory({ role }: Readonly<{ role: Role }>) {
     setNotice('');
     try {
       if (action === 'all') {
-        if (await inbox.markAllRead() === false) throw new Error();
+        if (await inbox.markAllRead() === false) throw new Error('Could not mark all notifications as read.');
       } else {
         await inbox.bulk(action, selected.map(n => n.id));
       }
@@ -77,7 +98,7 @@ export function NotificationHistory({ role }: Readonly<{ role: Role }>) {
         {ready && rows.length > 0 && (
           <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-b-lg border-b border-border bg-surface px-3 py-2">
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setSelection(count ? [] : rows.slice(0, limit).map(n => n.id))}>
-              {count ? 'Clear selection' : rows.length > limit ? 'Select first 100' : 'Select all shown'}
+              {selectLabel(count, rows.length)}
             </Button>
             <span className="mr-auto text-caption text-foreground-muted">{count ? `${count} selected` : `${rows.length} shown`}</span>
             {!!count && <>
@@ -88,14 +109,14 @@ export function NotificationHistory({ role }: Readonly<{ role: Role }>) {
             </>}
           </div>
         )}
-        <p role="status" className="text-center text-foreground-muted empty:hidden p-3">{notice}</p>
+        <output className="block text-center text-foreground-muted empty:hidden p-3">{notice}</output>
         {error && !confirm && <p role="alert" className="p-3 text-danger-text">{error}</p>}
         {!ready && <div className="p-6 text-center">{state.load === 'error'
           ? <Button variant="outline" onClick={() => inbox.retry()}>Could not load notifications. Retry</Button>
           : 'Loading notifications...'}</div>}
         {ready && !rows.length && <div className="p-8 text-center text-foreground-muted">
           <PortalIcon name="bell" className="mx-auto mb-3 size-8" />
-          {state.nextCursor ? 'No matches in the loaded history.' : filter === 'Unread' ? 'All caught up.' : filter === 'All' ? 'No notifications yet.' : 'No actions needed.'}
+          {emptyText(Boolean(state.nextCursor), filter)}
         </div>}
         <ul className="divide-y divide-border">
           {rows.map(n => {
@@ -125,7 +146,7 @@ export function NotificationHistory({ role }: Readonly<{ role: Role }>) {
         </ul>
         {state.nextCursor && <div className="p-4 text-center">
           <Button variant="outline" disabled={busy || state.loadingMore} onClick={() => inbox.loadMore()}>
-            {state.moreError ? 'Retry older notifications' : state.loadingMore ? 'Loading...' : 'Load older notifications'}
+            {moreLabel(Boolean(state.moreError), Boolean(state.loadingMore))}
           </Button>
         </div>}
       </section>

@@ -35,13 +35,10 @@ export function SavedReports({ teamId, testId, title = 'Student-generated report
   return (
     <div data-testid={testId}>
       <Section title={title}>
-        {failed ? (
-          <ErrorState minHeight="min-h-32" message="We couldn't load the saved reports." onRetry={() => { setFailed(false); setAttempt(attempt + 1); }} />
-        ) : visible === undefined ? (
-          <LoadingState minHeight="min-h-24" message="Loading saved reports…" />
-        ) : visible.length === 0 ? (
-          <p className="text-sm text-foreground-muted">{empty}</p>
-        ) : (
+        {failed && <ErrorState minHeight="min-h-32" message="We couldn't load the saved reports." onRetry={() => { setFailed(false); setAttempt(attempt + 1); }} />}
+        {!failed && visible === undefined && <LoadingState minHeight="min-h-24" message="Loading saved reports…" />}
+        {!failed && visible?.length === 0 && <p className="text-sm text-foreground-muted">{empty}</p>}
+        {!failed && !!visible?.length && (
           <ul className="divide-y divide-border">
             {visible.map(report => (
               <li key={report.id} data-report-id={report.id} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between">

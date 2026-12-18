@@ -4,6 +4,17 @@ import { PortalIcon } from '@/components/ui/portal-icon';
 import { useEffect, useState } from 'react';
 import { QUEUE_CHANGED, syncStudentWork } from '@/lib/offline-student';
 
+function runSync(userId: string) {
+  const sync = () => syncStudentWork(userId);
+  return navigator.locks ? navigator.locks.request('sl-sync-' + userId, sync) : sync();
+}
+
+function syncMessage(count: number, error: string, online: boolean, pending: boolean): string {
+  if (count) return error || `Saved on this device. ${count} pending. Uploads resume automatically when connected.`;
+  if (!online) return 'Offline. You can still save visits, evidence and weekly reports here.';
+  return pending ? 'All pending work synced.' : '';
+}
+
 export function StudentSync({ userId }: Readonly<{ userId: string }>) {
   const [message, setMessage] = useState('');
   useEffect(() => {
@@ -17,20 +28,12 @@ export function StudentSync({ userId }: Readonly<{ userId: string }>) {
       running = true;
       window.clearTimeout(timer);
       try {
-        const sync = () => syncStudentWork(userId);
-        const { count, error } = navigator.locks
-          ? await navigator.locks.request('sl-sync-' + userId, sync)
-          : await sync();
+        const { count, error } = await runSync(userId);
         if (stopped) return;
-        if (count) {
-          setMessage(error || `Saved on this device. ${count} pending. Uploads resume automatically when connected.`);
-          if (navigator.onLine && !error) timer = window.setTimeout(refresh, 15000);
-        } else if (!navigator.onLine) {
-          setMessage('Offline. You can still save visits, evidence and weekly reports here.');
-        } else {
-          setMessage(pending ? 'All pending work synced.' : '');
-          if (pending) timer = window.setTimeout(() => setMessage(''), 4000);
-        }
+        const online = navigator.onLine;
+        setMessage(syncMessage(count, error, online, pending));
+        if (count && online && !error) timer = window.setTimeout(refresh, 15000);
+        else if (!count && online && pending) timer = window.setTimeout(() => setMessage(''), 4000);
         pending = count > 0;
       } catch {
         if (stopped) return;
@@ -55,7 +58,7 @@ export function StudentSync({ userId }: Readonly<{ userId: string }>) {
       events.forEach(name => window.removeEventListener(name, refresh));
     };
   }, [userId]);
-  return message ? <p role="status" className="mb-4 flex items-center gap-3 rounded-lg bg-selected px-4 py-3 text-sm text-primary-text">
+  return message ? <output className="mb-4 flex items-center gap-3 rounded-lg bg-selected px-4 py-3 text-sm text-primary-text">
     <PortalIcon name="requests" />{message}
-  </p> : null;
+  </output> : null;
 }
