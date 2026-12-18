@@ -32,6 +32,11 @@ vi.mock('next/link', () => ({
     <a href={href} {...rest}>{children}</a>
   ),
 }));
+const { pending } = vi.hoisted(() => ({ pending: vi.fn() }));
+vi.mock('@/lib/offline-student', async (orig) => ({
+  ...(await orig<typeof import('@/lib/offline-student')>()),
+  readPendingStudentVisits: pending,
+}));
 vi.mock('@/components/field-work/geotag-camera', () => ({
   GeotagCamera: () => <div data-testid="camera" />,
 }));
@@ -85,6 +90,7 @@ function setup(d: unknown = detail()) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  pending.mockResolvedValue([]);
   window.location.hash = '';
 });
 
@@ -93,6 +99,30 @@ afterEach(() => {
 });
 
 describe('StudentVisitDetailPage', () => {
+  it('shows how many photos are saved on this device and not uploaded yet', async () => {
+    pending.mockResolvedValue([{ id: 'other', projectId: 'p1', title: 'x', pendingPhotos: 9 }, { id: 'v1', projectId: 'p1', title: 'x', pendingPhotos: 2 }]);
+    setup();
+    render(<StudentVisitDetailPage />);
+    expect(await screen.findByTestId('queued-uploads')).toHaveTextContent('2 photos');
+  });
+
+  it('uses the singular for one queued photo', async () => {
+    pending.mockResolvedValue([{ id: 'v1', projectId: 'p1', title: 'x', pendingPhotos: 1 }]);
+    setup();
+    render(<StudentVisitDetailPage />);
+    expect(await screen.findByTestId('queued-uploads')).toHaveTextContent('1 photo');
+    expect(screen.getByTestId('queued-uploads')).not.toHaveTextContent('1 photos');
+  });
+
+  it('hides the notice when nothing is queued or the lookup fails', async () => {
+    pending.mockRejectedValue(new Error('idb'));
+    setup();
+    render(<StudentVisitDetailPage />);
+    await screen.findByRole('heading', { name: 'Baseline survey', level: 1 });
+    await waitFor(() => expect(pending).toHaveBeenCalled());
+    expect(screen.queryByTestId('queued-uploads')).not.toBeInTheDocument();
+  });
+
   it('shows the visit, its community and the empty evidence list', async () => {
     setup();
     render(<StudentVisitDetailPage />);

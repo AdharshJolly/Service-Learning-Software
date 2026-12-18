@@ -21,7 +21,7 @@ const STATUS_BADGE: Record<TeamChangeStatus, 'warning' | 'success' | 'danger' | 
   PENDING: 'warning', APPROVED: 'success', REJECTED: 'danger', CANCELLED: 'neutral',
 };
 
-function RequestCard({ r, onDone }: Readonly<{ r: TeamChangeRequestRow; onDone: () => void }>) {
+function RequestCard({ r, onDone, tabParam }: Readonly<{ r: TeamChangeRequestRow; onDone: () => void; tabParam: string }>) {
   const [note, setNote] = useState('');
   const [rejecting, setRejecting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -59,13 +59,14 @@ function RequestCard({ r, onDone }: Readonly<{ r: TeamChangeRequestRow; onDone: 
         <dl className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_minmax(0,1.4fr)]">
           <div className="min-w-0 rounded-lg bg-surface-sunken p-3">
             <dt className="text-caption text-foreground-muted">From team</dt>
-            <dd><Link href={`/admin/teams/${r.fromTeam.id}`} className="inline-flex min-h-11 items-center break-words font-semibold text-primary-text hover:underline">{r.fromTeam.name}</Link></dd>
+            <dd><Link href={`/admin/teams/${r.fromTeam.id}?from=team-requests&tab=${tabParam}`} className="inline-flex min-h-11 items-center break-words font-semibold text-primary-text hover:underline">{r.fromTeam.name}</Link></dd>
           </div>
           <div aria-hidden="true" className="hidden items-center text-foreground-muted lg:flex"><ArrowRight className="size-4" /></div>
           <div className="min-w-0 rounded-lg bg-surface-sunken p-3">
             <dt className="text-caption text-foreground-muted">Destination team</dt>
-            <dd><Link href={`/admin/teams/${r.toTeam.id}`} className="inline-flex min-h-11 items-center break-words font-semibold text-primary-text hover:underline">{r.toTeam.name}</Link></dd>
-            <dd className="text-caption text-foreground-muted">{capacity.size} of {capacity.max} places filled · {available} available now</dd>
+            <dd><Link href={`/admin/teams/${r.toTeam.id}?from=team-requests&tab=${tabParam}`} className="inline-flex min-h-11 items-center break-words font-semibold text-primary-text hover:underline">{r.toTeam.name}</Link></dd>
+            <dd className="text-caption text-foreground-muted" data-testid={`capacity-${r.id}`}>{capacity.size} of {capacity.max} places filled · {available} available now</dd>
+            {pending && <dd className="text-caption text-foreground-muted">After approval: {r.toTeam.name} {Math.min(capacity.size + 1, capacity.max + 1)} of {capacity.max}{capacity.size + 1 > capacity.max ? ' (over limit)' : ''}</dd>}
           </div>
           <div className="min-w-0 rounded-lg bg-surface-sunken p-3">
             <dt className="text-caption font-medium">Reason</dt>
@@ -104,6 +105,20 @@ export default function TeamRequestsPage() {
   const [error, setError] = useState('');
   const latestRequest = useRef(0);
   const currentTab = useRef(tab);
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!restored.current) {
+      restored.current = true;
+      if (new URLSearchParams(globalThis.location.search).get('tab') === 'history') {
+        currentTab.current = 'HISTORY';
+        setTab('HISTORY');
+        return;
+      }
+    }
+    const url = new URL(globalThis.location.href);
+    url.searchParams.set('tab', tab === 'PENDING' ? 'pending' : 'history');
+    globalThis.history.replaceState(null, '', url);
+  }, [tab]);
 
   const load = useCallback(async () => {
     if (currentTab.current !== tab) return;
@@ -132,7 +147,7 @@ export default function TeamRequestsPage() {
       <EmptyState title={tab === 'PENDING' ? 'No pending requests' : 'No decided requests yet'} description="When faculty ask to move a student, the request appears here for you to approve or reject." />
     );
   } else {
-    requestList = <ul className="space-y-4">{requests.map((r) => <RequestCard key={r.id} r={r} onDone={load} />)}</ul>;
+    requestList = <ul className="space-y-4">{requests.map((r) => <RequestCard key={r.id} r={r} onDone={load} tabParam={tab === 'PENDING' ? 'pending' : 'history'} />)}</ul>;
   }
 
   return (

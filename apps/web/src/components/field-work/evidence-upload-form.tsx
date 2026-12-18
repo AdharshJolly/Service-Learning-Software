@@ -47,6 +47,7 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
   if (busy) submitLabel = 'Uploading…';
   else if (canRetry) submitLabel = 'Retry upload';
   const [uploadedFile, setUploadedFile] = useState<string | null>(null);
+  const [queuedFile, setQueuedFile] = useState<string | null>(null);
   const [missingCoordinate, setMissingCoordinate] = useState<'latitude' | 'longitude' | null>(null);
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
@@ -124,6 +125,7 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
     setError(null);
     setCanRetry(false);
     setUploadedFile(null);
+    setQueuedFile(null);
     let evidence: EvidenceItem;
     try {
       const result = await attachEvidence(visitId, file, {
@@ -136,6 +138,7 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
         setLat(''); setLng(''); setSource('MANUAL'); setCapturedAt(null);
         setBusy(false);
         setUploaded(true);
+        setQueuedFile(file.name);
         return;
       }
       evidence = result.evidence;
@@ -204,6 +207,7 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
         </fieldset>
 
         {error && <InlineAlert tone="danger">{error}</InlineAlert>}
+        {queuedFile && <output className="block break-words text-sm text-warning-text">Saved {queuedFile} on this device. It is not uploaded yet and will send when you are back online.</output>}
         {uploadedFile && <output className="block break-words text-sm text-success-text">Uploaded {uploadedFile}.</output>}
         <div className="flex flex-wrap gap-3">
           <Button type="submit" loading={busy} disabled={busy}>{submitLabel}</Button>

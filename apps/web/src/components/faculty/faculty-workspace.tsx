@@ -34,6 +34,12 @@ type QueueFilter = 'all' | 'faculty' | 'follow-up';
 
 const itemsNeedAttention = (n: number) => `${n} ${n === 1 ? 'item needs' : 'items need'} attention`;
 
+/** A team can have several items; naming the team count lets the list reconcile with the "teams needing attention" figure. */
+function attentionSummary(items: { teamId: string }[]): string {
+  const teams = new Set(items.map((item) => item.teamId)).size;
+  return teams < items.length ? `${itemsNeedAttention(items.length)} across ${teams} ${teams === 1 ? 'team' : 'teams'}` : itemsNeedAttention(items.length);
+}
+
 const VIEW = {
   dashboard: { title: 'Faculty dashboard', description: 'Review submissions and keep track of your assigned teams.' },
   reviews: { title: 'Review queue', description: 'Find proposals and weekly updates that need a decision, or check what teams still owe.' },
@@ -118,7 +124,7 @@ function AttentionPanel({ dashboard, attention, queue, queueItems, visibleQueue,
   const facultyItems = { length: facultyCount };
   const followUpItems = { length: followUpCount };
                 return (<div data-testid="overview-attention" className={cn('rounded-2xl border bg-surface p-4 sm:p-5', dashboard ? 'border-primary/25 shadow-elev-1' : 'border-border shadow-elev-1')}>
-                <Section icon="attention" id="attention" title="Needs attention" description={attention.length ? itemsNeedAttention(attention.length) : undefined} actions={attention.length ? (
+                <Section icon="attention" id="attention" title="Needs attention" description={attention.length ? attentionSummary(attention) : undefined} actions={attention.length ? (
                   <Select aria-label="Filter attention items" value={queue} onChange={(event) => selectQueue(event.target.value as QueueFilter)} className="max-w-full sm:w-56">
                     <option value="all">All items ({attention.length})</option>
                     <option value="faculty">Faculty action ({facultyItems.length})</option>

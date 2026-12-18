@@ -477,6 +477,36 @@ function useSectionFocus(data: TeamMonitoring | null, location: { anchor: string
   return { anchor, activeSection };
 }
 
+type NextReview = { teamId: string; teamName: string; weekNumber: number | null; remaining: number };
+
+/** The next weekly update waiting for this faculty member, looked up after a decision so they can keep reviewing. */
+async function findNextReview(): Promise<NextReview | null> {
+  try {
+    const { attention } = await api.getFacultyOverview();
+    const pending = attention.filter((a) => a.code === 'WEEKLY_UPDATE_UNREVIEWED');
+    const next = pending[0];
+    return next ? { teamId: next.teamId, teamName: next.teamName, weekNumber: next.weekNumber ?? null, remaining: pending.length } : null;
+  } catch {
+    return null; // the decision is saved; a missing shortcut is not worth an error
+  }
+}
+
+function NextReviewNotice({ next, currentTeamId }: Readonly<{ next: NextReview | null; currentTeamId: string }>) {
+  if (!next) return null;
+  const sameTeam = next.teamId === currentTeamId;
+  const href = sameTeam ? facultyAttentionTarget(next.weekNumber) : `/faculty/teams/${next.teamId}${facultyAttentionTarget(next.weekNumber)}`;
+  return (
+    <InlineAlert tone="success" title="Review saved">
+      <span data-testid="next-review">
+        {next.remaining} {next.remaining === 1 ? 'update is' : 'updates are'} still waiting for you.{' '}
+        <a href={href} className="inline-flex min-h-11 items-center font-semibold text-primary-text hover:underline">
+          Next pending review{sameTeam ? '' : `: ${next.teamName}`}<ArrowRight className="ml-1 size-4" aria-hidden="true" />
+        </a>
+      </span>
+    </InlineAlert>
+  );
+}
+
 export default function FacultyTeamMonitoringPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -487,6 +517,7 @@ export default function FacultyTeamMonitoringPage() {
   const [reviewingId, setReviewingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [nextReview, setNextReview] = useState<NextReview | null>(null);
   const [location, setLocation] = useState({ anchor: '', focus: false });
 
   const [rejectingProject, setRejectingProject] = useState(false);
@@ -525,6 +556,7 @@ export default function FacultyTeamMonitoringPage() {
       await api.reviewWeeklyUpdate(updateId, { remarks: fd.get('remarks') as string, status: fd.get('status') as 'REVIEWED' | 'NEEDS_REVISION' });
       setReviewingId(null);
       await load(); // progress, attention items and activity all derive from the server's state
+      setNextReview(await findNextReview());
     } catch (err: unknown) {
       setReviewError(err instanceof Error ? err.message : 'Could not submit the review');
     } finally {
@@ -581,6 +613,8 @@ export default function FacultyTeamMonitoringPage() {
       >
         <Link href="/faculty/reviews" className="inline-flex min-h-11 items-center font-semibold text-primary-text hover:underline">Review queue</Link>
       </PageHeader>
+
+      <NextReviewNotice next={nextReview} currentTeamId={teamId} />
 
       <Tabs value={activeSection} activationMode="manual" onValueChange={showSection}>
         <TabsList aria-label="Team sections" className="grid h-auto grid-cols-2 gap-1 rounded-xl border border-border bg-surface p-1.5 sm:grid-cols-3 lg:grid-cols-6">
