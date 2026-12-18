@@ -6,7 +6,7 @@ import { api, ApiError, type FieldVisit, type FieldVisitDetail } from '@/lib/api
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Breadcrumbs } from '@/components/layout/breadcrumbs';
-import { editVisit, onStudentSync } from '@/lib/offline-student';
+import { editVisit, onStudentSync, QUEUE_CHANGED, readPendingStudentVisits } from '@/lib/offline-student';
 import { formatVisitTime } from '@/lib/datetime';
 import { PageHeader, SectionHeader } from '@/components/layout/page-header';
 import { LoadingState, ErrorState } from '@/components/ui/states';
@@ -14,6 +14,16 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { VisitForm } from '@/components/field-work/visit-form';
 import { EvidenceList } from '@/components/field-work/evidence-list';
 import { EvidenceUploadForm } from '@/components/field-work/evidence-upload-form';
+
+function QueuedUploads({ count }: Readonly<{ count: number }>) {
+  if (count === 0) return null;
+  const noun = count === 1 ? 'photo is' : 'photos are';
+  return (
+    <output data-testid="queued-uploads" className="block rounded-lg border border-dashed border-warning-border bg-warning-subtle p-3 text-sm text-warning-text">
+      {count} {noun} saved on this device and not uploaded yet. {count === 1 ? 'It' : 'They'} will upload automatically when you are back online, and will appear in the list above once confirmed.
+    </output>
+  );
+}
 
 function VisitSummary({ visit }: Readonly<{ visit: FieldVisitDetail['visit'] }>) {
   const author = visit.createdByName ? ` by ${visit.createdByName}` : '';
@@ -44,6 +54,7 @@ export default function StudentVisitDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<{ message: string; denied: boolean } | null>(null);
   const [editing, setEditing] = useState(false);
+  const [queuedPhotos, setQueuedPhotos] = useState(0);
 
   const load = useCallback(async () => {
     setError(null);
@@ -71,6 +82,18 @@ export default function StudentVisitDetailPage() {
   }), [load, params.id]);
 
   const loadedVisitId = data?.visit.id;
+  const loadedVisit = data?.visit;
+  const loadedProjectId = data?.project.id;
+  useEffect(() => {
+    if (!loadedVisit || !loadedProjectId) return;
+    const refresh = () => {
+      void readPendingStudentVisits(loadedProjectId, [loadedVisit]).catch(() => [])
+        .then((items) => setQueuedPhotos(items.find((i) => i.id === loadedVisit.id)?.pendingPhotos ?? 0));
+    };
+    refresh();
+    window.addEventListener(QUEUE_CHANGED, refresh);
+    return () => window.removeEventListener(QUEUE_CHANGED, refresh);
+  }, [loadedVisit, loadedProjectId]);
   useEffect(() => {
     const focusEvidence = () => {
       if (!loadedVisitId || window.location.hash !== '#evidence-heading') return;
@@ -139,6 +162,7 @@ export default function StudentVisitDetailPage() {
             patchVisit((v) => ({ ...v, evidence: v.evidence.filter((e) => e.id !== id) }));
           }}
         />
+        <QueuedUploads count={queuedPhotos} />
         {canRecord && <EvidenceUploadForm visitId={visit.id} onUploaded={(e) => patchVisit((v) => ({ ...v, evidence: [...v.evidence, e] }))} />}
       </section>
     </div>

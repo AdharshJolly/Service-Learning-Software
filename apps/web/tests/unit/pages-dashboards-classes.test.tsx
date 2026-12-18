@@ -19,6 +19,7 @@ const { mockApi, MockApiError, push } = vi.hoisted(() => {
       getTeams: vi.fn(),
       getStudents: vi.fn(),
       getFaculty: vi.fn(),
+      getTeamChangeRequests: vi.fn(),
       getFacultyOverview: vi.fn(),
       getClasses: vi.fn(),
       createClassGroup: vi.fn(),
@@ -65,7 +66,15 @@ describe('AdminDashboard', () => {
     mockApi.getTeams.mockResolvedValue({ teams });
     mockApi.getStudents.mockResolvedValue({ students: [{}, {}, {}] });
     mockApi.getFaculty.mockResolvedValue({ faculty: [{}, {}] });
+    mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [], pendingCount: 0 });
   };
+
+  it('shows the pending team-request count on the review link', async () => {
+    loadOk();
+    mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [], pendingCount: 3 });
+    render(<AdminDashboard />);
+    expect((await screen.findByTestId('pending-requests-count')).textContent).toBe('3 pending');
+  });
 
   it('shows cycles, recent teams and the summary counts', async () => {
     loadOk([team(), team({ id: 't2', name: 'Team Beta', cycleId: 'gone' })]);
@@ -145,6 +154,20 @@ describe('FacultyDashboard', () => {
       },
     ],
     ...over,
+  });
+
+  it('groups the attention count by team when a team has several items', async () => {
+    const item = (teamId: string, code: string) => ({ teamId, teamName: `Team ${teamId}`, projectTitle: null, code, message: 'm', weekNumber: null, since: null });
+    mockApi.getFacultyOverview.mockResolvedValue(overview({ attention: [item('t1', 'NO_PROJECT'), item('t1', 'WEEKLY_UPDATE_MISSING'), item('t2', 'NO_PROJECT')] }));
+    render(<FacultyDashboard />);
+    expect(await screen.findByText('3 items need attention across 2 teams')).toBeInTheDocument();
+  });
+
+  it('says "across 1 team" when every item belongs to one team', async () => {
+    const item = (code: string) => ({ teamId: 't1', teamName: 'Team t1', projectTitle: null, code, message: 'm', weekNumber: null, since: null });
+    mockApi.getFacultyOverview.mockResolvedValue(overview({ attention: [item('NO_PROJECT'), item('WEEKLY_UPDATE_MISSING')] }));
+    render(<FacultyDashboard />);
+    expect(await screen.findByText('2 items need attention across 1 team')).toBeInTheDocument();
   });
 
   it('shows attention items, teams and summary stats', async () => {

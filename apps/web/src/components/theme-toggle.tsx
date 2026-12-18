@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 /** `className` lets a dark surface (the landing hero) recolour the icon; defaults to the foreground colour. */
-export function ThemeToggle({ className }: { className?: string }) {
+export function ThemeToggle({ className }: Readonly<{ className?: string }>) {
   const { resolvedTheme, setTheme } = useTheme();
 
   const [mounted, setMounted] = React.useState(false);

@@ -57,6 +57,7 @@ function makeRequest(over: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  globalThis.history.replaceState(null, '', '/');
 });
 
 describe('AdminSettingsPage', () => {
@@ -216,6 +217,40 @@ describe('TeamRequestsPage', () => {
     expect(screen.queryByTestId('request-p')).toBeNull();
     expect(screen.getByText('Rejected')).toBeTruthy();
     expect(screen.getByText('Not now')).toBeTruthy();
+  });
+
+  it('restores the History tab from the URL and keeps it in team links', async () => {
+    globalThis.history.replaceState(null, '', '/admin/team-requests?tab=history');
+    mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [makeRequest({ id: 'd', status: 'APPROVED', decidedAt: '2026-01-02T00:00:00Z' })], pendingCount: 0 });
+    render(<TeamRequestsPage />);
+    expect(await screen.findByTestId('request-d')).toBeTruthy();
+    const link = screen.getAllByRole('link').find((a) => a.getAttribute('href')?.includes('/admin/teams/'));
+    expect(link?.getAttribute('href')).toContain('tab=history');
+  });
+
+  it('shows capacity and the size after approval, linking with the pending tab', async () => {
+    mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [makeRequest()], pendingCount: 1 });
+    render(<TeamRequestsPage />);
+    expect(await screen.findByTestId('capacity-r1')).toHaveTextContent('3 of 6 places filled');
+    expect(screen.getByText('After approval: Beta 4 of 6')).toBeTruthy();
+    expect(screen.queryByText(/over limit/)).toBeNull();
+    const link = screen.getAllByRole('link').find((a) => a.getAttribute('href')?.includes('/admin/teams/'));
+    expect(link?.getAttribute('href')).toContain('tab=pending');
+  });
+
+  it('flags an approval that would put the team over its limit', async () => {
+    const full = { ...fill, size: 6, full: true };
+    mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [makeRequest({ toTeam: { id: 't2', name: 'Beta', fill: full } })], pendingCount: 1 });
+    render(<TeamRequestsPage />);
+    expect(await screen.findByText('After approval: Beta 7 of 6 (over limit)')).toBeTruthy();
+  });
+
+  it('does not project a size for decided requests', async () => {
+    globalThis.history.replaceState(null, '', '/admin/team-requests?tab=history');
+    mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [makeRequest({ id: 'd', status: 'REJECTED', decidedAt: '2026-01-02T00:00:00Z' })], pendingCount: 0 });
+    render(<TeamRequestsPage />);
+    await screen.findByTestId('request-d');
+    expect(screen.queryByText(/After approval/)).toBeNull();
   });
 
   it('shows a load error with retry', async () => {

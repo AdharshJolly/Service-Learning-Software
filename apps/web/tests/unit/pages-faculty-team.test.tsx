@@ -11,7 +11,7 @@ const { mockApi, MockApiError, push } = vi.hoisted(() => {
     }
   }
   return {
-    mockApi: { getTeamMonitoring: vi.fn(), reviewWeeklyUpdate: vi.fn(), updateProjectStatus: vi.fn() },
+    mockApi: { getTeamMonitoring: vi.fn(), reviewWeeklyUpdate: vi.fn(), updateProjectStatus: vi.fn(), getFacultyOverview: vi.fn() },
     MockApiError,
     push: vi.fn(),
   };
@@ -313,6 +313,57 @@ describe('FacultyTeamMonitoringPage', () => {
       expect(mockApi.reviewWeeklyUpdate).toHaveBeenCalledWith('u9', { remarks: 'Nice work', status: 'REVIEWED' }),
     );
     await waitFor(() => expect(mockApi.getTeamMonitoring).toHaveBeenCalledTimes(2));
+  });
+
+  async function submitReview() {
+    mockApi.getTeamMonitoring.mockResolvedValue(reviewable());
+    mockApi.reviewWeeklyUpdate.mockResolvedValue({});
+    const user = userEvent.setup();
+    renderPage('weekly-progress');
+    await user.click(await screen.findByRole('button', { name: 'Review' }));
+    await user.type(screen.getByPlaceholderText(/constructive feedback/), 'Nice work');
+    await user.click(screen.getByRole('button', { name: 'Submit review' }));
+  }
+  const pendingItem = (teamId: string, teamName: string, weekNumber: number | null) => ({
+    teamId, teamName, weekNumber, code: 'WEEKLY_UPDATE_UNREVIEWED', message: 'waiting', projectTitle: null, since: null,
+  });
+
+  it('offers the next pending review on another team after a decision', async () => {
+    mockApi.getFacultyOverview.mockResolvedValue({
+      attention: [
+        pendingItem('t9', 'Team Nine', 4),
+        pendingItem('t1', 'Team One', 2),
+        { teamId: 't3', teamName: 'Other', code: 'NO_PROJECT', message: 'x', weekNumber: null, projectTitle: null, since: null },
+      ],
+    });
+    await submitReview();
+    const notice = await screen.findByTestId('next-review');
+    expect(notice).toHaveTextContent('2 updates are still waiting for you.');
+    expect(screen.getByRole('link', { name: /Next pending review: Team Nine/ })).toHaveAttribute('href', '/faculty/teams/t9#week-4');
+  });
+
+  it('points at the same team without repeating its name', async () => {
+    mockApi.getFacultyOverview.mockResolvedValue({ attention: [pendingItem('t1', 'Team One', 3)] });
+    await submitReview();
+    expect(await screen.findByTestId('next-review')).toHaveTextContent('1 update is still waiting for you.');
+    const link = screen.getByRole('link', { name: /Next pending review/ });
+    expect(link).toHaveAttribute('href', '#week-3');
+    expect(link).not.toHaveTextContent('Team One');
+  });
+
+  it('shows no shortcut when nothing else is waiting', async () => {
+    mockApi.getFacultyOverview.mockResolvedValue({ attention: [] });
+    await submitReview();
+    await waitFor(() => expect(mockApi.getFacultyOverview).toHaveBeenCalled());
+    expect(screen.queryByTestId('next-review')).not.toBeInTheDocument();
+  });
+
+  it('still saves the review when the next-review lookup fails', async () => {
+    mockApi.getFacultyOverview.mockRejectedValue(new Error('down'));
+    await submitReview();
+    await waitFor(() => expect(mockApi.getTeamMonitoring).toHaveBeenCalledTimes(2));
+    expect(screen.queryByTestId('next-review')).not.toBeInTheDocument();
+    expect(screen.queryByText(/down/)).not.toBeInTheDocument();
   });
 
   it('shows a review error and lets the reviewer cancel', async () => {

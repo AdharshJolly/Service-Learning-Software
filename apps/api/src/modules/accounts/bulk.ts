@@ -224,7 +224,8 @@ async function resolveBatchGroup(g: BulkSetupInput['group'], cycleId: string): P
 
 /** Adds (never replaces) the faculty's coverage of the batch group, in the team's transaction. A lock per faculty and group keeps overlapping requests from adding it twice. */
 async function grantFacultyCoverage(tx: Tx, cycleId: string, facultyId: string, className: string, groupId: string) {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`coverage:${facultyId}:${groupId}`}))`);
+  const lockKey = `coverage:${facultyId}:${groupId}`;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lockKey}))`);
   const cov = schema.facultyClassAssignments;
   const [have] = await tx.select({ id: cov.id }).from(cov)
     .where(and(eq(cov.cycleId, cycleId), eq(cov.facultyId, facultyId), eq(cov.className, className), eq(cov.groupId, groupId)));

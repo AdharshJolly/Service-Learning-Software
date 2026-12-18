@@ -99,10 +99,10 @@ function EvidenceRow({ item, canDelete, onDelete }: Readonly<{ item: EvidenceIte
         </div>
       </div>
       {previewUrl && item.type === 'VIDEO' && (
-        <video src={previewUrl} controls playsInline aria-label={item.caption || item.fileName} className="max-h-80 w-full max-w-xl rounded-md border border-border bg-background" />
+        <video src={previewUrl} controls playsInline aria-label={item.caption || item.fileName} className="max-h-80 w-full max-w-xl rounded-md border border-border bg-background"><track kind="captions" /></video>
       )}
       {previewUrl && item.type === 'AUDIO' && (
-        <audio src={previewUrl} controls aria-label={item.caption || item.fileName} className="w-full max-w-xl" />
+        <audio src={previewUrl} controls aria-label={item.caption || item.fileName} className="w-full max-w-xl"><track kind="captions" /></audio>
       )}
       {previewUrl && item.type === 'PHOTO' && (
         // eslint-disable-next-line @next/next/no-img-element

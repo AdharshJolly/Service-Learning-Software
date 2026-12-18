@@ -36,6 +36,11 @@ function readOptions(): DirectoryOptions {
   };
 }
 
+function communityLabel(team: FacultyOverviewTeam): string {
+  if (!team.project) return 'Community: n/a';
+  return team.hasCommunity ? 'Community registered' : 'No community yet';
+}
+
 function compareTeams(sort: DirectoryOptions['sort'], a: FacultyOverviewTeam, b: FacultyOverviewTeam) {
   const byName = a.name.localeCompare(b.name, undefined, { numeric: true });
   if (sort === 'name') return byName;
@@ -126,7 +131,7 @@ export function FacultyTeamDirectory({ teams, onClose }: Readonly<{ teams: Facul
                   <div className="min-w-0 space-y-1">
                     {team.project ? <StatusBadge status={team.project.status} showIcon={false} /> : <span className="text-sm text-foreground-muted">No project yet</span>}
                     <p className="text-caption text-foreground-muted" data-testid="team-community">
-                      {team.project ? (team.hasCommunity ? 'Community registered' : 'No community yet') : 'Community: n/a'}
+                      {communityLabel(team)}
                     </p>
                   </div>
                   <div className="min-w-0 space-y-1">
@@ -146,9 +151,9 @@ export function FacultyTeamDirectory({ teams, onClose }: Readonly<{ teams: Facul
             })}
           </ul>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3">
-            <p role="status" className="tabular text-caption text-foreground-muted">
+            <output className="tabular text-caption text-foreground-muted">
               {matches.length === 1 ? '1 matching team' : `Showing ${offset + 1}–${offset + visible.length} of ${matches.length} teams`}
-            </p>
+            </output>
             {pageCount > 1 && (
               <nav aria-label="Team pagination" className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" size="icon" onClick={() => goToPage(page - 1)} disabled={page <= 1} aria-label="Previous page"><ChevronLeft className="size-4" aria-hidden="true" /></Button>
