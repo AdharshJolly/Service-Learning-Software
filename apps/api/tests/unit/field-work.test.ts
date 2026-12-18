@@ -48,6 +48,8 @@ describe('sniffEvidenceFile', () => {
     const ebml = Uint8Array.from([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x82, 0x84, ...enc('webm')]);
     expect(sniffEvidenceFile(b(0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 0x57, 0x41, 0x56, 0x45))).toEqual({ mimeType: 'audio/wav', type: 'AUDIO' });
     expect(sniffEvidenceFile(enc('OggS\0\x02'))).toEqual({ mimeType: 'audio/ogg', type: 'AUDIO' });
+    // An OggS lead cannot rescue an ftyp box the container check rejects.
+    expect(sniffEvidenceFile(enc('OggSftypisom\0\0\0\0'))).toBeNull();
     expect(sniffEvidenceFile(enc('ID3\x04\0'))).toEqual({ mimeType: 'audio/mpeg', type: 'AUDIO' });
     expect(sniffEvidenceFile(b(0xff, 0xfb, 0x90, 0x00))).toEqual({ mimeType: 'audio/mpeg', type: 'AUDIO' });
     expect(sniffEvidenceFile(ftyp('M4A '))).toEqual({ mimeType: 'audio/mp4', type: 'AUDIO' });

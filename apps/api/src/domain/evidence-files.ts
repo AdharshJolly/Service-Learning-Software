@@ -225,7 +225,6 @@ const FIXED_SIGNATURES: [number[], EvidenceMimeType][] = [
   [[0xff, 0xd8, 0xff], 'image/jpeg'],
   [[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], 'image/png'],
   [[0x25, 0x50, 0x44, 0x46, 0x2d], 'application/pdf'],
-  [[0x4f, 0x67, 0x67, 0x53], 'audio/ogg'], // "OggS"
 ];
 
 export function sniffEvidenceFile(b: Uint8Array, declaredType?: string): SniffedFile | null {
@@ -235,6 +234,8 @@ export function sniffEvidenceFile(b: Uint8Array, declaredType?: string): Sniffed
   if (b.length >= 4 && startsWith(b, [0x1a, 0x45, 0xdf, 0xa3])) return sniffEbml(b, declaredType);
   if (b.length >= 12 && startsWith(b, [0x66, 0x74, 0x79, 0x70], 4)) return sniffFtyp(b, declaredType);
   if (b.length >= 8 && QUICKTIME_LEADING_ATOMS.has(ascii(b, 4, 8))) return sniffBareQuickTime(b, declaredType);
+  // After the container checks, so an input they would reject is never reclassified as Ogg.
+  if (b.length >= 4 && startsWith(b, [0x4f, 0x67, 0x67, 0x53])) return fixed('audio/ogg'); // "OggS"
   return sniffMp3(b);
 }
 

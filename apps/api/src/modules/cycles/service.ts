@@ -110,11 +110,13 @@ export async function requestEditAccess(user: { id: string }, reason: string) {
     if (live) throw new HttpError(409, 'You already have an active edit window', 'EDIT_WINDOW_ACTIVE');
     const [r] = await tx.insert(schema.editAccessRequests).values({ userId: user.id, cycleId: state.cycleId!, reason }).returning();
     const admins = await tx.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.role, 'ADMIN'), eq(schema.users.status, 'ACTIVE')));
-    const perAdmin = await Promise.all(admins.map(a => recordDirectNotification(tx, {
-      type: 'EDIT_ACCESS_REQUESTED', actorUserId: user.id, teamId: state.teamId!, entityType: 'edit_access_request', entityId: r!.id, occurrenceKey: r!.id,
-      payload: { note: reason }, recipientUserId: a.id, recipientRole: 'ADMIN',
-    })));
-    created.push(...perAdmin.flat());
+    // One at a time: a rejected chain must not leave sibling statements running on a rolled-back transaction.
+    for (const a of admins) {
+      created.push(...await recordDirectNotification(tx, {
+        type: 'EDIT_ACCESS_REQUESTED', actorUserId: user.id, teamId: state.teamId!, entityType: 'edit_access_request', entityId: r!.id, occurrenceKey: r!.id,
+        payload: { note: reason }, recipientUserId: a.id, recipientRole: 'ADMIN',
+      }));
+    }
     return r!;
   });
   publishNotifications(created);

@@ -258,10 +258,10 @@ export const api = {
     const first = await api.getTeamOverview({ ...opts, page: 1, pageSize: 100 });
     const pages = Math.ceil(first.total / first.pageSize);
     const teams = [...first.teams];
-    const rest = await Promise.all(
-      Array.from({ length: Math.max(0, pages - 1) }, (_, i) => api.getTeamOverview({ ...opts, page: i + 2, pageSize: 100 })),
-    );
-    for (const r of rest) teams.push(...r.teams);
+    // One page at a time: peak load must not depend on the number of teams.
+    for (let page = 2; page <= pages; page++) {
+      teams.push(...(await api.getTeamOverview({ ...opts, page, pageSize: 100 })).teams);
+    }
     return teams;
   },
   addTeamMember: (teamId: string, studentId: string) =>
