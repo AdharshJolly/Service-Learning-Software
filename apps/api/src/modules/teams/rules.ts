@@ -20,8 +20,8 @@ export async function assertCycleOpen(tx: Tx, cycleId: string): Promise<void> {
 export async function setTeamFaculty(tx: Tx, actorUserId: string, teamId: string, facultyId: string | null, metadata: Record<string, unknown> = {}): Promise<void> {
   const assigned = (await tx.select().from(schema.facultyAssignments).where(eq(schema.facultyAssignments.teamId, teamId)))
     .map((row) => row.facultyId);
-  // A team can have co-supervisors: keeping any one of them leaves all of them in place.
-  if (facultyId ? assigned.includes(facultyId) : assigned.length === 0) return;
+  // A given supervisor becomes the only one. Callers that do not mean to change supervisors leave facultyId out.
+  if (facultyId ? assigned.length === 1 && assigned[0] === facultyId : assigned.length === 0) return;
   const fromFacultyId = assigned[0] ?? null;
 
   let targetUserId: string | null = null;

@@ -263,7 +263,7 @@ export default function AdminTeamPage() {
             <Button
               loading={busy}
               disabled={!teamName.trim() || archived}
-              onClick={() => run(() => api.updateTeam(team.id, { name: teamName.trim(), cycleId: team.cycleId, facultyId: facultyId || null }), 'Team saved.', false)}
+              onClick={() => run(() => api.updateTeam(team.id, { name: teamName.trim(), cycleId: team.cycleId, ...(facultyId !== (detail.faculty[0]?.id ?? '') && { facultyId: facultyId || null }) }), 'Team saved.', false)}
             >
               Save details
             </Button>
