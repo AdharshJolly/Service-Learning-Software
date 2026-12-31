@@ -39,7 +39,7 @@ Frontend unit/visual tests do not exist yet (P2).
 
 Milestone E adds `e2e/operational-domain.spec.ts` (41–45): student sees only own cycle/period and drafts → submits, a save made after the update changed underneath them shows the 409 message and overwrites nothing, faculty reviews an assigned team's update and cannot touch an unrelated one, admin deactivates a signed-in user in the UI (session rejected, login refused, history retained, reactivation works), self-deactivation and unsafe team cycle change are refused. API integration tests added: `cycle-visibility`, `team-membership` (incl. database-level rejection and racing creates/updates), `team-cycle`, `weekly-updates` (incl. racing submits/first saves/reviews), `user-accounts`, `cross-domain-authorization`. Concurrency tests fire parallel requests at the app against real PostgreSQL and assert exactly one winner.
 
-Migration `0006` was verified two ways: fresh database from all migrations, and upgrade from a database at `0005` containing team members (rows survive, unique index present). See `docs/database.md`.
+Migration `0006` was verified two ways: fresh database from all migrations, and upgrade from a database at `0005` containing team members (rows survive, unique index present).
 
 Milestone F adds API integration tests `community`, `field-visits`, `evidence` (validation matrices, role/ownership/IDOR including guessed and missing ids, Team A + Project B / Visit A + Project B / Evidence A + Visit B mismatches, lifecycle by project state, content-sniffing and size limits, coordinate bounds, duplicate and per-visit cap rules, soft delete + blob removal, database CHECK/FK/unique constraints, and concurrency: racing first community registration, uploads racing the visit cap, identical concurrent uploads, concurrent deletes, visit/evidence writes racing project completion) plus unit tests for the lifecycle rules, file sniffing, file-name sanitizing, storage-key safety and path containment. `e2e/field-work.spec.ts` (46–49): student community → visit → evidence (rejected fake image, invalid coordinates, valid upload, preview, history, delete), pre-start gating, faculty read-only view of an assigned team and denial for others, and student isolation from another team's visit/evidence by guessed ids. Integration tests write evidence under `os.tmpdir()/sl-evidence-integration`; E2E under `sl-evidence-e2e` (`EVIDENCE_STORAGE_DIR`).
 
@@ -63,6 +63,10 @@ Three Playwright specs cover the account and team flows end to end:
 - `e2e/team-account-lifecycle.spec.ts`: the admin archives, filters, restores and deletes an empty team; an archived team is hidden from the dashboard and its edit controls are disabled; a team with history cannot be deleted and one with a project in progress cannot be archived; an account with no history is deleted, while one with history and the admin's own account are refused. It creates its own throwaway rows and restores shared fixtures.
 
 `audit_events` and `notifications` reject deletes, so e2e specs never clean them up. They use unique names per run and rely on the per-run re-seed instead.
+
+## Offline browser script
+
+From `apps/web`, run `node tests/browser/student-offline.cjs` with `OFFLINE_TEST_ORIGIN` set to the local web origin. It uses Chromium offline mode and simulated API responses, so no server data changes.
 
 ## Coverage and the SonarQube gate
 

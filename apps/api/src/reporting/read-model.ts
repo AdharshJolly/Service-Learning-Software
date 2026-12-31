@@ -1,5 +1,5 @@
 /**
- * Authorized report read model (Milestone I; docs/reporting.md, ADR 19). Every function here takes the *snapshot
+ * Authorized report read model (Milestone I, ADR 19). Every function here takes the *snapshot
  * transaction* and an already-authorized scope; it reads, it never writes. Query shape (no N+1; the number of queries
  * does not grow with the data):
  *   TEAM    : 1 team row, then three concurrent rounds keyed only by that team (5: cycle, members, faculty, project,

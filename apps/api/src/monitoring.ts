@@ -19,7 +19,7 @@ const projectStatusLabel = (s: string): string => {
 };
 
 /**
- * Faculty monitoring read model (Milestone G; docs/faculty-monitoring.md, ADR 17).
+ * Faculty monitoring read model (Milestone G, ADR 17).
  * ONE read-only endpoint that composes what faculty need about one team. Authorization is the same as everywhere:
  * role FACULTY/ADMIN, then the team relationship (assigned faculty / admin) in the database. Everything below is
  * keyed by the *verified* team id; no other identifier from the client is used. Not a write path: it creates no

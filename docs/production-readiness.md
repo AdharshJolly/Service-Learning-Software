@@ -116,7 +116,7 @@ Readiness probes Postgres, the selected storage (both namespaces), Redis only wh
 
 Pool: `DB_POOL_MAX` (10), `DB_IDLE_TIMEOUT_SECONDS` (30), `DB_CONNECT_TIMEOUT_SECONDS` (10), `DB_STATEMENT_TIMEOUT_MS` (30000, 0 disables). No new indexes were added: every foreign key that is queried by list endpoints is already indexed or covered by a unique index, and no slow query was found that would justify one.
 
-Migrations: `bun run db:migrate` applies tracked SQL from `packages/db/drizzle`. Change the schema in `packages/db/src/schema.ts`, run `drizzle-kit generate`, review the SQL, commit it. `tests/infra/migrations.test.ts` proves a fresh database builds, a re-run is a no-op, and a database at an older migration (with data) upgrades.
+Migrations: `bun run db:migrate` applies tracked SQL from `packages/db/drizzle`. Change the schema in `packages/db/src/schema.ts`, run `drizzle-kit generate`, review the SQL, commit it. Never edit a migration that has already been applied; add a new one. `tests/infra/migrations.test.ts` proves a fresh database builds, a re-run is a no-op, and a database at an older migration (with data) upgrades.
 
 ## 10. Caddy
 

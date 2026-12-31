@@ -1,5 +1,5 @@
 /**
- * Faculty monitoring rules (Milestone G; docs/faculty-monitoring.md). Pure and deterministic: no HTTP, no
+ * Faculty monitoring rules (Milestone G). Pure and deterministic: no HTTP, no
  * database, no clock except the `now` the caller passes in. Every attention item is derived from structured
  * data by one of the documented rules below; there is no scoring and nothing subjective.
  */
@@ -47,7 +47,7 @@ export function summarizeWeekly(rows: Pick<WeeklyRow, 'progress'>[]): WeeklySumm
 }
 
 /**
- * Pending-review counting rule (docs/faculty-overview.md): one pending review per SUBMITTED weekly update, i.e. per
+ * Pending-review counting rule: one pending review per SUBMITTED weekly update, i.e. per
  * WEEKLY_UPDATE_UNREVIEWED item. A team's other attention reasons (missing update, outstanding revision, project
  * decisions) are not review obligations of the faculty member and are never counted here, so a team with several
  * attention reasons is never double-counted.
@@ -82,7 +82,7 @@ export interface AttentionInput {
 }
 
 /**
- * The attention rules. Each one is documented in docs/faculty-monitoring.md:
+ * The attention rules.
  *  - NO_PROJECT                   the team has not proposed a project.
  *  - PROJECT_AWAITING_DECISION    project is PROPOSED: faculty can approve or reject it.
  *  - PROJECT_AWAITING_START       project is APPROVED: faculty can start it.
@@ -90,7 +90,7 @@ export interface AttentionInput {
  *  - WEEKLY_UPDATE_MISSING        a week has ended with no submitted update (a draft does not count).
  *  - WEEKLY_UPDATE_UNREVIEWED     the update is SUBMITTED (its current submission is not yet reviewed).
  *  - WEEKLY_REVISION_OUTSTANDING  faculty asked for a revision that has not been resubmitted.
- * No rule exists for field visits: the domain does not require any (docs/field-visits-evidence.md), so none is invented.
+ * No rule exists for field visits: the domain does not require any, so none is invented.
  */
 export function deriveAttention(input: AttentionInput): AttentionItem[] {
   const { now, project, weeks, updates } = input;

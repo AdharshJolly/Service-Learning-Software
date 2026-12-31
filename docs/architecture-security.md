@@ -75,7 +75,7 @@ API (`apps/api/.env`; validated at startup by `src/config.ts`, process exits wit
 | `NODE_ENV` | no | `development` (default) / `test` / `production`. Production requires `https` origins and forbids localhost |
 | `PORT` | no | default 3001 |
 | `EVIDENCE_STORAGE_DIR` | prod: yes | Directory for the local-disk evidence adapter; default `.storage/evidence` (git-ignored). Must be persistent in production |
-| `REPORT_STORAGE_DIR` | prod: yes | Directory for the local-disk adapter holding generated report artifacts (PDF/PPTX); default `.storage/reports` (git-ignored). Must be persistent in production; see [reporting.md](reporting.md) |
+| `REPORT_STORAGE_DIR` | prod: yes | Directory for the local-disk adapter holding generated report artifacts (PDF/PPTX); default `.storage/reports` (git-ignored). Must be persistent in production |
 
 Web (`apps/web/.env.local`): `NEXT_PUBLIC_API_URL` (required, no fallback — the app throws if missing), `NEXT_PUBLIC_APP_URL`. Only public values may use `NEXT_PUBLIC_*`.
 Tooling (`.env`): `DATABASE_URL` for `db:migrate`/`db:seed`; `TEST_DATABASE_URL` for tests (name must end in `_test`).
@@ -92,10 +92,10 @@ Tooling (`.env`): `DATABASE_URL` for `db:migrate`/`db:seed`; `TEST_DATABASE_URL`
 8. Authenticated JSON responses are `no-store`.
 
 ## Collection visibility and cross-resource integrity (Milestone E)
-Collection endpoints return **filtered results, not 403**: `GET /api/cycles` is scoped to the cycles of the caller's teams (admin: all), so they cannot be used to enumerate institutional data. Writes verify the complete relationship server-side (team ↔ cycle ↔ project week ↔ update ↔ faculty assignment) inside the transaction and never trust that two ids are related just because both exist; mismatches are refused without writing. Details: [project-workflow.md](project-workflow.md#operational-domain-milestone-e).
+Collection endpoints return **filtered results, not 403**: `GET /api/cycles` is scoped to the cycles of the caller's teams (admin: all), so they cannot be used to enumerate institutional data. Writes verify the complete relationship server-side (team ↔ cycle ↔ project week ↔ update ↔ faculty assignment) inside the transaction and never trust that two ids are related just because both exist; mismatches are refused without writing.
 
 ## Authorization & workflow (Milestone D)
-Resource ownership is decided server-side from the session user (`apps/api/src/access.ts`); non-admins get the same 403 for a missing and an unrelated resource. Project status is governed by a state machine, not a writable field. Full model, matrix and error codes: [project-workflow.md](project-workflow.md).
+Resource ownership is decided server-side from the session user (`apps/api/src/access.ts`); non-admins get the same 403 for a missing and an unrelated resource. Project status is governed by a state machine, not a writable field. The transition rules are in `apps/api/src/domain/project-workflow.ts`.
 
 ## Production deployment assumptions (not verified locally)
 
@@ -105,13 +105,13 @@ Resource ownership is decided server-side from the session user (`apps/api/src/a
 * Behind a reverse proxy, confirm the proxy forwards `Origin`/`Cookie` unchanged and does not cache API responses.
 
 ## Field work: community, visits, evidence (Milestone F)
-Every route resolves `resource → project → team` in the database and applies the standard relation (member / assigned faculty / admin); no body field is accepted as proof of ownership (strict schemas reject `projectId`/`teamId`/`createdById`/…). Uploads are `multipart/form-data` behind the same Origin + CSRF checks; the body is capped while streaming, the file is classified from its **bytes** (the declared MIME type and name are never trusted), storage keys are server-generated and validated, and files are served only through an authorized endpoint as attachments with the detected type and `nosniff`. Coordinates are client-asserted and stored with their source; they are never treated as proof of presence. Details, matrix and error codes: [field-visits-evidence.md](field-visits-evidence.md). Not covered yet: malware scanning, EXIF stripping, production object storage.
+Every route resolves `resource → project → team` in the database and applies the standard relation (member / assigned faculty / admin); no body field is accepted as proof of ownership (strict schemas reject `projectId`/`teamId`/`createdById`/…). Uploads are `multipart/form-data` behind the same Origin + CSRF checks; the body is capped while streaming, the file is classified from its **bytes** (the declared MIME type and name are never trusted), storage keys are server-generated and validated, and files are served only through an authorized endpoint as attachments with the detected type and `nosniff`. Coordinates are client-asserted and stored with their source; they are never treated as proof of presence. Not covered yet: malware scanning, EXIF stripping, production object storage.
 
 ## Faculty monitoring (Milestone G)
-`GET /api/teams/:id/monitoring` is FACULTY/ADMIN only (role check first, so students learn nothing), then the same team relationship check as every other team resource; every query is keyed by the verified team id. Missing and unassigned teams are one uniform 403 for faculty (admins: 404). It is read-only and grants no capability beyond the existing routes. Weekly drafts are reported as existing but their text is withheld; evidence DTOs omit storage keys and hashes. Details: [faculty-monitoring.md](faculty-monitoring.md).
+`GET /api/teams/:id/monitoring` is FACULTY/ADMIN only (role check first, so students learn nothing), then the same team relationship check as every other team resource; every query is keyed by the verified team id. Missing and unassigned teams are one uniform 403 for faculty (admins: 404). It is read-only and grants no capability beyond the existing routes. Weekly drafts are reported as existing but their text is withheld; evidence DTOs omit storage keys and hashes.
 
 ## Faculty overview (Milestone H)
-`GET /api/faculty/overview` is FACULTY/ADMIN only (role check first; students get 403 and nothing is read). Scope is derived solely from the session: faculty get the teams assigned to their own faculty profile, admins every team (as `GET /api/teams`). The endpoint takes no query or body input, so a guessed faculty or team id cannot widen the scope; another faculty member's teams do not appear anywhere in the response. It selects weekly update metadata only, never update text, so drafts cannot leak. Read-only, hence no CSRF surface; same CORS/Origin behaviour as every other credentialed GET. Details: [faculty-overview.md](faculty-overview.md).
+`GET /api/faculty/overview` is FACULTY/ADMIN only (role check first; students get 403 and nothing is read). Scope is derived solely from the session: faculty get the teams assigned to their own faculty profile, admins every team (as `GET /api/teams`). The endpoint takes no query or body input, so a guessed faculty or team id cannot widen the scope; another faculty member's teams do not appear anywhere in the response. It selects weekly update metadata only, never update text, so drafts cannot leak. Read-only, hence no CSRF surface; same CORS/Origin behaviour as every other credentialed GET.
 
 ## Operational hardening (Milestone J)
 Details, policy tables and limitations: [production-readiness.md](production-readiness.md).
@@ -124,4 +124,4 @@ Details, policy tables and limitations: [production-readiness.md](production-rea
 ## Notifications and WebSocket (Milestone K)
 - The stream upgrade requires an allowlisted `Origin` (blocks cross-site WebSocket hijacking) and a valid `__Host-sl_session` cookie; otherwise 403/401 before any upgrade. A socket only ever receives its own user's notifications.
 - REST reads and writes are scoped to the session user; another user's, missing or malformed id returns the same 404 (no IDOR oracle). Mutations keep the CSRF check.
-- Notification text carries no secrets or free-text user content beyond team and project names. Push happens only after commit. The hub is in process (single instance); see [notifications.md](notifications.md).
+- Notification text carries no secrets or free-text user content beyond team and project names. Push happens only after commit. The hub is in process (single instance).

@@ -249,7 +249,7 @@ export type UpdateProjectStatusInput = z.input<typeof updateProjectStatusSchema>
 export type UpdateProjectInput = z.input<typeof updateProjectSchema>;
 export type UpdateUserStatusInput = z.input<typeof updateUserStatusSchema>;
 
-// ---- Milestone F: community, field visits, evidence (docs/field-visits-evidence.md) ----
+// ---- Milestone F: community, field visits, evidence ----
 
 /** Evidence limits are part of the contract so the UI can pre-check; the API re-validates everything. */
 export * from './evidence';
@@ -303,7 +303,7 @@ export type UpsertCommunityInput = z.input<typeof upsertCommunitySchema>;
 export type CreateFieldVisitInput = z.input<typeof createFieldVisitSchema>;
 export type UpdateFieldVisitInput = z.input<typeof updateFieldVisitSchema>;
 
-// ---- Milestone I: reports (docs/reporting.md) ----
+// ---- Milestone I: reports ----
 
 export const REPORT_TYPES = ['TEAM', 'FACULTY'] as const;
 export const REPORT_FORMATS = ['PDF', 'PPTX'] as const;
@@ -328,7 +328,7 @@ export const createReportSchema = z.discriminatedUnion('reportType', [
 export type CreateReportInput = z.input<typeof createReportSchema>;
 export const listReportsQuerySchema = z.object({ teamId: z.string().uuid().optional() });
 
-// ---- Milestone K: in-app notifications (docs/notifications.md) ----
+// ---- Milestone K: in-app notifications ----
 
 export const NOTIFICATION_PAGE_DEFAULT = 20;
 export const NOTIFICATION_PAGE_MAX = 50;

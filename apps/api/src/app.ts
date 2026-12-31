@@ -135,7 +135,7 @@ export function createApp(ctx: AppContext): Hono<Env> {
     await next();
   });
 
-  // Read-only cycles (docs/cycles.md): a student whose team is outside the current cycle may not change anything unless an admin
+  // Read-only cycles: a student whose team is outside the current cycle may not change anything unless an admin
   // granted a live edit window. Allowlist (fail closed): everything mutating is blocked except the paths below.
   const CYCLE_GUARD_EXEMPT = ['/api/auth/', '/api/notifications', '/api/reports', '/api/edit-access-requests', '/api/me/'];
   app.use('/api/*', async (c, next) => {

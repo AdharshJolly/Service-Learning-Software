@@ -301,7 +301,7 @@ export const fieldVisits = pgTable('field_visits', {
 
 // Evidence belongs to exactly one field visit (explicit FK, no polymorphic parent). Metadata only: the bytes
 // live behind the storage abstraction under `storage_key`. Rows are soft-deleted (the file is removed).
-// Coordinates and capture time are client-asserted and unverified (docs/field-visits-evidence.md).
+// Coordinates and capture time are client-asserted and unverified.
 export const evidence = pgTable('evidence', {
   id: uuid('id').primaryKey().defaultRandom(),
   visitId: uuid('visit_id').references(() => fieldVisits.id).notNull(),
@@ -332,7 +332,7 @@ export const evidence = pgTable('evidence', {
 export const reportTypeEnum = pgEnum('report_type', ['TEAM', 'FACULTY']);
 export const reportFormatEnum = pgEnum('report_format', ['PDF', 'PPTX']);
 
-// Milestone I (docs/reporting.md, ADR 19-21). A report is an immutable, point-in-time snapshot of structured domain
+// Milestone I (ADR 19-21). A report is an immutable, point-in-time snapshot of structured domain
 // data. `snapshot` is the complete, schema-versioned source every artifact is rendered from; the other columns are
 // the queryable audit facts (who/when/scope/version). Rows are never updated or deleted (trigger in migration 0008);
 // no cascade: history outlives accounts being deactivated. The timestamps are timestamptz because they are instants.
@@ -409,7 +409,7 @@ export const domainEventTypeEnum = pgEnum('domain_event_type', [
   'EDIT_ACCESS_REQUESTED', 'EDIT_ACCESS_APPROVED', 'EDIT_ACCESS_REJECTED',
 ]);
 
-// Milestone K (docs/notifications.md, ADR 25). The authoritative record that a workflow mutation happened: inserted by the
+// Milestone K (ADR 25). The authoritative record that a workflow mutation happened: inserted by the
 // mutation's own transaction, so it exists if and only if the mutation committed. Immutable (trigger in migration 0009).
 // NOT the recent-activity read model, which is derived and can be rebuilt; this is written once, at the source.
 export const domainEvents = pgTable('domain_events', {

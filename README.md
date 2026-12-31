@@ -64,7 +64,7 @@ apps/web          Next.js 14 (App Router, Tailwind, next-themes)
 apps/api          Hono REST API, report renderers, storage adapters, job queue
 packages/db       Drizzle schema, tracked migrations, seed
 packages/validation   Zod contracts shared by web and API
-docs/             Architecture, security, product and operations docs
+docs/             Pilot plan, architecture, security, testing and operations docs
 ```
 
 ## Quick start
@@ -144,15 +144,9 @@ Unit tests, API integration tests on a real isolated PostgreSQL database, and Pl
 | Topic | Doc |
 | --- | --- |
 | Architecture and security | [architecture-security.md](docs/architecture-security.md), [architecture-decisions.md](docs/architecture-decisions.md) |
-| Product requirements | [product-requirements.md](docs/product-requirements.md) |
+| Pilot plan and roadmap | [Service-Learning-Pilot-Plan.md](docs/Service-Learning-Pilot-Plan.md) |
 | Production readiness | [production-readiness.md](docs/production-readiness.md) |
-| Reports and presentations | [reporting.md](docs/reporting.md) |
-| Field visits and evidence | [field-visits-evidence.md](docs/field-visits-evidence.md) |
-| Faculty monitoring and overview | [faculty-monitoring.md](docs/faculty-monitoring.md), [faculty-overview.md](docs/faculty-overview.md) |
-| Notifications | [notifications.md](docs/notifications.md) |
-| Design system | [design-system-specification.md](docs/design-system-specification.md) |
-| Database | [database.md](docs/database.md) |
-| Project workflow and authorization | [project-workflow.md](docs/project-workflow.md) |
+| Design system | [DESIGN.md](DESIGN.md) |
 | Testing | [testing.md](docs/testing.md) |
 | Local HTTPS | [local-https.md](docs/local-https.md) |
 | CI, staging and deployment | [operations.md](docs/operations.md) |

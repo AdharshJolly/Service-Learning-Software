@@ -1,5 +1,5 @@
 /**
- * Report snapshot contract and the pure builders that turn already-read rows into it (Milestone I; docs/reporting.md,
+ * Report snapshot contract and the pure builders that turn already-read rows into it (Milestone I,
  * ADR 19). No HTTP, no database, no clock: `now` is the snapshot's data cutoff and everything is explicitly sorted, so
  * the same rows always produce the same payload. The persisted JSON is schema-versioned (`REPORT_SCHEMA_VERSION`):
  * a future v2 adds a new payload type and a new renderer entry; stored v1 snapshots are never rewritten.
@@ -33,7 +33,7 @@ export interface ReportSnapshotMeta<K extends ReportType, P> {
   generatedAt: string;
   /** Who asked. Admin accounts have no profile name; they are shown by role only (their user id is kept in the database row). */
   generatedBy: { role: 'STUDENT' | 'FACULTY' | 'ADMIN'; name: string };
-  /** ISO-8601 instant of the database snapshot the payload was read under (see docs/reporting.md for what that guarantees). */
+  /** ISO-8601 instant of the database snapshot the payload was read under. */
   dataCutoff: string;
   schemaVersion: 1;
   payload: P;

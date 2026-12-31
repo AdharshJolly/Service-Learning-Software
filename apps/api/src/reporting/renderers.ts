@@ -5,7 +5,7 @@ import { renderPptx } from './pptx';
 export type Renderer = (snapshot: ReportSnapshot) => Promise<Uint8Array>;
 
 /**
- * Renderer registry keyed by snapshot schema version (docs/reporting.md "Schema versioning"). A future schema v2 adds a
+ * Renderer registry keyed by snapshot schema version. A future schema v2 adds a
  * `2:` entry (and its payload type); stored v1 snapshots keep rendering through `1:`, so old reports stay interpretable
  * and no stored artifact is ever rewritten.
  */

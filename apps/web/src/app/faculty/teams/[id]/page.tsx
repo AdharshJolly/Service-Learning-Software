@@ -54,7 +54,7 @@ function ProgressBadge({ progress }: Readonly<{ progress: WeeklyProgress }>) {
   return <StatusBadge status={progress as StatusType} />;
 }
 
-/** Attention: every item comes from a documented, deterministic rule (docs/faculty-monitoring.md). */
+/** Attention: every item comes from a documented, deterministic rule. */
 function AttentionPanel({ attention }: Readonly<{ attention: TeamMonitoring['attention'] }>) {
   return (
     <section data-testid="attention-panel" aria-labelledby="team-attention-heading">

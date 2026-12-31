@@ -1,7 +1,7 @@
 import type { ActorRole, ProjectStatus } from './project-workflow';
 
 /**
- * Field-work lifecycle rules (docs/field-visits-evidence.md). Pure: no HTTP, no database.
+ * Field-work lifecycle rules. Pure: no HTTP, no database.
  * Field visits and evidence are recorded only while a project is IN_PROGRESS, i.e. approved *and*
  * started by faculty; a COMPLETED project's record is frozen.
  */

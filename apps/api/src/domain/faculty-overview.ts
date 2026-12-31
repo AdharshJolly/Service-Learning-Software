@@ -1,5 +1,5 @@
 /**
- * Faculty-wide overview aggregation (Milestone H; docs/faculty-overview.md). Pure and deterministic. It contains no
+ * Faculty-wide overview aggregation (Milestone H). Pure and deterministic. It contains no
  * attention rules of its own: every team's attention list comes from `deriveAttention` in ./monitoring, the same
  * function the team monitoring view uses, and review counting comes from `pendingReviewCount` there.
  */
