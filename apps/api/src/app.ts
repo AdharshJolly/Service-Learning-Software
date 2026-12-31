@@ -47,9 +47,9 @@ export function createAppContext(): AppContext {
 type DbErrorBody = { error: string; code: string };
 
 // Deterministic codes for the invariants the database itself enforces (they win races the app-level checks cannot).
-const UNIQUE_VIOLATIONS = new Map<string, DbErrorBody>([
+export const UNIQUE_VIOLATIONS = new Map<string, DbErrorBody>([
   ['team_members_student_id_unique', { error: 'A student is already assigned to a team', code: 'STUDENT_ALREADY_ASSIGNED' }],
-  ['weekly_updates_team_period_idx', { error: 'Weekly update changed; reload and try again', code: 'WEEKLY_UPDATE_CONFLICT' }],
+  ['weekly_updates_team_week_idx', { error: 'Weekly update changed; reload and try again', code: 'WEEKLY_UPDATE_CONFLICT' }],
   ['evidence_visit_content_unique', { error: 'This file is already attached to the visit', code: 'EVIDENCE_DUPLICATE' }],
   ['edit_access_requests_one_pending_unique', { error: 'You already have a pending request', code: 'EDIT_REQUEST_PENDING' }],
   ['service_learning_cycles_one_active_unique', { error: 'Another cycle was made current at the same time; reload and try again', code: 'CYCLE_CONFLICT' }],

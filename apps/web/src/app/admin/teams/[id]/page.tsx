@@ -255,7 +255,7 @@ export default function AdminTeamPage() {
               <Field label="Faculty advisor">
                 <Select value={facultyId} onChange={(e) => setFacultyId(e.target.value)} disabled={archived}>
                   <option value="">None</option>
-                  {[...faculty].sort((a, b) => Number(suggested.has(b.id)) - Number(suggested.has(a.id)))
+                  {faculty.filter((f) => f.status !== 'INACTIVE' || f.id === detail.faculty[0]?.id).sort((a, b) => Number(suggested.has(b.id)) - Number(suggested.has(a.id)))
                     .map((f) => <option key={f.id} value={f.id}>{f.name}{suggested.has(f.id) ? ', covers this team class' : ''}</option>)}
                 </Select>
               </Field>

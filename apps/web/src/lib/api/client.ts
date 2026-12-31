@@ -63,7 +63,7 @@ function clearSession() {
 }
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, message: string, public readonly code?: string) {
+  constructor(public readonly status: number, message: string, public readonly code?: string, public readonly retryAfterSeconds?: number) {
     super(message);
     this.name = 'ApiError';
   }
@@ -122,6 +122,7 @@ function throwIfFailed(res: Response, path: string, payload: unknown) {
       res.status,
       typeof p.error === 'string' ? p.error : 'Request failed',
       typeof p.code === 'string' ? p.code : undefined,
+      Number(res.headers?.get('Retry-After')) || undefined,
     );
   }
 }

@@ -8,6 +8,7 @@ import { availableTransitions } from '../../domain/project-workflow';
 import { assertTeamHasRoom, describeFill, readTeamSizeSettings } from '../accounts/settings';
 import { recordAudit } from '../accounts/audit';
 import { getCurrentCycle, resolveCycleId } from '../cycles/service';
+import { assertCycleOpen, setTeamFaculty } from './rules';
 import { canWriteCommunity, canRecordFieldWork } from '../../domain/field-work';
 
 /**
@@ -33,16 +34,23 @@ export async function listCycles(user: UserRow) {
   return { cycles, currentCycleId: current?.id ?? null };
 }
 
-export async function createCycle(body: ReturnType<typeof createCycleSchema.parse>) {
-  const [cycle] = await db.insert(schema.serviceLearningCycles).values({
-    name: body.name,
-    academicYear: body.academicYear,
-    department: body.department,
-    startDate: body.startDate,
-    endDate: body.endDate,
-    // The very first cycle becomes current right away; later ones wait as drafts until an admin switches.
-    status: (await getCurrentCycle()) ? 'DRAFT' : 'ACTIVE',
-  }).returning();
+export async function createCycle(body: ReturnType<typeof createCycleSchema.parse>, actorUserId: string) {
+  // The very first cycle becomes current right away; later ones wait as drafts until an admin switches.
+  const status = (await getCurrentCycle()) ? 'DRAFT' : 'ACTIVE';
+  const cycle = await db.transaction(async (tx) => {
+    const [created] = await tx.insert(schema.serviceLearningCycles).values({
+      name: body.name,
+      academicYear: body.academicYear,
+      department: body.department,
+      startDate: body.startDate,
+      endDate: body.endDate,
+      status,
+    }).returning();
+    if (!created) throw new Error('Cycle insert returned no row');
+    const { id: cycleId, name, academicYear, department, startDate, endDate } = created;
+    await recordAudit(tx, { actorUserId, action: 'CYCLE_CREATED', metadata: { cycleId, name, academicYear, department, startDate, endDate, status } });
+    return created;
+  });
   return { cycle };
 }
 
@@ -74,20 +82,17 @@ export async function listTeams(user: UserRow, scope: 'current' | 'past' = 'curr
   return { teams };
 }
 
-export async function createTeam(body: CreateTeamInput) {
+export async function createTeam(body: CreateTeamInput, actorUserId: string) {
   const { name, facultyId, studentRollNumbers } = body;
 
   const team = await db.transaction(async (tx) => {
     const cycleId = await resolveCycleId(body.cycleId, tx);
+    await assertCycleOpen(tx, cycleId);
     const [newTeam] = await tx.insert(schema.teams).values({ name, cycleId }).returning();
     if (!newTeam) throw new Error('Team insert returned no row');
 
-    if (facultyId) {
-      await tx.insert(schema.facultyAssignments).values({
-        teamId: newTeam.id,
-        facultyId,
-      });
-    }
+    if (facultyId) await setTeamFaculty(tx, actorUserId, newTeam.id, facultyId);
+    let placed: string[] = [];
 
     if (studentRollNumbers && studentRollNumbers.length > 0) {
       const students = await tx.select().from(schema.studentProfiles).where(inArray(schema.studentProfiles.rollNumber, studentRollNumbers));
@@ -112,8 +117,10 @@ export async function createTeam(body: CreateTeamInput) {
           studentId: s.id,
         }));
         await tx.insert(schema.teamMembers).values(membersData);
+        placed = studentIds;
       }
     }
+    await recordAudit(tx, { actorUserId, action: 'TEAM_CREATED', teamId: newTeam.id, metadata: { cycleId, name, studentIds: placed } });
     return newTeam;
   });
   return { team };
@@ -130,20 +137,14 @@ async function assertCycleUnlocked(tx: TeamTx, teamId: string) {
   }
 }
 
-/** facultyId omitted = unchanged; null = clear; uuid = replace. */
-async function replaceFaculty(tx: TeamTx, teamId: string, facultyId: string | null) {
-  await tx.delete(schema.facultyAssignments).where(eq(schema.facultyAssignments.teamId, teamId));
-  if (facultyId) await tx.insert(schema.facultyAssignments).values({ teamId, facultyId });
-}
-
-/** Overwrite student assignments. */
-async function replaceStudents(tx: TeamTx, teamId: string, studentRollNumbers: string[]) {
+/** Overwrite student assignments. Returns the new roster's student ids. */
+async function writeRoster(tx: TeamTx, teamId: string, studentRollNumbers: string[]): Promise<string[]> {
   await tx.delete(schema.teamMembers).where(eq(schema.teamMembers.teamId, teamId));
-  if (studentRollNumbers.length === 0) return;
+  if (studentRollNumbers.length === 0) return [];
   const students = await tx.select().from(schema.studentProfiles)
     .where(inArray(schema.studentProfiles.rollNumber, studentRollNumbers));
   assertAllStudentsFound(students, studentRollNumbers);
-  if (students.length === 0) return;
+  if (students.length === 0) return [];
 
   const studentIds = students.map(s => s.id);
   // Check duplicates (excluding this team)
@@ -157,9 +158,20 @@ async function replaceStudents(tx: TeamTx, teamId: string, studentRollNumbers: s
 
   await assertTeamHasRoom(tx, teamId, students.length);
   await tx.insert(schema.teamMembers).values(students.map(s => ({ teamId, studentId: s.id })));
+  return studentIds;
 }
 
-async function setLeader(tx: TeamTx, actorUserId: string | null, teamId: string, previousLeaderId: string | null, leaderId: string | null) {
+/** Replaces the whole roster and audits the previous and new members, which is where the membership history lives. */
+async function replaceStudents(tx: TeamTx, actorUserId: string, teamId: string, studentRollNumbers: string[]) {
+  const before = (await tx.select({ id: schema.teamMembers.studentId }).from(schema.teamMembers).where(eq(schema.teamMembers.teamId, teamId))).map((m) => m.id).sort();
+  const after = (await writeRoster(tx, teamId, studentRollNumbers)).sort();
+  if (before.join() !== after.join()) {
+    await recordAudit(tx, { actorUserId, action: 'TEAM_ROSTER_REPLACED', teamId, metadata: { fromStudentIds: before, toStudentIds: after } });
+  }
+  return after;
+}
+
+async function setLeader(tx: TeamTx, actorUserId: string, teamId: string, previousLeaderId: string | null, leaderId: string | null) {
   let leaderUserId: string | null = null;
   if (leaderId) {
     const [m] = await tx.select({ userId: schema.studentProfiles.userId }).from(schema.teamMembers)
@@ -178,7 +190,7 @@ async function setLeader(tx: TeamTx, actorUserId: string | null, teamId: string,
   return led;
 }
 
-export async function updateTeam(teamId: string, body: UpdateTeamInput, actorUserId: string | null = null) {
+export async function updateTeam(teamId: string, body: UpdateTeamInput, actorUserId: string) {
   const { name, cycleId, facultyId, studentRollNumbers, leaderId } = body;
 
   const team = await db.transaction(async (tx) => {
@@ -187,7 +199,10 @@ export async function updateTeam(teamId: string, body: UpdateTeamInput, actorUse
     const [current] = await tx.select().from(schema.teams).where(eq(schema.teams.id, teamId)).for('update');
     if (!current) throw new HttpError(404, 'Team not found');
     if (current.archivedAt) throw new HttpError(409, 'This team is archived; restore it before editing', 'TEAM_ARCHIVED');
-    if (cycleId && cycleId !== current.cycleId) await assertCycleUnlocked(tx, teamId);
+    if (cycleId && cycleId !== current.cycleId) {
+      await assertCycleOpen(tx, cycleId);
+      await assertCycleUnlocked(tx, teamId);
+    }
 
     const [updatedTeam] = await tx.update(schema.teams)
       .set({ name, ...(cycleId ? { cycleId } : {}) })
@@ -195,10 +210,13 @@ export async function updateTeam(teamId: string, body: UpdateTeamInput, actorUse
       .returning();
     if (!updatedTeam) throw new HttpError(404, 'Team not found');
 
-    if (facultyId !== undefined) await replaceFaculty(tx, teamId, facultyId);
-    if (studentRollNumbers) await replaceStudents(tx, teamId, studentRollNumbers);
-    if (leaderId === undefined) return updatedTeam;
-    return (await setLeader(tx, actorUserId, teamId, current.leaderId, leaderId)) ?? updatedTeam;
+    if (facultyId !== undefined) await setTeamFaculty(tx, actorUserId, teamId, facultyId);
+    const roster = studentRollNumbers ? await replaceStudents(tx, actorUserId, teamId, studentRollNumbers) : null;
+    // A leader who is no longer on the replaced roster is cleared, unless the request names a new one.
+    const dropped = roster !== null && current.leaderId !== null && !roster.includes(current.leaderId);
+    const nextLeaderId = leaderId === undefined && dropped ? null : leaderId;
+    if (nextLeaderId === undefined) return updatedTeam;
+    return (await setLeader(tx, actorUserId, teamId, current.leaderId, nextLeaderId)) ?? updatedTeam;
   });
   return { team };
 }
@@ -243,7 +261,8 @@ export async function listStudents() {
 }
 
 export async function listFaculty() {
-  const faculty = await db.select().from(schema.facultyProfiles);
-  return { faculty };
+  const rows = await db.select({ profile: schema.facultyProfiles, status: schema.users.status }).from(schema.facultyProfiles)
+    .innerJoin(schema.users, eq(schema.users.id, schema.facultyProfiles.userId));
+  return { faculty: rows.map((r) => ({ ...r.profile, status: r.status })) };
 }
 

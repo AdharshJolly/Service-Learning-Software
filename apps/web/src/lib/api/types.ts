@@ -14,6 +14,8 @@ export interface StudentProfile {
 
 export interface FacultyProfile {
   id: string;
+  /** Account status; sent by the faculty list only. */
+  status?: 'ACTIVE' | 'INACTIVE';
   userId: string;
   employeeId: string;
   name: string;

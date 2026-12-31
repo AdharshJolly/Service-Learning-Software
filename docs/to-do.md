@@ -84,7 +84,7 @@ Independent tasks can proceed at the same time. A phase passes only when its exi
 | Phase | Owner | Built | Tests pass | Exit check | Committed |
 |---|---|---|---|---|---|
 | 0. Commit current work | Owner | n/a | [x] | n/a | [x] |
-| 1. Baseline and stability | Engineering and IT | [ ] | [ ] | [ ] | [ ] |
+| 1. Baseline and stability | Engineering and IT | [ ] | [x] | [ ] | [ ] |
 | 2. Identity and permissions | API and IT | [ ] | [ ] | [ ] | [ ] |
 | 3. Record protection | API and IT | [ ] | [ ] | [ ] | [ ] |
 | 4. Onboarding | Department Head and engineering | [ ] | [ ] | [ ] | [ ] |
@@ -130,46 +130,75 @@ Independent tasks can proceed at the same time. A phase passes only when its exi
 
 ### First task (do this before anything else)
 
-- [ ] 1.1 Run the existing checks against a clean synthetic database and record every failure.
-- [ ] 1.2 Reproduce the default-cycle team creation defect.
-- [ ] 1.3 Add its browser regression test before changing onboarding.
-- [ ] 1.4 Disable destructive evidence cleanup in any environment holding retained work, until §7 passes in Phase 3.
+- [x] 1.1 Run the existing checks against a clean synthetic database and record every failure.
+- [x] 1.2 Reproduce the default-cycle team creation defect.
+- [x] 1.3 Add its browser regression test before changing onboarding.
+- [x] 1.4 Disable destructive evidence cleanup in any environment holding retained work, until §7 passes in Phase 3.
+
+### Defect register (1.5), checked 31 December 2026
+
+| Finding (§8) | Lead | Evidence | Disposition |
+|---|---|---|---|
+| A failed bulk invite stops later sends; live links are returned for export | IT | Code: `sendOneInvite` in `accounts/bulk.ts` | Open: 4.13 |
+| Invite links in server logs | IT | Code: `LogMailer` redacts only when `NODE_ENV=production` | Open: 4.13, 9.2 |
+| Shared-IP login limit, no retry time; Redis outage blocks logins and uploads | IT | Retry time: browser unit test | Retry time fixed (1.10). Limits and outage rehearsal: Phase 9 |
+| Old releases fill the staging disk; rollback does not reverse migrations | IT | `infra/staging` script tests | Fixed (1.13), cleanup written (1.12). Disk alert and restore test open |
+| Malware scanning off on staging, no alerting | IT | `docker-compose.yml`: `MALWARE_SCANNER: none` | Open: 9.2 |
+| Inactive supervisors, closed cycles, leader outside roster | API team | `team-rules.test.ts` | Fixed (1.8) |
+| Incomplete audit records | API team | `team-rules.test.ts` | Fixed (1.9) |
+| Late visit edit overwrites a newer one | Web and API teams | Reproduced: second edit replaced the first, both 200 | Open: 5.8 |
+| Faculty page shows only ten visits | Web team | Reproduced: 10 shown of 11; the visit list API returns all 11 | Open: 6.14 |
+| Completion has no confirmation and is irreversible | Faculty and project team | Reproduced: reopen 409, visit edit 409, weekly submission still accepted | Open: 5.16, 5.22 |
+| Amendment in a past cycle gets no faculty review | Department Head and API team | Code: `approveEditAccess` creates no review task (not reproduced) | Open: 5.20 |
+| Move requests: no team badge, no new-request alert | Web and API teams | Reproduced: badge false with a pending request, no admin notification | Open: no numbered item names this |
+| Default cycle blocks the new-team form | Web and API teams | `team-creation.spec.ts` | Fixed (1.6) |
+| Concurrent weekly submissions give a generic error | Web and API teams | `operational-domain.spec.ts` | Fixed (1.7) |
 
 ### Build
 
-- [ ] 1.5 Reproduce the other defects listed in §8. Track the owner, test evidence and disposition of each.
-- [ ] 1.6 Fix team creation so the displayed default cycle works.
-- [ ] 1.7 Show a clear conflict when two people submit the same weekly report, and preserve the second writer's draft.
-- [ ] 1.8 Apply the same rules to forms, imports and API calls: reject inactive supervisors, reject team creation in closed cycles, and clear a removed leader while preserving membership history.
-- [ ] 1.9 Audit account status changes, faculty changes, cycle and team creation, and roster replacements.
-- [ ] 1.10 Show a retry time when login is rate limited.
-- [ ] 1.11 Correct the hour-logging promise and the inconsistent request errors.
+- [x] 1.5 Reproduce the other defects listed in §8. Track the owner, test evidence and disposition of each.
+- [x] 1.6 Fix team creation so the displayed default cycle works.
+- [x] 1.7 Show a clear conflict when two people submit the same weekly report, and preserve the second writer's draft.
+- [x] 1.8 Apply the same rules to forms, imports and API calls: reject inactive supervisors, reject team creation in closed cycles, and clear a removed leader while preserving membership history.
+- [x] 1.9 Audit account status changes, faculty changes, cycle and team creation, and roster replacements.
+- [x] 1.10 Show a retry time when login is rate limited.
+- [x] 1.11 Correct the hour-logging promise and the inconsistent request errors.
 - [ ] 1.12 Fix staging storage: retain a known rollback image, clean older releases and alert on disk pressure.
-- [ ] 1.13 Fix deployment recovery so the previous application works against the migrated schema.
-- [ ] 1.14 Check the dependency upgrade separately from feature work.
+- [x] 1.13 Fix deployment recovery so the previous application works against the migrated schema.
+- [x] 1.14 Check the dependency upgrade separately from feature work.
 - [ ] 1.15 Run type checking, lint, build, unit and database integration tests on every pull request. Add the default-cycle browser test to the required checks.
 
 ### Tests from the plan
 
-- [ ] A team can be created with the displayed default cycle (browser).
-- [ ] Simultaneous weekly submissions preserve the second draft and show a clear conflict.
-- [ ] Every entry path records actor, scope, previous value and new value. Phase 2 completes the scope check once department units exist.
+- [x] A team can be created with the displayed default cycle (browser).
+- [x] Simultaneous weekly submissions preserve the second draft and show a clear conflict.
+- [x] Every entry path records actor, scope, previous value and new value. Phase 2 completes the scope check once department units exist.
 - [ ] The previous application runs against the migrated schema.
 
 ### Added tests
 
-- [ ] An inactive supervisor and a closed cycle are rejected through the form, the import and the API.
-- [ ] Removing the leader clears the leader and keeps membership history.
-- [ ] A rate-limited login shows the retry time.
-- [ ] Release cleanup keeps the rollback image and removes older ones.
+- [x] An inactive supervisor and a closed cycle are rejected through the form, the import and the API.
+- [x] Removing the leader clears the leader and keeps membership history.
+- [x] A rate-limited login shows the retry time.
+- [x] Release cleanup keeps the rollback image and removes older ones.
 
 ### Exit check
 
 - [ ] A clean build and migration pass. The default-cycle browser test succeeds. A rollback rehearsal preserves data.
 
+**Release record, 31 December 2026** (local machine, run by Claude for the owner; build: the `Phase 1` commit):
+typecheck, lint and build pass; API 1,102 of 1,102; web unit 507 of 507; Playwright 129 of 129; offline script passes.
+
+**Notes**
+- 1.4: `storage:reconcile --delete-orphans` is refused when `NODE_ENV=production`; `--dry-run` still works.
+- 1.12 open: the owner has to choose where disk-pressure alerts go.
+- 1.14: PR #50 fails because Hono 5 changed `routePath(c)` after `next()`. `routePath(c, -1)` in `observability/request-context.ts` works on both versions; apply it with the upgrade.
+- 1.15 open: the CI steps are written but have not run on a PR. Making them required is a repository setting.
+- Open: the CI check of the previous application against a changed schema (no migration in this phase), and the staging rollback rehearsal.
+
 ### Finish
 
-- [ ] Full test run passes.
+- [x] Full test run passes.
 - [ ] Commit: `Phase 1: baseline and stability`
 
 ---

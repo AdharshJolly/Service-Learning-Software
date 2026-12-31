@@ -59,19 +59,19 @@ export default function NewTeamPage() {
             <Field label="Service learning cycle">
               <Select value={cycleId} onChange={(e) => setCycleId(e.target.value)}>
                 <option value="">{currentName ? `Current cycle (${currentName})` : 'Current cycle'}</option>
-                {cycles.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                {cycles.filter((c) => c.status !== 'COMPLETED').map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </Select>
             </Field>
             <Field label="Faculty (optional)">
               <Select value={facultyId} onChange={(e) => setFacultyId(e.target.value)}>
                 <option value="">None</option>
-                {faculty.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+                {faculty.filter((f) => f.status !== 'INACTIVE').map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
               </Select>
             </Field>
           </div>
           {error && <InlineAlert tone="danger" className="mt-6">{error}</InlineAlert>}
           <div className="mt-6">
-            <Button type="submit" loading={saving} disabled={!name.trim() || !cycleId}>Create team</Button>
+            <Button type="submit" loading={saving} disabled={!name.trim()}>Create team</Button>
           </div>
         </Section>
       </form>

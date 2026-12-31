@@ -14,6 +14,13 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { dashboardFor } from '@/lib/routes';
 import { checkOfflineOwner } from '@/lib/offline-student';
 
+function retryIn(seconds: number | undefined): string {
+  if (!seconds) return 'in a few minutes';
+  if (seconds < 60) return `in ${seconds} second${seconds === 1 ? '' : 's'}`;
+  const minutes = Math.ceil(seconds / 60);
+  return `in ${minutes} minute${minutes === 1 ? '' : 's'}`;
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState('');
@@ -39,6 +46,8 @@ export default function LoginPage() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError('Invalid email or password.');
+      } else if (err instanceof ApiError && err.status === 429) {
+        setError(`Too many sign-in attempts. Try again ${retryIn(err.retryAfterSeconds)}.`);
       } else {
         setError('An unexpected error occurred. Please try again.');
       }
@@ -59,7 +68,7 @@ export default function LoginPage() {
             Service learning, from team to final report.
           </p>
           <p className="mt-6 max-w-[44ch] text-base text-white/75">
-            Form teams, get projects approved, log hours and submit reports in one place.
+            Form teams, get projects approved, record field visits and submit reports in one place.
           </p>
         </div>
       </div>

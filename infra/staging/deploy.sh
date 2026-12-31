@@ -59,9 +59,6 @@ HAVE_PREV_ENV=0
 if [ -f .env ]; then cp .env .env.prev && HAVE_PREV_ENV=1; fi
 
 write_env "ghcr.io/${REPO_L}-api:${SHA}" "ghcr.io/${REPO_L}-web:${SHA}"
-docker compose pull api web
-docker compose up -d db redis
-
 # Staging holds dummy data only. RESET_DB=1 (manual workflow run) wipes the schema and reseeds.
 reset_and_seed() {
   echo "RESET_DB=1: wiping the staging database."
@@ -74,17 +71,27 @@ reset_and_seed() {
   docker compose run --rm -e NODE_ENV=staging -w /app/packages/db api bun run src/seed.ts
 }
 
-if { [ "${RESET_DB:-0}" != "1" ] || reset_and_seed; } \
-   && docker compose run --rm -w /app/packages/db api bun run src/migrate.ts \
-   && docker compose up -d --remove-orphans; then
-  for i in $(seq 1 30); do
+healthy() {
+  for _ in $(seq 1 30); do
     if docker compose exec -T api bun -e "const r=await fetch('http://localhost:3001/health/ready');process.exit(r.ok?0:1)" 2>/dev/null; then
-      echo "Healthy."
-      docker image prune -f >/dev/null
-      exit 0
+      return 0
     fi
     sleep 3
   done
+  return 1
+}
+
+# Every step that can fail after .env was rewritten belongs in this chain, so that a failure reaches the rollback.
+if docker compose pull api web \
+   && docker compose up -d db redis \
+   && { [ "${RESET_DB:-0}" != "1" ] || reset_and_seed; } \
+   && docker compose run --rm -w /app/packages/db api bun run src/migrate.ts \
+   && docker compose up -d --remove-orphans \
+   && healthy; then
+  echo "Healthy."
+  bash ./cleanup-releases.sh "ghcr.io/${REPO_L}" "$SHA" "$PREV_API" "$PREV_WEB" || echo "Release cleanup failed." >&2
+  docker image prune -f >/dev/null
+  exit 0
 fi
 
 echo "Deploy failed; rolling back." >&2
@@ -101,4 +108,6 @@ elif [ -n "$PREV_API" ]; then
   write_env "$PREV_API" "$PREV_WEB"
   docker compose up -d
 fi
+# Migrations are not reversed: the previous release now runs against the new schema.
+if healthy; then echo "Previous release is healthy." >&2; else echo "Previous release is NOT healthy; check the VM." >&2; fi
 exit 1

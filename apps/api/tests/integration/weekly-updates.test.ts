@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { sql } from '@service-learning/db';
 import { resetAndSeed, startProject, FX } from '../support/fixtures';
+import { UNIQUE_VIOLATIONS } from '../../src/app';
 import { login, mutate, call, type Session } from '../support/http';
 import { createStudent, adminCreateTeam, rows, weeklyBody } from '../support/domain';
 
@@ -203,5 +204,13 @@ describe('faculty review scope', () => {
     const id = (await state(t, 1))!.id;
     expect((await review(faculty1, id, 'REVIEWED')).status).toBe(403);
     expect((await call(`/api/teams/${t}/weekly-updates`, { session: faculty1 })).status).toBe(403);
+  });
+});
+
+describe('database conflict mapping', () => {
+  it('names only indexes and constraints that exist', async () => {
+    const found = await rows<{ name: string }>(sql`SELECT indexname AS name FROM pg_indexes WHERE schemaname = 'public' UNION SELECT conname FROM pg_constraint`);
+    const names = new Set(found.map((r) => r.name));
+    expect([...UNIQUE_VIOLATIONS.keys()].filter((k) => !names.has(k))).toEqual([]);
   });
 });
