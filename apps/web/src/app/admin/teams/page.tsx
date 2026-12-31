@@ -75,7 +75,7 @@ function TeamRow({ team: t }: Readonly<{ team: TeamOverviewPage['teams'][number]
 type UpdateQuery = (changes: Record<string, string>, replace?: boolean) => void;
 
 type ArchivedFilter = '' | 'include' | 'only';
-const ARCHIVED_FILTERS: readonly string[] = ['include', 'only'];
+const ARCHIVED_FILTERS = new Set(['include', 'only']);
 
 function TeamFilters({ search, cycleId, archived, cycles, filtered, updateQuery }: Readonly<{ search: string; cycleId: string; archived: ArchivedFilter; cycles: Cycle[]; filtered: boolean; updateQuery: UpdateQuery }>) {
   return (
@@ -153,7 +153,7 @@ export default function AdminTeamsPage() {
   const rawCycleId = query.get('cycleId') ?? '';
   const cycleId = UUID_RE.test(rawCycleId) ? rawCycleId : '';
   const rawArchived = query.get('archived') ?? '';
-  const archived: ArchivedFilter = ARCHIVED_FILTERS.includes(rawArchived) ? (rawArchived as ArchivedFilter) : '';
+  const archived: ArchivedFilter = ARCHIVED_FILTERS.has(rawArchived) ? (rawArchived as ArchivedFilter) : '';
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const debouncedSearch = useDebouncedValue(search.trim(), 300);
 

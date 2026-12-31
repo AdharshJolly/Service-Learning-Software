@@ -198,7 +198,7 @@ export class S3Storage implements ManagedArtifactStorage {
   private async *listNamespace(ns: StorageNamespace): AsyncIterable<{ key: string; lastModified: Date }> {
     let token: string | undefined;
     do {
-      const page = await this.listPage(ns, token);
+      const page = await this.listPage(ns, token); // NOSONAR: each page's token comes from the previous page, so this cannot run in parallel
       yield* page.items;
       token = page.next;
     } while (token);

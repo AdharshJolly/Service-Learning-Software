@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import type { Cycle, FacultyProfile, StudentProfile, TeamDetail, TeamOverviewRow } from '@/lib/api/types';
@@ -26,6 +27,11 @@ type Dlg = null | { kind: 'remove' | 'move'; student: StudentProfile } | { kind:
 export default function AdminTeamPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const [backToRequests, setBackToRequests] = useState<string | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(globalThis.location.search);
+    setBackToRequests(q.get('from') === 'team-requests' ? `/admin/team-requests?tab=${q.get('tab') === 'history' ? 'history' : 'pending'}` : null);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -151,6 +157,7 @@ export default function AdminTeamPage() {
 
   return (
     <div className="space-y-8 pb-20">
+      {backToRequests && <Link href={backToRequests} className="inline-flex min-h-11 items-center text-sm font-medium text-primary-text hover:underline" data-testid="back-to-requests">Back to team requests</Link>}
       <PageHeader title={team.name} description={`${cycle?.name ?? 'Cycle'}. Only admins change the roster or the faculty.`}>
         {archived
           ? <Button variant="outline" disabled={busy} onClick={() => setDlg({ kind: 'restore' })}>Restore team</Button>

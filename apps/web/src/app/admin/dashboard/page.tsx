@@ -17,11 +17,12 @@ import { ErrorState } from '@/components/ui/states';
 import { OverviewSkeleton } from '@/components/student/dashboard-skeleton';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { Badge } from '@/components/ui/badge';
 import { CreateCycleDialog } from '@/components/admin/create-cycle-dialog';
 
 const RECENT_TEAMS = 8;
 
-type DashboardData = { cycles: Cycle[]; teams: Team[]; students: number; faculty: number };
+type DashboardData = { cycles: Cycle[]; teams: Team[]; students: number; faculty: number; pendingRequests: number };
 
 export default function AdminDashboard() {
   const router = useRouter();
@@ -33,14 +34,16 @@ export default function AdminDashboard() {
     setLoading(true);
     setError('');
     try {
-      const [cycles, teams, students, faculty] = await Promise.all([
+      const [cycles, teams, students, faculty, requests] = await Promise.all([
         api.getCycles(), api.getTeams(), api.getStudents(), api.getFaculty(),
+        api.getTeamChangeRequests('PENDING').catch(() => null),
       ]);
       setData({
         cycles: cycles.cycles,
         teams: teams.teams,
         students: students.students.length,
         faculty: faculty.faculty.length,
+        pendingRequests: requests?.pendingCount ?? 0,
       });
     } catch (e: unknown) {
       if (e instanceof ApiError && e.status === 401) router.push('/login');
@@ -60,6 +63,7 @@ export default function AdminDashboard() {
 
   const cycles = data?.cycles ?? [];
   const teams = data?.teams ?? [];
+  const pendingRequests = data?.pendingRequests ?? 0;
   const teamCount = (cycleId: string) => teams.filter((t) => t.cycleId === cycleId).length;
   const currentCycle = cycles.find((c) => c.status === 'ACTIVE');
   const cycleOf = (cycleId: string) => cycles.find((c) => c.id === cycleId);
@@ -67,7 +71,7 @@ export default function AdminDashboard() {
   return (
     <div className="space-y-8">
       <PageHeader title="Dashboard" description="Manage cycles, team assignments and accounts.">
-        <Link href="/admin/team-requests" className={buttonClasses('outline')}><PortalIcon name="requests" />Review team requests</Link>
+        <Link href="/admin/team-requests" className={buttonClasses('outline')}><PortalIcon name="requests" />Review team requests{pendingRequests > 0 && <Badge variant="warning" data-testid="pending-requests-count">{pendingRequests} pending</Badge>}</Link>
         <Link href="/admin/teams/new" className={buttonClasses()}>Create team</Link>
       </PageHeader>
 

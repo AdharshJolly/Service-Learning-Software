@@ -56,6 +56,27 @@ function setup(archivedAt: string | null = null) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  globalThis.history.replaceState(null, '', '/');
+});
+
+describe('back to team requests', () => {
+  it('links back to the History tab when opened from a decided request', async () => {
+    globalThis.history.replaceState(null, '', '/?from=team-requests&tab=history');
+    setup();
+    expect(await screen.findByTestId('back-to-requests')).toHaveAttribute('href', '/admin/team-requests?tab=history');
+  });
+
+  it('defaults to the Pending tab for any other tab value', async () => {
+    globalThis.history.replaceState(null, '', '/?from=team-requests&tab=bogus');
+    setup();
+    expect(await screen.findByTestId('back-to-requests')).toHaveAttribute('href', '/admin/team-requests?tab=pending');
+  });
+
+  it('shows no back link when the page was not opened from the requests list', async () => {
+    setup();
+    await screen.findAllByText('Alpha');
+    expect(screen.queryByTestId('back-to-requests')).not.toBeInTheDocument();
+  });
 });
 
 describe('Admin team detail: archive, restore, delete', () => {

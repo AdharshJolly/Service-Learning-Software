@@ -44,6 +44,19 @@ function isWeekLate(week: ProjectWeek, update: WeeklyUpdate | null, now = Date.n
   return Date.parse(week.end) < now;
 }
 
+function saveFailureText(err: unknown): string {
+  if (err instanceof TypeError) return 'Connection interrupted. Your changes are still in this form. Reconnect and try again.';
+  if (err instanceof Error) return err.message;
+  return 'Could not save the update';
+}
+
+function localDraftText(state: string | null | undefined): string {
+  if (state === 'restored') return 'Restored unsent changes from this browser.';
+  if (state === 'saved') return 'Changes kept in this browser. Save draft to share them with your team.';
+  if (state === 'unavailable') return 'This browser could not keep your edits. Save a draft before leaving.';
+  return 'Save draft to keep work for your team. Submit when it’s ready for faculty review.';
+}
+
 export default function StudentProgressPage() {
   const [data, setData] = useState<ProgressData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +105,7 @@ export default function StudentProgressPage() {
   useEffect(() => onStudentSync(result => {
     if (result.kind !== 'report') return;
     const { update } = result;
-    setData(current => current && current.teamId === update.teamId ? {
+    setData(current => current?.teamId === update.teamId ? {
       ...current,
       updates: [...current.updates.filter(row => row.weekNumber !== update.weekNumber), update],
     } : current);
@@ -148,9 +161,7 @@ export default function StudentProgressPage() {
       }));
       setNotice({ weekNumber, text: action === 'DRAFT' ? 'Draft saved.' : 'Update submitted for review.', saved: true });
     } catch (err: unknown) {
-      setNotice({ weekNumber, text: err instanceof TypeError
-        ? 'Connection interrupted. Your changes are still in this form. Reconnect and try again.'
-        : err instanceof Error ? err.message : 'Could not save the update' });
+      setNotice({ weekNumber, text: saveFailureText(err) });
       if (err instanceof ApiError && err.status === 409) {
         // The update changed under us (e.g. a teammate submitted it): show the current server state.
         const updatesData = await api.getWeeklyUpdates(data.teamId).catch(() => null);
@@ -455,12 +466,7 @@ function WeekReport({ week, current, update, reviews, initiallyOpen, linked, sto
             }}
           >
             <input type="hidden" name="weekNumber" value={week.weekNumber} />
-            <p role="status" className="text-caption text-foreground-muted">
-              {localDraft === 'restored' ? 'Restored unsent changes from this browser.'
-                : localDraft === 'saved' ? 'Changes kept in this browser. Save draft to share them with your team.'
-                : localDraft === 'unavailable' ? 'This browser could not keep your edits. Save a draft before leaving.'
-                : 'Save draft to keep work for your team. Submit when it’s ready for faculty review.'}
-            </p>
+            <output className="block text-caption text-foreground-muted">{localDraftText(localDraft)}</output>
 
             {conflict && (
               <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface-sunken p-3 text-sm">

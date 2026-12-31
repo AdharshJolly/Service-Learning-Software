@@ -278,7 +278,7 @@ function ClockFace({ hour, minute, setHour, setMinute }: Readonly<{
     }
   }
 
-  function point(e: React.PointerEvent<HTMLDivElement>) {
+  function point(e: React.PointerEvent<HTMLElement>) {
     const origin = start.current;
     if (origin && Math.hypot(e.clientX - origin.x, e.clientY - origin.y) < 6) return origin.mark;
     const rect = e.currentTarget.getBoundingClientRect();
@@ -305,8 +305,8 @@ function ClockFace({ hour, minute, setHour, setMinute }: Readonly<{
           ))}
         </div>
       </div>
-      <div role="group" aria-label={`Select ${unit}`}
-        className="relative mx-auto mt-4 aspect-square w-full max-w-[260px] [@media(max-height:680px)]:mt-2 [@media(max-height:680px)]:max-w-[232px] touch-none select-none rounded-full border border-border bg-background"
+      <fieldset aria-label={`Select ${unit}`}
+        className="relative mx-auto min-w-0 p-0 mt-4 aspect-square w-full max-w-[260px] [@media(max-height:680px)]:mt-2 [@media(max-height:680px)]:max-w-[232px] touch-none select-none rounded-full border border-border bg-background"
         onPointerDown={e => {
           if (e.button !== 0 || !e.currentTarget.setPointerCapture || !e.isPrimary) return;
           const target = (e.target as HTMLElement).closest('button');
@@ -349,10 +349,10 @@ function ClockFace({ hour, minute, setHour, setMinute }: Readonly<{
               onClick={() => choose(n, true)}>{label}</button>
           );
         })}
-      </div>
+      </fieldset>
       <div className="mt-2 flex items-center justify-between">
         <Button variant="outline" size="icon" aria-label={`Decrease ${unit}`} onClick={() => choose(current - 1)}><Minus size={16} /></Button>
-        <span role="status" className="text-sm text-foreground-muted">Select {unit} {'\u00b7'} {hour % 12 || 12}:{pad(minute)} {pm ? 'PM' : 'AM'}</span>
+        <output className="text-sm text-foreground-muted">Select {unit} {'\u00b7'} {hour % 12 || 12}:{pad(minute)} {pm ? 'PM' : 'AM'}</output>
         <Button variant="outline" size="icon" aria-label={`Increase ${unit}`} onClick={() => choose(current + 1)}><Plus size={16} /></Button>
       </div>
     </div>

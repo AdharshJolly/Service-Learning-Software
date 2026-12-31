@@ -83,6 +83,8 @@ function VisitHistory({ visits, pending }: Readonly<{ visits: FieldVisit[]; pend
   );
 }
 
+const fileWord = (n: number) => (n === 1 ? 'file' : 'files');
+
 export default function StudentVisitsPage() {
   const [team, setTeam] = useState<TeamDetail | null>(null);
   const [visits, setVisits] = useState<FieldVisit[]>([]);
@@ -224,7 +226,7 @@ export default function StudentVisitsPage() {
                 {pendingForProject.map((item) => (
                   <li key={item.id} className="space-y-1 py-2">
                     <p className="break-words font-medium">{item.title}</p>
-                    <p className="text-caption text-foreground-muted">{savedVisitIds.has(item.id) ? 'Waiting for sync' : 'Saved on this device'}{item.pendingPhotos ? ` · ${item.pendingPhotos} ${item.pendingPhotos === 1 ? 'file' : 'files'} waiting` : ''}</p>
+                    <p className="text-caption text-foreground-muted">{savedVisitIds.has(item.id) ? 'Waiting for sync' : 'Saved on this device'}{item.pendingPhotos ? ` · ${item.pendingPhotos} ${fileWord(item.pendingPhotos)} waiting` : ''}</p>
                   </li>
                 ))}
               </ul>

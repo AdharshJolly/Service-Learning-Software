@@ -72,7 +72,7 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
   useEffect(() => {
     const restoreInbox = () => {
       const point = returnPoint.current;
-      if (!point || point.href !== window.location.href) return;
+      if (point?.href !== window.location.href) return;
       returnPoint.current = null;
       restorePoint.current = point;
       setOpen(true);
@@ -165,14 +165,14 @@ export function NotificationCenter({ role }: Readonly<{ role: Role }>) {
               View all notifications
             </Link>
             {role !== 'ADMIN' && (
-              <div aria-label="Notification filter" role="group" className="flex gap-2 border-b border-border px-3 py-1.5">
+              <fieldset aria-label="Notification filter" className="m-0 flex min-w-0 gap-2 border-0 border-b border-border px-3 py-1.5">
                 {([{ only: false, label: 'All' }, { only: true, label: 'Action needed' }]).map(({ only, label }) => (
                   <button key={label} type="button" aria-pressed={actionOnly === only} onClick={() => setActionOnly(only)}
                     className="min-h-11 rounded-md px-3 text-sm font-medium text-foreground-muted hover:bg-hover aria-pressed:bg-selected aria-pressed:text-primary-text">
                     {label}
                   </button>
                 ))}
-              </div>
+              </fieldset>
             )}
             <PanelBody state={state} onOpen={openItem} actionOnly={actionOnly && role !== 'ADMIN'} role={role} />
           </div>

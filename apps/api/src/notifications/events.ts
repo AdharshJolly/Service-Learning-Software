@@ -98,15 +98,15 @@ export function describeNotification(
     case 'WEEKLY_UPDATE_RESUBMITTED': return { title: 'Weekly report resubmitted', body: `${actor} resubmitted ${reportOf}${forTeam}.` };
     case 'WEEKLY_UPDATE_REVIEWED': return { title: 'Weekly report reviewed', body: `${actor} reviewed ${reportOf}${forTeam}.` };
     case 'WEEKLY_UPDATE_REVISION_REQUESTED': return { title: 'Revision requested', body: `${actor} requested a revision of ${reportOf}${forTeam}.` };
-    case 'FIELD_VISIT_RECORDED': return { title: 'Field visit recorded', body: `${actor} recorded a field visit${p.visitTitle ? `: “${p.visitTitle}”` : ''}${forTeam}.` };
-    case 'EVIDENCE_UPLOADED': return { title: 'Evidence uploaded', body: `${actor} uploaded evidence${p.visitTitle ? ` to “${p.visitTitle}”` : ''}${forTeam}.` };
-    case 'EVIDENCE_DELETED': return { title: 'Evidence deleted', body: `${actor} deleted evidence${p.visitTitle ? ` from “${p.visitTitle}”` : ''}${forTeam}.` };
-    case 'COMMUNITY_ADDED': return { title: 'Community added', body: `${actor} added the community${p.communityName ? ` “${p.communityName}”` : ''}${forTeam}.` };
+    case 'FIELD_VISIT_RECORDED': return { title: 'Field visit recorded', body: `${actor} recorded a field visit${quoted(': ', p.visitTitle)}${forTeam}.` };
+    case 'EVIDENCE_UPLOADED': return { title: 'Evidence uploaded', body: `${actor} uploaded evidence${quoted(' to ', p.visitTitle)}${forTeam}.` };
+    case 'EVIDENCE_DELETED': return { title: 'Evidence deleted', body: `${actor} deleted evidence${quoted(' from ', p.visitTitle)}${forTeam}.` };
+    case 'COMMUNITY_ADDED': return { title: 'Community added', body: `${actor} added the community${quoted(' ', p.communityName)}${forTeam}.` };
     case 'TEAM_CHANGE_APPROVED': return { title: 'Team change approved', body: `${actor} approved your request to ${teamMove(p)}.` };
     case 'TEAM_CHANGE_REJECTED': return { title: 'Team change rejected', body: `${actor} rejected your request to ${teamMove(p)}${noteSuffix(p.note)}` };
-    case 'EDIT_ACCESS_REQUESTED': return { title: 'Edit access requested', body: `${actor} asked for temporary edit access${forTeam}${p.note ? `: ${p.note}` : '.'}` };
+    case 'EDIT_ACCESS_REQUESTED': return { title: 'Edit access requested', body: `${actor} asked for temporary edit access${forTeam}${noteSuffix(p.note)}` };
     case 'EDIT_ACCESS_APPROVED': return { title: 'Edit access granted', body: `${actor} gave you ${p.note ?? 'a short window'} of edit access. It ends automatically.` };
     case 'EDIT_ACCESS_REJECTED': return { title: 'Edit access declined', body: `${actor} declined your request for edit access.` };
-    case 'COMMUNITY_UPDATED': return { title: 'Community updated', body: `${actor} updated the community${p.communityName ? ` “${p.communityName}”` : ''}${forTeam}.` };
+    case 'COMMUNITY_UPDATED': return { title: 'Community updated', body: `${actor} updated the community${quoted(' ', p.communityName)}${forTeam}.` };
   }
 }

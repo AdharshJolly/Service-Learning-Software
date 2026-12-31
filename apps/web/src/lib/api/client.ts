@@ -77,6 +77,8 @@ let csrfToken: string | null = null;
 
 type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
+const cycleQuery = (cycleId?: string) => (cycleId ? `?cycleId=${encodeURIComponent(cycleId)}` : '');
+
 function requestBody(body: unknown, isForm: boolean): BodyInit | undefined {
   if (body === undefined) return undefined;
   return isForm ? (body as FormData) : JSON.stringify(body);
@@ -256,6 +258,7 @@ export const api = {
     const first = await api.getTeamOverview({ ...opts, page: 1, pageSize: 100 });
     const pages = Math.ceil(first.total / first.pageSize);
     const teams = [...first.teams];
+    // One page at a time: peak load must not depend on the number of teams.
     for (let page = 2; page <= pages; page++) {
       teams.push(...(await api.getTeamOverview({ ...opts, page, pageSize: 100 })).teams);
     }
@@ -316,7 +319,7 @@ export const api = {
   getStudents: () => cachedGet<{ students: StudentProfile[] }>('/api/students'),
   getSettings: () => request<TeamSizeSettings>('GET', '/api/admin/settings'),
   updateSettings: (body: TeamSizeSettings) => request<TeamSizeSettings>('PATCH', '/api/admin/settings', body),
-  getClasses: (cycleId?: string) => request<{ classes: ClassRow[] }>('GET', `/api/admin/classes${cycleId ? `?cycleId=${encodeURIComponent(cycleId)}` : ''}`),
+  getClasses: (cycleId?: string) => request<{ classes: ClassRow[] }>('GET', `/api/admin/classes${cycleQuery(cycleId)}`),
   createClassGroup: (body: { cycleId?: string; className: string; name: string }) => request<{ group: ClassGroupRow }>('POST', '/api/admin/class-groups', body),
   renameClassGroup: (id: string, name: string) => request<{ group: ClassGroupRow }>('PATCH', `/api/admin/class-groups/${encodeURIComponent(id)}`, { name }),
   deleteClassGroup: (id: string) => request<{ deleted: boolean }>('DELETE', `/api/admin/class-groups/${encodeURIComponent(id)}`),

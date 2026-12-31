@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -10,6 +10,10 @@ import { Button } from '@/components/ui/button';
 export function CopyLinkButton({ link, label = 'Copy invite link', variant = 'outline' }: Readonly<{ link: string; label?: string; variant?: 'outline' | 'ghost' }>) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
+  const fallback = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (failed) fallback.current?.select();
+  }, [failed]);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(link);
@@ -33,7 +37,7 @@ export function CopyLinkButton({ link, label = 'Copy invite link', variant = 'ou
             readOnly
             value={link}
             aria-label="Link to copy"
-            autoFocus
+            ref={fallback}
             onFocus={(e) => e.currentTarget.select()}
             className="w-full min-w-64 rounded-md border border-border bg-background px-2 py-1 text-sm"
           />

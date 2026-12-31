@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
@@ -10,12 +10,14 @@ import { PortalIcon } from '@/components/ui/portal-icon';
 import { GeotagCamera } from './geotag-camera';
 import { AudioRecorderPanel } from './media-recorder';
 import { EVIDENCE_ACCEPT_ATTRIBUTE, EVIDENCE_MAX_BYTES, EVIDENCE_MAX_BYTES_BY_KIND, evidenceKindOfFile, evidenceSizeProblem, formatMegabytes } from '@/lib/api/limits';
-import { attachEvidence } from '@/lib/offline-student';
+import { attachEvidence, onStudentSync } from '@/lib/offline-student';
 import { ApiError, type EvidenceItem, type LocationSource } from '@/lib/api';
 
 const UNSUPPORTED_TYPE_MESSAGE = 'Only photos (JPEG, PNG, WebP), PDF, video (MP4, MOV, WebM) or audio (WebM, Ogg, MP3, M4A, WAV) files are accepted.';
 
 /** Why a chosen file cannot be uploaded, or null when it passes the client-side checks. */
+const failureMessage = (err: unknown) => (err instanceof Error ? err.message : 'Upload failed');
+
 function fileProblem(file: File): string | null {
   const kind = evidenceKindOfFile(file);
   if (!kind) return UNSUPPORTED_TYPE_MESSAGE;
@@ -41,7 +43,17 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
   const [uploaded, setUploaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [canRetry, setCanRetry] = useState(false);
+  let submitLabel = 'Attach evidence';
+  if (busy) submitLabel = 'Uploading…';
+  else if (canRetry) submitLabel = 'Retry upload';
   const [uploadedFile, setUploadedFile] = useState<string | null>(null);
+  const [queuedFile, setQueuedFile] = useState<{ id: string; name: string } | null>(null);
+  // Clear the notice only when the file it names has uploaded; other queued files for this visit do not count.
+  useEffect(() => onStudentSync((result) => {
+    if (result.kind !== 'file') return;
+    const done = result.fileIds;
+    setQueuedFile(current => (current && done.includes(current.id) ? null : current));
+  }), []);
   const [missingCoordinate, setMissingCoordinate] = useState<'latitude' | 'longitude' | null>(null);
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
@@ -119,18 +131,21 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
     setError(null);
     setCanRetry(false);
     setUploadedFile(null);
+    setQueuedFile(null);
     let evidence: EvidenceItem;
     try {
+      const queuedId = crypto.randomUUID();
       const result = await attachEvidence(visitId, file, {
         caption: String(fd.get('caption') ?? '').trim() || undefined,
         capturedAt: capturedAt ?? undefined,
         ...(hasCoords ? { latitude: Number(lat), longitude: Number(lng), locationSource: source } : {}),
-      });
+      }, queuedId);
       if (!result) {
         formRef.current?.reset();
         setLat(''); setLng(''); setSource('MANUAL'); setCapturedAt(null);
         setBusy(false);
         setUploaded(true);
+        setQueuedFile({ id: queuedId, name: file.name });
         return;
       }
       evidence = result.evidence;
@@ -139,7 +154,7 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
       setCanRetry(retryable);
       setError(retryable
         ? 'The upload could not be confirmed. Your file and details are still selected. Check the visit’s evidence if the connection dropped mid-upload, then retry if needed.'
-        : err instanceof Error ? err.message : 'Upload failed');
+        : failureMessage(err));
       setBusy(false);
       return;
     }
@@ -199,9 +214,10 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
         </fieldset>
 
         {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-        {uploadedFile && <p role="status" className="break-words text-sm text-success-text">Uploaded {uploadedFile}.</p>}
+        {queuedFile && <output className="block break-words text-sm text-warning-text">Saved {queuedFile.name} on this device. It is not uploaded yet and will send when you are back online.</output>}
+        {uploadedFile && <output className="block break-words text-sm text-success-text">Uploaded {uploadedFile}.</output>}
         <div className="flex flex-wrap gap-3">
-          <Button type="submit" loading={busy} disabled={busy}>{busy ? 'Uploading…' : canRetry ? 'Retry upload' : 'Attach evidence'}</Button>
+          <Button type="submit" loading={busy} disabled={busy}>{submitLabel}</Button>
           {onAddLater && <Button type="button" variant="outline" disabled={busy} onClick={onAddLater}>{uploaded ? 'Done' : 'Add later'}</Button>}
         </div>
         <span className="sr-only" aria-live="polite">{busy ? 'Uploading evidence' : ''}</span>
