@@ -76,7 +76,7 @@ Independent tasks can proceed at the same time. A phase passes only when its exi
 - [ ] Build: `bun run build`
 - [ ] Web unit tests: `cd apps/web && bun run test:unit`
 - [ ] API unit, integration and infrastructure tests: `bun run test:all` (needs Docker)
-- [ ] Browser tests: `cd apps/web && bunx playwright test` (setup in [testing.md](testing.md)). Do not use `bun run test:e2e` from the root: it only prints help and exits as if it passed. Check that the output says how many tests passed.
+- [ ] Browser tests: `bun run test:e2e` (setup in [testing.md](testing.md)). Check that the output says how many tests passed.
 - [ ] Offline browser script, when offline work changed: `cd apps/web && node tests/browser/student-offline.cjs`
 
 ## Progress

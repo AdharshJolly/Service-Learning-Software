@@ -20,7 +20,7 @@ Scope: make the platform safe to run for real **without** any cloud dependency. 
 | P2 | Proxy: no body/timeout limits; client IP unspecified | Caddy limits and timeouts; `TRUST_PROXY` + last-`X-Forwarded-For` rule |
 | P3 (deferred) | Email/push notification delivery (in-app notifications shipped in Milestone K; single-instance hub), retention/lifecycle policies, PDF metadata rewriting | See "Known limitations" |
 
-Report generation: `POST /api/reports/jobs` (202) + `GET /api/reports/jobs/:id` run the same `createReport` through a database-backed queue that is safe across several API instances: each instance polls every 2 s and claims one job at a time with `FOR UPDATE SKIP LOCKED`, holding a 60 s lease renewed every 15 s (`locked_by`, `lease_expires_at`). If an instance dies the lease lapses and another instance takes the job over; after 3 attempts the job is failed. Per instance concurrency is `REPORT_JOB_CONCURRENCY` (default 2); max 5 active jobs per user; idempotency key `job:<id>`. The web UI queues a job and polls it (back-off up to 4 s, 5 min cap) instead of holding one long request. Output is bounded (`maxPages: 400` raises `ReportTooLargeError`), idempotent per user and key, written blob-first, and now limited to 10 reports per 5 minutes per user. Under Bun each render runs in a Worker that is terminated after `REPORT_RENDER_TIMEOUT_MS` (default 60000), which interrupts even a synchronous loop, and fails with `REPORT_GENERATION_TIMEOUT` (other runtimes fall back to a non-interrupting timeout); jobs are not subject to Caddy's 30 s limit. Finished jobs are purged with `bun --cwd apps/api run jobs:purge [-- --days=30]`.
+Report generation: `POST /api/reports/jobs` (202) + `GET /api/reports/jobs/:id` run the same `createReport` through a database-backed queue that is safe across several API instances: each instance polls every 2 s and claims one job at a time with `FOR UPDATE SKIP LOCKED`, holding a 60 s lease renewed every 15 s (`locked_by`, `lease_expires_at`). If an instance dies the lease lapses and another instance takes the job over; after 3 attempts the job is failed. Per instance concurrency is `REPORT_JOB_CONCURRENCY` (default 2); max 5 active jobs per user; idempotency key `job:<id>`. The web UI queues a job and polls it (back-off up to 4 s, 5 min cap) instead of holding one long request. Output is bounded (`maxPages: 400` raises `ReportTooLargeError`), idempotent per user and key, written blob-first, and now limited to 10 reports per 5 minutes per user. Under Bun each render runs in a Worker that is terminated after `REPORT_RENDER_TIMEOUT_MS` (default 60000), which interrupts even a synchronous loop, and fails with `REPORT_GENERATION_TIMEOUT` (other runtimes fall back to a non-interrupting timeout); jobs are not subject to Caddy's 30 s limit. Finished jobs are purged with `bun run --cwd apps/api jobs:purge [-- --days=30]`.
 
 ## 2. Topology
 
@@ -42,7 +42,7 @@ browser -> Caddy (TLS, HSTS, body cap, timeouts, overwrites X-Forwarded-For)
 
 Local-only credentials in `docker-compose.yml` (`minioadmin` / `minioadmin-local-only`) are development values bound to `127.0.0.1`. Production secrets are never committed; production config rejects placeholders.
 
-MinIO first run: `docker compose --profile s3 up -d minio`, set the `S3_*` variables (see `apps/api/.env.example`), then `bun --cwd apps/api run storage:init-bucket`.
+MinIO first run: `docker compose --profile s3 up -d minio`, set the `S3_*` variables (see `apps/api/.env.example`), then `bun run --cwd apps/api storage:init-bucket`.
 
 ClamAV needs up to ~2 minutes on first start to download signatures (the compose healthcheck allows for it).
 
@@ -60,8 +60,8 @@ Write order stays **blob first, then DB row, then delete the blob if the row fai
 
 ### Reconciliation
 ```bash
-bun --cwd apps/api run storage:reconcile            # keys only (fast)
-bun --cwd apps/api run storage:reconcile -- --verify # also re-hash every referenced blob
+bun run --cwd apps/api storage:reconcile            # keys only (fast)
+bun run --cwd apps/api storage:reconcile -- --verify # also re-hash every referenced blob
 ```
 Report-only. Exit 0 consistent, 1 findings, 2 could not run. Findings: `MISSING_BLOB` (restore from backup), `ORPHAN_BLOB` (may be an upload in flight; review before deleting), `DELETED_BLOB_PRESENT` (soft-deleted evidence whose cleanup did not run), `SIZE_MISMATCH`, `CHECKSUM_MISMATCH`. Nothing is deleted automatically because an unreferenced blob cannot be proven abandoned without a timestamp and a grace period.
 
