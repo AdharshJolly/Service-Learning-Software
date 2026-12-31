@@ -2,7 +2,7 @@
 
 Source: [Service-Learning-Pilot-Plan.md](Service-Learning-Pilot-Plan.md). "§" refers to its sections. Phases 1 to 9 are the plan's stages 1 to 9. Phase 10 is the plan's pilot operation and closeout.
 
-Everything here comes from the plan, except testing and commit steps and five additions approved by the owner, marked **(approved addition)**. Tests under **Added tests** are not in the plan; they cover work the plan describes without a test.
+Everything here comes from the plan, except testing and commit steps and additions approved by the owner, marked **(approved addition)**. Tests under **Added tests** are not in the plan; they cover work the plan describes without a test.
 
 ## Start here (new session, no earlier context)
 
@@ -150,7 +150,7 @@ Independent tasks can proceed at the same time. A phase passes only when its exi
 | Faculty page shows only ten visits | Web team | Reproduced: 10 shown of 11; the visit list API returns all 11 | Open: 6.14 |
 | Completion has no confirmation and is irreversible | Faculty and project team | Reproduced: reopen 409, visit edit 409, weekly submission still accepted | Open: 5.16, 5.22 |
 | Amendment in a past cycle gets no faculty review | Department Head and API team | Code: `approveEditAccess` creates no review task (not reproduced) | Open: 5.20 |
-| Move requests: no team badge, no new-request alert | Web and API teams | Reproduced: badge false with a pending request, no admin notification | Open: no numbered item names this |
+| Move requests: no team badge, no new-request alert | Web and API teams | Reproduced: badge false with a pending request, no admin notification | Open: 8.10 |
 | Default cycle blocks the new-team form | Web and API teams | `team-creation.spec.ts` | Fixed (1.6) |
 | Concurrent weekly submissions give a generic error | Web and API teams | `operational-domain.spec.ts` | Fixed (1.7) |
 
@@ -191,7 +191,7 @@ typecheck, lint and build pass; API 1,102 of 1,102; web unit 507 of 507; Playwri
 
 **Notes**
 - 1.4: `storage:reconcile --delete-orphans` is refused when `NODE_ENV=production`; `--dry-run` still works.
-- 1.12 open: the owner has to choose where disk-pressure alerts go.
+- 1.12 open: the disk-pressure alert is built in 9.12 (IT dashboard and email).
 - 1.14: PR #50 fails because Hono 5 changed `routePath(c)` after `next()`. `routePath(c, -1)` in `observability/request-context.ts` works on both versions; apply it with the upgrade.
 - 1.15 open: the CI steps are written but have not run on a PR. Making them required is a repository setting.
 - Open: the CI check of the previous application against a changed schema (no migration in this phase), and the staging rollback rehearsal.
@@ -665,6 +665,7 @@ typecheck, lint and build pass; API 1,102 of 1,102; web unit 507 of 507; Playwri
 - [ ] 8.7 Faculty keep their review queue position when returning from a team. Tabs show pending counts and report links open the correct team.
 - [ ] 8.8 Department Heads keep team filters, go from a student to their team, see unassigned counts in the class picker and jump to the first invalid import cell.
 - [ ] 8.9 Empty, loading, conflict, access-denied and retry states explain the next available action.
+- [ ] 8.10 Move requests (§8): show a pending badge on the team, alert the responsible department (the Admin until Department Head roles exist) when a request is new, show the pending count, and recheck capacity and current membership on approval. **(approved addition)**
 
 ### Tests from the plan
 
@@ -676,6 +677,7 @@ typecheck, lint and build pass; API 1,102 of 1,102; web unit 507 of 507; Playwri
 - [ ] The feedback page exposes no team records, marks or contact details.
 - [ ] A comment without permission or approval never reaches a student report.
 - [ ] Each item in 8.5 to 8.9 works on phone and desktop sizes (browser).
+- [ ] A new move request shows the badge and count and alerts the responsible department once. Approval is refused if the team is full or the student has moved.
 
 ### Exit check
 
@@ -709,6 +711,9 @@ typecheck, lint and build pass; API 1,102 of 1,102; web unit 507 of 507; Playwri
 - [ ] 9.7 Keep a tested prior release and a migration-compatible rollback procedure.
 - [ ] 9.8 Prepare the incident steps: pause affected writes, preserve pending work and audit history, restore safely and rerun affected checks.
 - [ ] 9.9 Run the full browser and offline suites nightly and against the release candidate.
+- [ ] 9.10 Add an IT Administrator dashboard that shows system errors: disk space, backups, scanner, availability, failed emails and failed jobs. No private data in it. **(approved addition)**
+- [ ] 9.11 Send all email through one function that takes a priority. Queue it in the existing database, send high priority (IT alerts) first, and retry a failed email without blocking the others (see 4.13). Keep `MAIL_PROVIDER` choosing log, SMTP or webhook. Protect queued account links and clear them after sending. **(approved addition)**
+- [ ] 9.12 Alert on disk pressure (finishes 1.12): show it on the dashboard and email every IT Administrator. A server check that does not need the app or database keeps a local copy of their addresses, refreshed when the list changes and every two weeks, and sends directly with the same mail settings, skipping the queue. **(approved addition)**
 
 ### Tests from the plan
 
@@ -723,6 +728,9 @@ typecheck, lint and build pass; API 1,102 of 1,102; web unit 507 of 507; Playwri
 - [ ] Invitation and recovery emails arrive, and their links work once.
 - [ ] A test alert reaches IT for disk, backup, scanner and availability failures.
 - [ ] Roll back to the prior release in the pilot environment and confirm data is intact.
+- [ ] A system error appears on the IT Administrator dashboard, and other roles cannot open it.
+- [ ] A high-priority email is sent before queued lower-priority ones, and one failure does not stop the rest.
+- [ ] With the app and database stopped, a disk alert still emails every saved IT address.
 
 ### Exit check
 
