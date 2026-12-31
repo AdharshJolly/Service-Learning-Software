@@ -358,6 +358,14 @@ describe('FacultyTeamMonitoringPage', () => {
     expect(screen.queryByTestId('next-review')).not.toBeInTheDocument();
   });
 
+  it('releases the form while the next-review lookup is still pending', async () => {
+    mockApi.getFacultyOverview.mockReturnValue(new Promise(() => {}));
+    await submitReview();
+    await waitFor(() => expect(mockApi.getTeamMonitoring).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Review' })).not.toBeDisabled());
+    expect(screen.queryByTestId('next-review')).not.toBeInTheDocument();
+  });
+
   it('still saves the review when the next-review lookup fails', async () => {
     mockApi.getFacultyOverview.mockRejectedValue(new Error('down'));
     await submitReview();

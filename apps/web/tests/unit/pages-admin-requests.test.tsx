@@ -245,6 +245,13 @@ describe('TeamRequestsPage', () => {
     expect(await screen.findByText('After approval: Beta 7 of 6 (over limit)')).toBeTruthy();
   });
 
+  it('shows the real projected size when the roster already exceeds the limit', async () => {
+    const crowded = { ...fill, size: 8, full: true, overLimit: true };
+    mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [makeRequest({ toTeam: { id: 't2', name: 'Beta', fill: crowded } })], pendingCount: 1 });
+    render(<TeamRequestsPage />);
+    expect(await screen.findByText('After approval: Beta 9 of 6 (over limit)')).toBeTruthy();
+  });
+
   it('does not project a size for decided requests', async () => {
     globalThis.history.replaceState(null, '', '/admin/team-requests?tab=history');
     mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [makeRequest({ id: 'd', status: 'REJECTED', decidedAt: '2026-01-02T00:00:00Z' })], pendingCount: 0 });

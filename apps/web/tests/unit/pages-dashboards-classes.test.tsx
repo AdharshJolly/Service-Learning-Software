@@ -53,6 +53,7 @@ import AdminClassesPage from '@/app/admin/classes/page';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [], pendingCount: 0 });
 });
 
 const cycle = (over: Record<string, unknown> = {}) => ({

@@ -17,7 +17,7 @@ import { EvidenceUploadForm } from '@/components/field-work/evidence-upload-form
 
 function QueuedUploads({ count }: Readonly<{ count: number }>) {
   if (count === 0) return null;
-  const noun = count === 1 ? 'photo is' : 'photos are';
+  const noun = count === 1 ? 'file is' : 'files are';
   return (
     <output data-testid="queued-uploads" className="block rounded-lg border border-dashed border-warning-border bg-warning-subtle p-3 text-sm text-warning-text">
       {count} {noun} saved on this device and not uploaded yet. {count === 1 ? 'It' : 'They'} will upload automatically when you are back online, and will appear in the list above once confirmed.
@@ -92,7 +92,13 @@ export default function StudentVisitDetailPage() {
     };
     refresh();
     window.addEventListener(QUEUE_CHANGED, refresh);
-    return () => window.removeEventListener(QUEUE_CHANGED, refresh);
+    window.addEventListener('pageshow', refresh);
+    window.addEventListener('focus', refresh); // another tab may have queued a file for this visit
+    return () => {
+      window.removeEventListener(QUEUE_CHANGED, refresh);
+      window.removeEventListener('pageshow', refresh);
+      window.removeEventListener('focus', refresh);
+    };
   }, [loadedVisit, loadedProjectId]);
   useEffect(() => {
     const focusEvidence = () => {

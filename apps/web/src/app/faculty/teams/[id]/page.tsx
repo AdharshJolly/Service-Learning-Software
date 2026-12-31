@@ -518,6 +518,7 @@ export default function FacultyTeamMonitoringPage() {
   const [submitting, setSubmitting] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [nextReview, setNextReview] = useState<NextReview | null>(null);
+  const nextReviewLookup = useRef(0);
   const [location, setLocation] = useState({ anchor: '', focus: false });
 
   const [rejectingProject, setRejectingProject] = useState(false);
@@ -547,6 +548,12 @@ export default function FacultyTeamMonitoringPage() {
     setLocation({ anchor: nextAnchor, focus: false });
   }
 
+  async function refreshNextReview() {
+    const lookup = ++nextReviewLookup.current;
+    const next = await findNextReview();
+    if (lookup === nextReviewLookup.current) setNextReview(next); // a newer decision's result wins
+  }
+
   async function handleReviewSubmit(e: React.FormEvent<HTMLFormElement>, updateId: string) {
     e.preventDefault();
     setSubmitting(true);
@@ -556,7 +563,7 @@ export default function FacultyTeamMonitoringPage() {
       await api.reviewWeeklyUpdate(updateId, { remarks: fd.get('remarks') as string, status: fd.get('status') as 'REVIEWED' | 'NEEDS_REVISION' });
       setReviewingId(null);
       await load(); // progress, attention items and activity all derive from the server's state
-      setNextReview(await findNextReview());
+      void refreshNextReview(); // optional shortcut: must not keep the form busy
     } catch (err: unknown) {
       setReviewError(err instanceof Error ? err.message : 'Could not submit the review');
     } finally {

@@ -66,7 +66,7 @@ function RequestCard({ r, onDone, tabParam }: Readonly<{ r: TeamChangeRequestRow
             <dt className="text-caption text-foreground-muted">Destination team</dt>
             <dd><Link href={`/admin/teams/${r.toTeam.id}?from=team-requests&tab=${tabParam}`} className="inline-flex min-h-11 items-center break-words font-semibold text-primary-text hover:underline">{r.toTeam.name}</Link></dd>
             <dd className="text-caption text-foreground-muted" data-testid={`capacity-${r.id}`}>{capacity.size} of {capacity.max} places filled · {available} available now</dd>
-            {pending && <dd className="text-caption text-foreground-muted">After approval: {r.toTeam.name} {Math.min(capacity.size + 1, capacity.max + 1)} of {capacity.max}{capacity.size + 1 > capacity.max ? ' (over limit)' : ''}</dd>}
+            {pending && <dd className="text-caption text-foreground-muted">After approval: {r.toTeam.name} {capacity.size + 1} of {capacity.max}{capacity.size + 1 > capacity.max ? ' (over limit)' : ''}</dd>}
           </div>
           <div className="min-w-0 rounded-lg bg-surface-sunken p-3">
             <dt className="text-caption font-medium">Reason</dt>

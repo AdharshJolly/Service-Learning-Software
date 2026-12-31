@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field } from '@/components/ui/field';
@@ -10,7 +10,7 @@ import { PortalIcon } from '@/components/ui/portal-icon';
 import { GeotagCamera } from './geotag-camera';
 import { AudioRecorderPanel } from './media-recorder';
 import { EVIDENCE_ACCEPT_ATTRIBUTE, EVIDENCE_MAX_BYTES, EVIDENCE_MAX_BYTES_BY_KIND, evidenceKindOfFile, evidenceSizeProblem, formatMegabytes } from '@/lib/api/limits';
-import { attachEvidence } from '@/lib/offline-student';
+import { attachEvidence, onStudentSync } from '@/lib/offline-student';
 import { ApiError, type EvidenceItem, type LocationSource } from '@/lib/api';
 
 const UNSUPPORTED_TYPE_MESSAGE = 'Only photos (JPEG, PNG, WebP), PDF, video (MP4, MOV, WebM) or audio (WebM, Ogg, MP3, M4A, WAV) files are accepted.';
@@ -48,6 +48,10 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
   else if (canRetry) submitLabel = 'Retry upload';
   const [uploadedFile, setUploadedFile] = useState<string | null>(null);
   const [queuedFile, setQueuedFile] = useState<string | null>(null);
+  // Once a queued file is confirmed uploaded the "not uploaded yet" notice is no longer true.
+  useEffect(() => onStudentSync((result) => {
+    if (result.kind === 'file' && result.id === visitId) setQueuedFile(null);
+  }), [visitId]);
   const [missingCoordinate, setMissingCoordinate] = useState<'latitude' | 'longitude' | null>(null);
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');

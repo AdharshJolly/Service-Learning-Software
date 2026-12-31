@@ -99,19 +99,31 @@ afterEach(() => {
 });
 
 describe('StudentVisitDetailPage', () => {
-  it('shows how many photos are saved on this device and not uploaded yet', async () => {
+  it('shows how many files are saved on this device and not uploaded yet', async () => {
     pending.mockResolvedValue([{ id: 'other', projectId: 'p1', title: 'x', pendingPhotos: 9 }, { id: 'v1', projectId: 'p1', title: 'x', pendingPhotos: 2 }]);
     setup();
     render(<StudentVisitDetailPage />);
-    expect(await screen.findByTestId('queued-uploads')).toHaveTextContent('2 photos');
+    expect(await screen.findByTestId('queued-uploads')).toHaveTextContent('2 files are saved on this device');
   });
 
-  it('uses the singular for one queued photo', async () => {
+  it('uses the singular for one queued file', async () => {
     pending.mockResolvedValue([{ id: 'v1', projectId: 'p1', title: 'x', pendingPhotos: 1 }]);
     setup();
     render(<StudentVisitDetailPage />);
-    expect(await screen.findByTestId('queued-uploads')).toHaveTextContent('1 photo');
-    expect(screen.getByTestId('queued-uploads')).not.toHaveTextContent('1 photos');
+    expect(await screen.findByTestId('queued-uploads')).toHaveTextContent('1 file is saved');
+    expect(screen.getByTestId('queued-uploads')).not.toHaveTextContent('1 files');
+  });
+
+  it('refreshes the queued count when the tab becomes active again', async () => {
+    pending.mockResolvedValue([]);
+    setup();
+    render(<StudentVisitDetailPage />);
+    await screen.findByRole('heading', { name: 'Baseline survey', level: 1 });
+    await waitFor(() => expect(pending).toHaveBeenCalled());
+    expect(screen.queryByTestId('queued-uploads')).not.toBeInTheDocument();
+    pending.mockResolvedValue([{ id: 'v1', projectId: 'p1', title: 'x', pendingPhotos: 3 }]);
+    window.dispatchEvent(new Event('focus'));
+    expect(await screen.findByTestId('queued-uploads')).toHaveTextContent('3 files are saved');
   });
 
   it('hides the notice when nothing is queued or the lookup fails', async () => {
