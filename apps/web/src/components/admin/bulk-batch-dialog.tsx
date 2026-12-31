@@ -133,7 +133,7 @@ export function BulkBatchDialog({ open, onOpenChange, cycleId, action, initial, 
             <Field label="Faculty" error={submitted ? facultyError : undefined}>
               <Select value={draft.facultyKey} onChange={(e) => set({ facultyKey: e.target.value })}>
                 <option value="">Select a faculty...</option>
-                {faculty.map((f) => <option key={f.id} value={f.id}>{f.name}{f.department ? ` · ${f.department}` : ''}</option>)}
+                {faculty.filter((f) => f.status !== 'INACTIVE').map((f) => <option key={f.id} value={f.id}>{f.name}{f.department ? ` · ${f.department}` : ''}</option>)}
                 <option value={NEW}>Create new faculty...</option>
               </Select>
             </Field>

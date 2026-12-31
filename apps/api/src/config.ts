@@ -17,9 +17,9 @@ export interface AppConfig {
   allowedOrigins: string[];
   sessionSecret: string;
   sessionTtlMs: number;
-  /** Directory for the local-disk evidence storage adapter (docs/field-visits-evidence.md). */
+  /** Directory for the local-disk evidence storage adapter. */
   evidenceStorageDir: string;
-  /** Directory for the local-disk adapter that holds generated report artifacts (docs/reporting.md). */
+  /** Directory for the local-disk adapter that holds generated report artifacts. */
   reportStorageDir: string;
   storage: StorageConfig;
   redis: { url: string | null };

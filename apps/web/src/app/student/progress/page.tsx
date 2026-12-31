@@ -333,7 +333,6 @@ function WeekReport({ week, current, update, reviews, initiallyOpen, linked, sto
 
   useEffect(() => {
     const form = formRef.current;
-    if (!form || isLocked) return;
     setLocalDraft(null);
     let raw: string | null = null;
     try { raw = localStorage.getItem(storageKey); } catch { /* Try the previous storage on this tab. */ }
@@ -346,6 +345,8 @@ function WeekReport({ week, current, update, reviews, initiallyOpen, linked, sto
         setConflict(cached.fields ?? null);
         return;
       }
+      // A locked report has no form to restore into.
+      if (!form || isLocked) return;
       for (const name of DRAFT_FIELDS) {
         const field = form.elements.namedItem(name);
         if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && typeof cached.fields?.[name] === 'string') {
@@ -365,6 +366,13 @@ function WeekReport({ week, current, update, reviews, initiallyOpen, linked, sto
 
   function dropConflict() {
     try { localStorage.removeItem(conflictKey); } catch { /* Storage can be unavailable. */ }
+    // Also remove the outdated draft it came from, or a reload brings the text back. A newer draft (another tab) stays.
+    for (const store of ['localStorage', 'sessionStorage'] as const) {
+      try {
+        const cached = JSON.parse(window[store].getItem(storageKey) ?? 'null');
+        if (cached && cached.version !== savedVersion) window[store].removeItem(storageKey);
+      } catch { /* Storage can be unavailable. */ }
+    }
     setConflict(null);
   }
 
@@ -425,6 +433,15 @@ function WeekReport({ week, current, update, reviews, initiallyOpen, linked, sto
 
         {isLocked && update ? (
           <>
+            {conflict && (
+              <div role="alert" className="space-y-2 rounded-md border border-border bg-surface-sunken p-3 text-sm">
+                <p>This report was submitted before your changes were saved. Your unsent text is kept on this device.</p>
+                {DRAFT_FIELDS.map((name) => conflict[name] && (
+                  <p key={name} className="whitespace-pre-wrap break-words text-foreground-muted">{conflict[name]}</p>
+                ))}
+                <Button type="button" variant="ghost" size="sm" onClick={dropConflict}>Discard it</Button>
+              </div>
+            )}
             <p className="text-sm text-foreground-muted">Update locked. You can edit it again if faculty requests a revision.</p>
             <dl className="space-y-4">
               {([
@@ -470,7 +487,7 @@ function WeekReport({ week, current, update, reviews, initiallyOpen, linked, sto
 
             {conflict && (
               <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-surface-sunken p-3 text-sm">
-                <p className="flex-1">This report changed since you started editing offline. Your earlier unsent text is kept on this device.</p>
+                <p className="flex-1">This report changed since you started editing. Your earlier unsent text is kept on this device.</p>
                 <Button type="button" variant="outline" size="sm" onClick={restoreConflict}>Use my earlier text</Button>
                 <Button type="button" variant="ghost" size="sm" onClick={dropConflict}>Discard it</Button>
               </div>

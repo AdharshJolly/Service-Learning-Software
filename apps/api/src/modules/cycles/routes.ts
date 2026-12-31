@@ -14,7 +14,7 @@ type Deps = {
   validationHook: ValidationHook;
 };
 
-/** Current-cycle switch and the student edit-window requests (docs/cycles.md). */
+/** Current-cycle switch and the student edit-window requests. */
 export function registerCycleRoutes(app: Hono<Env>, { authMiddleware, roleMiddleware, validationHook }: Deps) {
   app.post('/api/cycles/:id/activate', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
     return c.json(await activateCycle((c.get('user') as UserRow).id, c.req.valid('param').id));

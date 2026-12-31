@@ -6,7 +6,7 @@
  * action fail, and nothing here is a source of truth.
  *
  * The hub knows only a minimal connection interface so it is testable without a server. State is per process: running more
- * than one API instance needs a cross-process fan-out (documented in docs/notifications.md); the recovery path keeps that
+ * than one API instance needs a cross-process fan-out (not built); the recovery path keeps that
  * degraded mode correct (live delivery only reaches sockets on the same instance; the rest catch up on reconnect/refresh).
  */
 export interface HubConnection {

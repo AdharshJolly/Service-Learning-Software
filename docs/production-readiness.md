@@ -20,7 +20,7 @@ Scope: make the platform safe to run for real **without** any cloud dependency. 
 | P2 | Proxy: no body/timeout limits; client IP unspecified | Caddy limits and timeouts; `TRUST_PROXY` + last-`X-Forwarded-For` rule |
 | P3 (deferred) | Email/push notification delivery (in-app notifications shipped in Milestone K; single-instance hub), retention/lifecycle policies, PDF metadata rewriting | See "Known limitations" |
 
-Report generation: `POST /api/reports/jobs` (202) + `GET /api/reports/jobs/:id` run the same `createReport` through a database-backed queue that is safe across several API instances: each instance polls every 2 s and claims one job at a time with `FOR UPDATE SKIP LOCKED`, holding a 60 s lease renewed every 15 s (`locked_by`, `lease_expires_at`). If an instance dies the lease lapses and another instance takes the job over; after 3 attempts the job is failed. Per instance concurrency is `REPORT_JOB_CONCURRENCY` (default 2); max 5 active jobs per user; idempotency key `job:<id>`. The web UI queues a job and polls it (back-off up to 4 s, 5 min cap) instead of holding one long request. Output is bounded (`maxPages: 400` raises `ReportTooLargeError`), idempotent per user and key, written blob-first, and now limited to 10 reports per 5 minutes per user. Under Bun each render runs in a Worker that is terminated after `REPORT_RENDER_TIMEOUT_MS` (default 60000), which interrupts even a synchronous loop, and fails with `REPORT_GENERATION_TIMEOUT` (other runtimes fall back to a non-interrupting timeout); jobs are not subject to Caddy's 30 s limit. Finished jobs are purged with `bun --cwd apps/api run jobs:purge [-- --days=30]`.
+Report generation: `POST /api/reports/jobs` (202) + `GET /api/reports/jobs/:id` run the same `createReport` through a database-backed queue that is safe across several API instances: each instance polls every 2 s and claims one job at a time with `FOR UPDATE SKIP LOCKED`, holding a 60 s lease renewed every 15 s (`locked_by`, `lease_expires_at`). If an instance dies the lease lapses and another instance takes the job over; after 3 attempts the job is failed. Per instance concurrency is `REPORT_JOB_CONCURRENCY` (default 2); max 5 active jobs per user; idempotency key `job:<id>`. The web UI queues a job and polls it (back-off up to 4 s, 5 min cap) instead of holding one long request. Output is bounded (`maxPages: 400` raises `ReportTooLargeError`), idempotent per user and key, written blob-first, and now limited to 10 reports per 5 minutes per user. Under Bun each render runs in a Worker that is terminated after `REPORT_RENDER_TIMEOUT_MS` (default 60000), which interrupts even a synchronous loop, and fails with `REPORT_GENERATION_TIMEOUT` (other runtimes fall back to a non-interrupting timeout); jobs are not subject to Caddy's 30 s limit. Finished jobs are purged with `bun run --cwd apps/api jobs:purge [-- --days=30]`.
 
 ## 2. Topology
 
@@ -42,7 +42,7 @@ browser -> Caddy (TLS, HSTS, body cap, timeouts, overwrites X-Forwarded-For)
 
 Local-only credentials in `docker-compose.yml` (`minioadmin` / `minioadmin-local-only`) are development values bound to `127.0.0.1`. Production secrets are never committed; production config rejects placeholders.
 
-MinIO first run: `docker compose --profile s3 up -d minio`, set the `S3_*` variables (see `apps/api/.env.example`), then `bun --cwd apps/api run storage:init-bucket`.
+MinIO first run: `docker compose --profile s3 up -d minio`, set the `S3_*` variables (see `apps/api/.env.example`), then `bun run --cwd apps/api storage:init-bucket`.
 
 ClamAV needs up to ~2 minutes on first start to download signatures (the compose healthcheck allows for it).
 
@@ -60,8 +60,8 @@ Write order stays **blob first, then DB row, then delete the blob if the row fai
 
 ### Reconciliation
 ```bash
-bun --cwd apps/api run storage:reconcile            # keys only (fast)
-bun --cwd apps/api run storage:reconcile -- --verify # also re-hash every referenced blob
+bun run --cwd apps/api storage:reconcile            # keys only (fast)
+bun run --cwd apps/api storage:reconcile -- --verify # also re-hash every referenced blob
 ```
 Report-only. Exit 0 consistent, 1 findings, 2 could not run. Findings: `MISSING_BLOB` (restore from backup), `ORPHAN_BLOB` (may be an upload in flight; review before deleting), `DELETED_BLOB_PRESENT` (soft-deleted evidence whose cleanup did not run), `SIZE_MISMATCH`, `CHECKSUM_MISMATCH`. Nothing is deleted automatically because an unreferenced blob cannot be proven abandoned without a timestamp and a grace period.
 
@@ -116,7 +116,7 @@ Readiness probes Postgres, the selected storage (both namespaces), Redis only wh
 
 Pool: `DB_POOL_MAX` (10), `DB_IDLE_TIMEOUT_SECONDS` (30), `DB_CONNECT_TIMEOUT_SECONDS` (10), `DB_STATEMENT_TIMEOUT_MS` (30000, 0 disables). No new indexes were added: every foreign key that is queried by list endpoints is already indexed or covered by a unique index, and no slow query was found that would justify one.
 
-Migrations: `bun run db:migrate` applies tracked SQL from `packages/db/drizzle`. Change the schema in `packages/db/src/schema.ts`, run `drizzle-kit generate`, review the SQL, commit it. `tests/infra/migrations.test.ts` proves a fresh database builds, a re-run is a no-op, and a database at an older migration (with data) upgrades.
+Migrations: `bun run db:migrate` applies tracked SQL from `packages/db/drizzle`. Change the schema in `packages/db/src/schema.ts`, run `drizzle-kit generate`, review the SQL, commit it. Never edit a migration that has already been applied; add a new one. `tests/infra/migrations.test.ts` proves a fresh database builds, a re-run is a no-op, and a database at an older migration (with data) upgrades.
 
 ## 10. Caddy
 
@@ -125,7 +125,7 @@ Migrations: `bun run db:migrate` applies tracked SQL from `packages/db/drizzle`.
 ## 11. Known limitations and deferred work
 
 - Redis outage: fail-open endpoints (`mutation`, `expensiveRead`) are unthrottled until it returns (logged).
-- Orphan blobs are deleted only on request: `storage:reconcile -- --delete-orphans [--dry-run] [--min-age-hours=24]` removes unreferenced blobs older than the grace period and blobs of soft-deleted evidence. Reports are immutable by trigger, so there is no report retention; only finished report jobs are purged. S3 writes above 8 MiB use multipart upload with abort on failure (verified against MinIO); evidence uploads (up to 50 MB for video) are buffered in memory, not streamed. Memory is bounded by an in-flight byte budget (150 MiB, then 503 with `Retry-After`), so a burst cannot exhaust the API. True streaming would need a streaming multipart parser plus stream-capable scanner and storage interfaces (the scanner, sniffing, sanitizer and `put` all take whole byte arrays today); it is deferred. Video and audio container metadata is not stripped (only images are sanitized).
+- Orphan blobs are deleted only on request: `storage:reconcile -- --delete-orphans [--dry-run] [--min-age-hours=24]` removes unreferenced blobs older than the grace period and blobs of soft-deleted evidence. With `NODE_ENV=production` it refuses to delete and only the `--dry-run` preview works. Reports are immutable by trigger, so there is no report retention; only finished report jobs are purged. S3 writes above 8 MiB use multipart upload with abort on failure (verified against MinIO); evidence uploads (up to 50 MB for video) are buffered in memory, not streamed. Memory is bounded by an in-flight byte budget (150 MiB, then 503 with `Retry-After`), so a burst cannot exhaust the API. True streaming would need a streaming multipart parser plus stream-capable scanner and storage interfaces (the scanner, sniffing, sanitizer and `put` all take whole byte arrays today); it is deferred. Video and audio container metadata is not stripped (only images are sanitized).
 - PDF metadata is not stripped; JPEG trailing data and ICC profiles are not stripped.
 - ClamAV detects known signatures only and is bypassable by novel malware; it is defence in depth, not a guarantee.
 - Job claiming across multiple API instances is covered by tests of the lease and takeover logic, not by a multi-process load test. The worker-isolated render timeout is verified under Bun scripts only; vitest runs on Node and uses the fallback.

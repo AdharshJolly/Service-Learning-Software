@@ -7,7 +7,7 @@ import { weeksFor } from './domain/weeks';
 import type { Env } from './shared/env';
 
 /**
- * Faculty-wide overview (Milestone H; docs/faculty-overview.md, ADR 18). ONE read-only endpoint; the dashboard never
+ * Faculty-wide overview (Milestone H, ADR 18). ONE read-only endpoint; the dashboard never
  * calls the per-team monitoring endpoint in a loop. Scope comes only from the session: FACULTY get the teams they are
  * assigned to (resolved through their own faculty profile), ADMIN gets every team (same as GET /api/teams); STUDENT is
  * rejected by the role middleware before anything is read. There is no query/body input, so there is no client-supplied

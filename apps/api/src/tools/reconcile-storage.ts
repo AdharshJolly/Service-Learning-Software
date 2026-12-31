@@ -3,9 +3,11 @@
  * Compares evidence and report rows with the blobs in the configured storage provider.
  * Without --delete-orphans it is report-only. With it, it deletes blobs the database no longer needs: unreferenced blobs
  * older than the grace period (default 24 h, so an in-flight upload is never removed) and blobs of soft-deleted evidence.
+ * Deleting is refused when NODE_ENV=production until the withdrawal and retention checks of pilot plan section 7.1 pass.
  * It never deletes a blob a live row references. Exit code 0 = consistent, 1 = findings, 2 = could not run.
  */
 import { schema } from '@service-learning/db';
+import { getConfig } from '../config';
 import { closeDb, db } from '../db';
 import { getEvidenceStorage, getReportStorage, type ManagedArtifactStorage } from '../storage';
 import { reconcileNamespace, sweepNamespace, type KnownBlob } from '../storage/reconcile';
@@ -17,6 +19,12 @@ const ageArg = process.argv.find((a) => a.startsWith('--min-age-hours='));
 const minAgeHours = ageArg ? Number(ageArg.split('=')[1]) : 24;
 if (!Number.isFinite(minAgeHours) || minAgeHours < 1) {
   console.error('--min-age-hours must be a number >= 1');
+  process.exit(2);
+}
+
+// Retained work must survive until evidence is withdrawn instead of erased (pilot plan section 7.1).
+if (deleteOrphans && !dryRun && getConfig().isProduction) {
+  console.error('Deleting is blocked in this environment. Run with --dry-run to see what would be removed.');
   process.exit(2);
 }
 

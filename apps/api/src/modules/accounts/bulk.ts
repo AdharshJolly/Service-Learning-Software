@@ -7,6 +7,7 @@ import type { AppContext } from '../../shared/app-context';
 import { inviteMessage } from '../../mail/templates';
 import { lockTeamForAdd, addMemberTx } from '../teams/members';
 import { resolveCycleId } from '../cycles/service';
+import { setTeamFaculty } from '../teams/rules';
 import { recordAudit } from './audit';
 import { ensureClassGroup } from './service';
 import { describeFill, readTeamSizeSettings, type TeamFill } from './settings';
@@ -115,7 +116,7 @@ async function runTeamTransaction(team: BulkSetupInput['teams'][number], env: Bu
   let savedGroupId = env.group.groupId;
   await db.transaction(async (tx) => {
     const settings = await readTeamSizeSettings(tx);
-    const teamId = await findOrCreateTeam(tx, env.cycleId, team.name, out);
+    const teamId = await findOrCreateTeam(tx, env.actorUserId, env.cycleId, team.name, out);
     const row = await lockTeamForAdd(tx, teamId);
     if (row.archivedAt) throw new HttpError(409, `Team "${team.name}" is archived; restore it before adding people`, 'TEAM_ARCHIVED');
 
@@ -232,12 +233,13 @@ async function grantFacultyCoverage(tx: Tx, cycleId: string, facultyId: string, 
   if (!have) await tx.insert(cov).values({ cycleId, facultyId, className, groupId });
 }
 
-async function findOrCreateTeam(tx: Tx, cycleId: string, name: string, out: BulkTeamResult): Promise<string> {
+async function findOrCreateTeam(tx: Tx, actorUserId: string, cycleId: string, name: string, out: BulkTeamResult): Promise<string> {
   const [existing] = await tx.select({ id: schema.teams.id }).from(schema.teams)
     .where(and(eq(schema.teams.cycleId, cycleId), sql`lower(${schema.teams.name}) = ${name.toLowerCase()}`));
   if (existing) return existing.id;
   const [created] = await tx.insert(schema.teams).values({ name, cycleId }).returning({ id: schema.teams.id });
   if (!created) throw new Error('team insert returned no row');
+  await recordAudit(tx, { actorUserId, action: 'TEAM_CREATED', teamId: created.id, metadata: { cycleId, name, bulk: true } });
   out.teamCreated = true;
   return created.id;
 }
@@ -246,6 +248,7 @@ type FacultyResolution = { facultyId: string } | BatchError;
 
 async function reuseFaculty(tx: Tx, u: typeof schema.users.$inferSelect, email: string, out: BulkTeamResult): Promise<FacultyResolution> {
   if (u.role !== 'FACULTY') return { code: 'FACULTY_EMAIL_NOT_FACULTY', message: `${email} belongs to a ${u.role.toLowerCase()} account, not a faculty member` };
+  if (u.status !== 'ACTIVE') return { code: 'FACULTY_INACTIVE', message: `${email} is inactive and cannot supervise a team` };
   const [fp] = await tx.select().from(schema.facultyProfiles).where(eq(schema.facultyProfiles.userId, u.id));
   if (!fp) return { code: 'FACULTY_PROFILE_MISSING', message: `${email} has no faculty profile` };
   out.faculty = { email, status: 'REUSED' };
@@ -276,10 +279,7 @@ async function attachFaculty(tx: Tx, teamId: string, f: FacultyTarget, out: Bulk
   const { facultyId } = resolved;
   const [current] = await tx.select().from(schema.facultyAssignments).where(eq(schema.facultyAssignments.teamId, teamId));
   if (current && current.facultyId !== facultyId) return fail('FACULTY_MISMATCH', 'This team already has a different faculty member; only the admin can change it on the team page');
-  if (!current) {
-    await tx.insert(schema.facultyAssignments).values({ teamId, facultyId });
-    await recordAudit(tx, { actorUserId, action: 'TEAM_FACULTY_CHANGED', teamId, targetUserId: u?.id ?? null, metadata: { facultyId, bulk: true } });
-  }
+  if (!current) await setTeamFaculty(tx, actorUserId, teamId, facultyId, { bulk: true });
   return facultyId;
 }
 

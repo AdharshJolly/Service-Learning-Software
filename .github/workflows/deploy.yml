@@ -94,7 +94,7 @@ jobs:
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_deploy && chmod 600 ~/.ssh/id_deploy
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
           OPTS="-i $HOME/.ssh/id_deploy -o StrictHostKeyChecking=yes"
-          scp $OPTS infra/staging/docker-compose.yml infra/staging/Caddyfile infra/staging/deploy.sh "$SSH_USER@$HOST:staging/"
+          scp $OPTS infra/staging/docker-compose.yml infra/staging/Caddyfile infra/staging/deploy.sh infra/staging/cleanup-releases.sh "$SSH_USER@$HOST:staging/"
           # Secrets travel over stdin, not the command line.
           {
             for v in GHCR_TOKEN GHCR_USER SHA REPO HOST_SUFFIX POSTGRES_PASSWORD SESSION_SECRET S3_ENDPOINT S3_BUCKET S3_ACCESS_KEY S3_SECRET_KEY MAIL_PROVIDER MAIL_FROM SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS MAIL_WEBHOOK_URL MAIL_WEBHOOK_SECRET RESET_DB; do

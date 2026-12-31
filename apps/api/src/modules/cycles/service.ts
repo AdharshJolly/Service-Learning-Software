@@ -5,7 +5,7 @@ import { recordAudit } from '../accounts/audit';
 import { publishNotifications, recordDirectNotification, type NotificationRow } from '../../notifications/recorder';
 
 /**
- * The "current cycle" (docs/cycles.md): the one cycle with status ACTIVE. Everything new defaults to it, and everyone whose
+ * The "current cycle": the one cycle with status ACTIVE. Everything new defaults to it, and everyone whose
  * team belongs to another cycle is read-only unless an admin grants a short edit window. Cycles are an admin-panel concern;
  * nothing here changes a team's cycle implicitly.
  */

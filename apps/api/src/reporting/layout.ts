@@ -1,5 +1,5 @@
 /**
- * Shared layout engine (Milestone I; docs/reporting.md, ADR 20). Turns a ReportDocument into pages of positioned
+ * Shared layout engine (Milestone I, ADR 20). Turns a ReportDocument into pages of positioned
  * drawing operations. The PDF and PPTX renderers are thin backends that only paint these operations, so pagination,
  * wrapping and "nothing leaves the page" are decided once, deterministically, from the same text metrics.
  * Units are points; y grows downwards from the top of the page. No I/O, no clock, no randomness.

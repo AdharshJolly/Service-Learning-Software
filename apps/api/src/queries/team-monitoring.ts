@@ -3,7 +3,7 @@ import { db } from '../db';
 import { visitsWithEvidence } from './field-visits';
 
 /**
- * Faculty monitoring read model (Milestone G; docs/faculty-monitoring.md, ADR 17): the database reads behind
+ * Faculty monitoring read model (Milestone G, ADR 17): the database reads behind
  * GET /api/teams/:id/monitoring. Every function is keyed by an already-verified team/project; authorization, the
  * attention rules and the DTO assembly stay with the caller.
  */

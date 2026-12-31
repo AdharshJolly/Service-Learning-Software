@@ -19,7 +19,7 @@ import type { Tx } from '../../notifications/recorder';
 import { findEvidenceWithContext, findProjectCommunity, findVisitWithProject, listProjectVisits, toEvidenceDto, visitsWithEvidence } from '../../queries/field-visits';
 
 /**
- * Field-visit, evidence and community use cases (Milestone L9; docs/field-visits-evidence.md). Relocated verbatim from the
+ * Field-visit, evidence and community use cases (Milestone L9). Relocated verbatim from the
  * route handlers: the same checks run in the same order, and transaction bodies, lock order (project, then visit or
  * community, then related rows), event emission and blob cleanup are unchanged. Every use case resolves the resource, then
  * the actor's relationship to its *team* through the project, in the database; no identifier from the URL is treated as

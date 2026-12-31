@@ -88,6 +88,7 @@ export async function updateUserStatus(actor: UserRow, targetId: string, body: U
           .where(and(eq(schema.sessions.userId, targetId), isNull(schema.sessions.revokedAt)))
           .returning({ id: schema.sessions.id })
       : [];
+    await recordAudit(tx, { actorUserId: actor.id, action: 'USER_STATUS_CHANGED', targetUserId: targetId, metadata: { fromStatus: target.status, toStatus: status } });
     return { user, revokedSessions: revoked.length };
   });
   if (status === 'INACTIVE') notificationHub.disconnectUser(targetId, 'account deactivated');

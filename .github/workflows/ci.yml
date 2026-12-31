@@ -66,3 +66,39 @@ jobs:
           TEST_S3_BUCKET: ${{ secrets.TEST_S3_BUCKET }}
           TEST_S3_ACCESS_KEY: ${{ secrets.TEST_S3_ACCESS_KEY }}
           TEST_S3_SECRET_KEY: ${{ secrets.TEST_S3_SECRET_KEY }}
+      - if: steps.changes.outputs.code == 'true'
+        run: bash infra/staging/cleanup-releases.test.sh && bash infra/staging/deploy.test.sh
+      - if: steps.changes.outputs.code == 'true'
+        run: bun run build
+        env:
+          NEXT_PUBLIC_API_URL: https://api.example.test
+          NEXT_PUBLIC_APP_URL: https://app.example.test
+      # A rollback does not reverse migrations, so when they change, the previous application's integration
+      # tests must pass against the new schema.
+      - if: steps.changes.outputs.code == 'true'
+        name: Previous release runs against the migrated schema
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null || git diff --quiet "$BASE" HEAD -- packages/db/drizzle; then
+            echo "No migration changes."
+            exit 0
+          fi
+          git worktree add ../previous "$BASE"
+          cp -r packages/db/drizzle/. ../previous/packages/db/drizzle/
+          cd ../previous
+          bun install --frozen-lockfile
+          cd apps/api
+          bunx vitest run --project integration
+      # The default-cycle team creation browser test is a required check (pilot plan section 9.2).
+      - if: steps.changes.outputs.code == 'true'
+        run: cd apps/web && bunx playwright install --with-deps chromium
+      - if: steps.changes.outputs.code == 'true'
+        run: >-
+          docker run -d --name caddy --network host
+          -v "$PWD/infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro"
+          caddy:2-alpine
+      - if: steps.changes.outputs.code == 'true'
+        run: cd apps/web && bunx playwright test e2e/team-creation.spec.ts --retries=1
+        env:
+          E2E_IGNORE_HTTPS_ERRORS: '1'

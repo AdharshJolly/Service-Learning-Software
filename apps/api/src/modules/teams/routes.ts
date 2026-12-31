@@ -51,7 +51,7 @@ export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
   app.post('/api/admin/team-change-requests/:id/approve', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), async (c) => {
     const raw = await c.req.json().catch(() => ({}));
     const parsed = approveTeamChangeSchema.safeParse(raw ?? {});
-    if (!parsed.success) return c.json({ error: 'Invalid note', code: 'VALIDATION_ERROR' }, 400);
+    if (!parsed.success) return c.json({ error: 'Invalid note', code: 'VALIDATION_FAILED' }, 400);
     return c.json(await approveRequest((c.get('user') as UserRow).id, c.req.valid('param').id, parsed.data.note));
   });
   app.post('/api/admin/team-change-requests/:id/reject', authMiddleware, roleMiddleware(['ADMIN']), zValidator('param', uuidParamSchema, validationHook), zValidator('json', rejectTeamChangeSchema, validationHook), async (c) => {
@@ -62,7 +62,7 @@ export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
   });
   app.post('/api/cycles', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createCycleSchema, validationHook), async (c) => {
     const body = c.req.valid('json');
-    return c.json(await createCycle(body));
+    return c.json(await createCycle(body, (c.get('user') as UserRow).id));
   });
   app.get('/api/teams', authMiddleware, async (c) => {
     const user = c.get('user') as UserRow;
@@ -70,7 +70,7 @@ export function registerTeamRoutes(app: Hono<Env>, { authMiddleware, roleMiddlew
   });
   app.post('/api/teams', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', createTeamSchema, validationHook), async (c) => {
     const body = c.req.valid('json');
-    return c.json(await createTeam(body));
+    return c.json(await createTeam(body, (c.get('user') as UserRow).id));
   });
   app.patch('/api/teams/:id', authMiddleware, roleMiddleware(['ADMIN']), zValidator('json', updateTeamSchema, validationHook), async (c) => {
     const teamId = c.req.param('id');

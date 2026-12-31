@@ -3,7 +3,7 @@ import { db } from '../db';
 import type { UserRow } from '../sessions';
 
 /**
- * Faculty-wide overview read model (Milestone H; docs/faculty-overview.md, ADR 18): the database reads behind
+ * Faculty-wide overview read model (Milestone H, ADR 18): the database reads behind
  * GET /api/faculty/overview. Scope comes only from the session user; the query count does not grow with the number of teams.
  */
 

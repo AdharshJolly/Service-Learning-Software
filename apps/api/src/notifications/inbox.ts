@@ -5,7 +5,7 @@ import { notificationHub } from './hub';
 import { toNotificationDto } from './recorder';
 
 /**
- * The notification inbox use cases (Milestone L9; docs/notifications.md): list, unread count and mark-read. Every query is
+ * The notification inbox use cases (Milestone L9): list, unread count and mark-read. Every query is
  * scoped to the authenticated user's id, which comes from the session and never from the URL or body, so there is no
  * identifier an attacker can swap (no IDOR surface): another user's notification is indistinguishable from a missing one
  * (404). Roles are irrelevant: everyone has an inbox. Read-state changes are published to the user's open sockets after the

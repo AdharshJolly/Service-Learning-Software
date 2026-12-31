@@ -5,7 +5,7 @@ import { Section } from '@/components/layout/section';
 import { Button } from '@/components/ui/button';
 import { formatReportDate, ReportDownloads } from './report-downloads';
 
-/** Ready -> Generating -> Generated | Failed (docs/reporting.md). */
+/** Ready -> Generating -> Generated | Failed. */
 type Phase = 'ready' | 'generating' | 'generated' | 'failed' | 'waiting';
 
 const POLL_START_MS = 800;

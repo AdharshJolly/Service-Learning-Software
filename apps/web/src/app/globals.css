@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /*
- * Service Learning design tokens (docs/design-system-specification.md §5–12).
+ * Service Learning design tokens (see /DESIGN.md).
  * Values are HSL triplets without hsl() so Tailwind can compose alpha.
  * Legacy shadcn alias names (card, popover, muted, accent, input, ring,
  * destructive, *-muted) are kept and re-pointed at the semantic tokens.

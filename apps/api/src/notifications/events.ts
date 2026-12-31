@@ -1,5 +1,5 @@
 /**
- * Domain events and the notification policy (Milestone K, docs/notifications.md).
+ * Domain events and the notification policy (Milestone K).
  * Everything here is pure: no database, no HTTP, no clock. The recorder (recorder.ts) persists; this decides *what* is said
  * and *to whom* (given the candidates it was handed), so the rules live in one place and not in route handlers.
  */

@@ -17,7 +17,7 @@ import {
 } from './service';
 
 /**
- * Field visits, evidence and the project's community (Milestone F; docs/field-visits-evidence.md). Transport only: path/body/
+ * Field visits, evidence and the project's community (Milestone F). Transport only: path/body/
  * multipart parsing and response construction. Resource authorization, lifecycle rules, locking and transactions live in
  * ./service (Milestone L9).
  */

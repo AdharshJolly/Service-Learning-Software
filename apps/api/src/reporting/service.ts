@@ -1,5 +1,5 @@
 /**
- * Report generation and retrieval (Milestone I; docs/reporting.md, ADR 19-21).
+ * Report generation and retrieval (Milestone I, ADR 19-21).
  *
  *   authenticate -> authorize role -> resolve scope against the caller's own relationships -> [idempotency lookup]
  *   -> snapshot transaction (REPEATABLE READ, READ ONLY) -> build immutable snapshot -> render every format FROM THAT

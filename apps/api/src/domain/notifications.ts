@@ -1,5 +1,5 @@
 /**
- * Notification boundary (Milestone H; docs/faculty-overview.md). DELIBERATELY NOT infrastructure: no table, no queue,
+ * Notification boundary (Milestone H). DELIBERATELY NOT infrastructure: no table, no queue,
  * no delivery, no read/unread state, and nothing calls this from a request path yet. It only states, as pure data,
  * which deterministic monitoring conditions are things someone should be told about, and gives each a stable
  * `dedupeKey` so a future delivery layer can emit "once per condition" without re-deriving the rules. Events are

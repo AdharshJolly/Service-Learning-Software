@@ -11,7 +11,7 @@ import type { ValidationHook } from './shared/validation-hook';
 import { logger } from './observability/logger';
 
 /**
- * Report routes (Milestone I; docs/reporting.md, ADR 19-21).
+ * Report routes (Milestone I, ADR 19-21).
  *   POST /api/reports/jobs       queue report generation (202); poll GET /api/reports/jobs/:id
  *   GET  /api/reports/:id        metadata only (never the snapshot payload, never storage paths/keys)
  *   GET  /api/reports/:id/file   ?format=PDF|PPTX  streams one artifact as an attachment

@@ -1,5 +1,5 @@
 /**
- * Snapshot -> neutral document model (Milestone I; docs/reporting.md, ADR 20). This is the ONLY place report wording,
+ * Snapshot -> neutral document model (Milestone I, ADR 20). This is the ONLY place report wording,
  * section order and the "Not provided" / "None recorded" rules live. The PDF and PPTX renderers both consume the
  * ReportDocument produced here (through one shared layout engine), so the two artifacts cannot disagree about content:
  * they are two paintings of the same document built from the same snapshot. Pure and deterministic; no clock, no I/O.

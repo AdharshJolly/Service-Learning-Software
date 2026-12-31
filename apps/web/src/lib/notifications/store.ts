@@ -5,7 +5,7 @@ import {
 } from './toast-queue';
 
 /**
- * Central notification store (Milestone K, docs/notifications.md). The server (PostgreSQL via REST) is the source of truth;
+ * Central notification store (Milestone K). The server (PostgreSQL via REST) is the source of truth;
  * the WebSocket only delivers live pushes. After every (re)connect the store re-fetches the newest page, so anything missed
  * while offline appears without the server having to replay anything. Framework-free: React reads it via useSyncExternalStore.
  */

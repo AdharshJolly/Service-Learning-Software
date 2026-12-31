@@ -6,7 +6,7 @@ import type { ValidationHook } from '../shared/validation-hook';
 import { bulkNotifications, listNotifications, getUnreadCount, markAllRead, markRead } from './inbox';
 
 /**
- * Notification REST API (Milestone K; docs/notifications.md). Transport only: every operation is scoped to the session's
+ * Notification REST API (Milestone K). Transport only: every operation is scoped to the session's
  * user id, and the queries, cursor and read-state publishing live in ./inbox (Milestone L9).
  */
 type Deps = {

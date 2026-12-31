@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils';
 const POINTS = [
   { icon: Users, title: 'Form teams', body: 'Students are placed in teams and matched with a faculty mentor.' },
   { icon: ClipboardCheck, title: 'Get projects approved', body: 'Propose a project, track reviews and respond to feedback in one place.' },
-  { icon: FileText, title: 'Log hours and report', body: 'Record field visits, track progress and submit the final report.' },
+  { icon: FileText, title: 'Record visits and report', body: 'Record field visits, track progress and submit the final report.' },
 ];
 
 /**

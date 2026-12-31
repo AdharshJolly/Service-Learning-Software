@@ -255,7 +255,7 @@ export default function AdminTeamPage() {
               <Field label="Faculty advisor">
                 <Select value={facultyId} onChange={(e) => setFacultyId(e.target.value)} disabled={archived}>
                   <option value="">None</option>
-                  {[...faculty].sort((a, b) => Number(suggested.has(b.id)) - Number(suggested.has(a.id)))
+                  {faculty.filter((f) => f.status !== 'INACTIVE' || f.id === detail.faculty[0]?.id).sort((a, b) => Number(suggested.has(b.id)) - Number(suggested.has(a.id)))
                     .map((f) => <option key={f.id} value={f.id}>{f.name}{suggested.has(f.id) ? ', covers this team class' : ''}</option>)}
                 </Select>
               </Field>
@@ -263,7 +263,7 @@ export default function AdminTeamPage() {
             <Button
               loading={busy}
               disabled={!teamName.trim() || archived}
-              onClick={() => run(() => api.updateTeam(team.id, { name: teamName.trim(), cycleId: team.cycleId, facultyId: facultyId || null }), 'Team saved.', false)}
+              onClick={() => run(() => api.updateTeam(team.id, { name: teamName.trim(), cycleId: team.cycleId, ...(facultyId !== (detail.faculty[0]?.id ?? '') && { facultyId: facultyId || null }) }), 'Team saved.', false)}
             >
               Save details
             </Button>

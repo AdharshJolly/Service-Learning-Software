@@ -71,6 +71,27 @@ async function fillProgress(page: Page, summary: string) {
 }
 
 test.describe('student', () => {
+  test('a second writer who loses to a teammate sees the conflict and keeps their text', async ({ page }) => {
+    await uiLogin(page, USERS.studentA.email);
+    await page.waitForURL('**/student/**');
+    await page.goto('/student/progress');
+    await fillProgress(page, 'My unsent summary');
+    // A teammate's submission lands while this form is open.
+    await seedUpdate('SUBMITTED', 'Teammate summary');
+    await page.getByRole('button', { name: 'Submit for review' }).click();
+
+    const week = page.getByTestId('week-report-1');
+    await expect(week.getByText('Weekly update changed; reload and try again')).toBeVisible();
+    await expect(week.getByText('My unsent summary')).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId('week-report-1').getByText('My unsent summary')).toBeVisible();
+    // Discarding it is final.
+    await page.getByRole('button', { name: 'Discard it' }).click();
+    await page.reload();
+    await expect(page.getByText('Update locked')).toBeVisible();
+    await expect(page.getByText('My unsent summary')).toHaveCount(0);
+    expect((await update())?.summary).toBe('Teammate summary');
+  });
   test('41. sees only their own cycle/period, drafts and submits an update, and cannot read another team', async ({ page }) => {
     const csrf = await apiLogin(page, USERS.studentA.email);
     const cycles = await apiFetch(page, '/api/cycles');
