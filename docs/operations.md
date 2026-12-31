@@ -58,6 +58,8 @@ Staging holds dummy data only. To wipe and reseed it: GitHub Actions → "Deploy
 
 Two external HTTP monitors (UptimeRobot, 5-minute interval, email alerts): the API `/health/ready` (expects 200) and the web `/login` (expects 200). `/health/ready` checks Postgres, storage and, where configured, Redis and the scanner; see `production-readiness.md` section 8.
 
+Data retention: at startup and then daily, the API deletes sessions and invite/reset tokens that have been expired, revoked or used for more than 30 days. The audit log is not affected.
+
 ## Account email (invites and password reset)
 
 Admins create accounts; each user gets a single-use link to set their own password. `ACCOUNT_TOKEN_TTL_HOURS` sets how long invite and reset links stay valid (default 48, allowed 0.1 to 336). Issuing a new link cancels the user's earlier unused one. `MAIL_PROVIDER` selects delivery:

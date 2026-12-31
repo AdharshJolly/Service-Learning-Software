@@ -3,6 +3,7 @@ import { getConfig } from './config';
 import { checkReadiness } from './health';
 import { logger } from './observability/logger';
 import { startReportWorker } from './reporting/jobs';
+import { startAuthRetention } from './maintenance/purge-auth';
 import { handleStreamRequest, websocketHandler, type SocketData } from './notifications/ws';
 
 // Importing ./app validates configuration (fail-fast) before the server starts listening.
@@ -24,6 +25,7 @@ async function verifyDependencies(attempts = 5, delayMs = 1000): Promise<void> {
 
 await verifyDependencies();
 startReportWorker();
+startAuthRetention();
 
 export default {
   port: config.port,

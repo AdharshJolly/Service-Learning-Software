@@ -11,8 +11,9 @@ import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { InlineAlert } from '@/components/ui/alert';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '@/components/data/table';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { PageHeader } from '@/components/layout/page-header';
+import { Pagination } from '@/components/data/pagination';
 import { LoadingState, ErrorState } from '@/components/ui/states';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useListQuery } from '@/hooks/use-list-query';
@@ -190,8 +191,6 @@ export default function AdminTeamsPage() {
 
   const { teams, total } = result;
   const totalPages = Math.max(1, Math.ceil(total / result.pageSize));
-  const from = total === 0 ? 0 : (result.page - 1) * result.pageSize + 1;
-  const to = Math.min(total, result.page * result.pageSize);
 
   return (
     <div className="space-y-6">
@@ -213,23 +212,7 @@ export default function AdminTeamsPage() {
 
       <TeamsTable teams={teams} filtered={filtered} fetching={fetching} />
 
-      <nav aria-label="Pagination" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-foreground-muted" aria-live="polite">
-          {total === 0 ? '0 teams' : `Showing ${from}–${to} of ${total.toLocaleString()} teams`}
-        </p>
-        <div className="flex items-center gap-3">
-          <Select aria-label="Rows per page" value={String(pageSize)} onChange={(e) => updateQuery({ pageSize: e.target.value })} className="w-32">
-            {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} / page</option>)}
-          </Select>
-          <Button variant="outline" size="sm" disabled={result.page <= 1 || fetching} onClick={() => updateQuery({ page: String(result.page - 1) }, true)} aria-label="Previous page">
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </Button>
-          <span className="text-sm text-foreground-muted">Page {result.page} of {totalPages}</span>
-          <Button variant="outline" size="sm" disabled={result.page >= totalPages || fetching} onClick={() => updateQuery({ page: String(result.page + 1) }, true)} aria-label="Next page">
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </div>
-      </nav>
+      <Pagination noun="teams" total={total} page={result.page} resultPageSize={result.pageSize} totalPages={totalPages} pageSize={pageSize} pageSizes={PAGE_SIZES} fetching={fetching} updateQuery={updateQuery} />
     </div>
   );
 }
