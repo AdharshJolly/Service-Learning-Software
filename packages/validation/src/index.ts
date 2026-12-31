@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+// The web app's Content-Security-Policy forbids eval. In the browser, stop zod from probing for it (the probe is
+// caught but still reported as a violation). Must run before any schema below is built. The API keeps zod's JIT.
+if ('window' in globalThis) z.config({ jitless: true });
+
 const dateString = z
   .string()
   .refine((s) => !Number.isNaN(Date.parse(s)), 'Invalid date')

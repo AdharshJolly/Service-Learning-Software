@@ -104,6 +104,12 @@ async function send<T>(method: Method, path: string, body?: unknown, token = csr
   } catch {
     // non-JSON or empty body
   }
+  throwIfFailed(res, path, payload);
+  return payload as T;
+}
+
+/** Shared by JSON and file requests: a 401 ends the local session, and any failure becomes an ApiError. */
+function throwIfFailed(res: Response, path: string, payload: unknown) {
   if (res.status === 401 && path !== '/api/auth/login' && typeof window !== 'undefined') {
     // The session is gone (expired, signed out elsewhere, or the account was deactivated).
     // RoleGuard listens and moves the user to /login (soft navigation).
@@ -118,7 +124,12 @@ async function send<T>(method: Method, path: string, body?: unknown, token = csr
       typeof p.code === 'string' ? p.code : undefined,
     );
   }
-  return payload as T;
+}
+
+async function fetchFile(path: string): Promise<Blob> {
+  const res = await fetch(`${API_URL}${path}`, { credentials: 'include' });
+  if (!res.ok) throwIfFailed(res, path, await res.json().catch(() => null));
+  return res.blob();
 }
 
 async function request<T>(method: Method, path: string, body?: unknown): Promise<T> {
@@ -362,29 +373,7 @@ export const api = {
   getReport: (id: string) => request<{ report: ReportMeta }>('GET', `/api/reports/${encodeURIComponent(id)}`),
   listReports: (teamId?: string) => request<{ reports: ReportMeta[] }>('GET', teamId ? `/api/reports?teamId=${encodeURIComponent(teamId)}` : '/api/reports'),
   /** Report artifacts are authorized per request (session cookie), so they are fetched, not linked. */
-  async fetchReportFile(id: string, format: ReportFormat): Promise<Blob> {
-    const res = await fetch(`${API_URL}/api/reports/${encodeURIComponent(id)}/file?format=${format}`, { credentials: 'include' });
-    if (res.status === 401 && typeof window !== 'undefined') {
-      clearSession();
-      window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
-    }
-    if (!res.ok) {
-      const p = (await res.json().catch(() => ({}))) as { error?: unknown; code?: unknown };
-      throw new ApiError(res.status, typeof p.error === 'string' ? p.error : 'Request failed', typeof p.code === 'string' ? p.code : undefined);
-    }
-    return res.blob();
-  },
+  fetchReportFile: (id: string, format: ReportFormat) => fetchFile(`/api/reports/${encodeURIComponent(id)}/file?format=${format}`),
   /** Evidence bytes are authorized per request (session cookie), so they are fetched, not linked. */
-  async fetchEvidenceFile(id: string): Promise<Blob> {
-    const res = await fetch(`${API_URL}/api/evidence/${encodeURIComponent(id)}/file`, { credentials: 'include' });
-    if (res.status === 401 && typeof window !== 'undefined') {
-      clearSession();
-      window.dispatchEvent(new Event(SESSION_ENDED_EVENT));
-    }
-    if (!res.ok) {
-      const p = (await res.json().catch(() => ({}))) as { error?: unknown; code?: unknown };
-      throw new ApiError(res.status, typeof p.error === 'string' ? p.error : 'Request failed', typeof p.code === 'string' ? p.code : undefined);
-    }
-    return res.blob();
-  },
+  fetchEvidenceFile: (id: string) => fetchFile(`/api/evidence/${encodeURIComponent(id)}/file`),
 };
