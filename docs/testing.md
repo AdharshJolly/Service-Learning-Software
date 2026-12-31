@@ -66,7 +66,7 @@ Three Playwright specs cover the account and team flows end to end:
 
 ## Offline browser script
 
-From `apps/web`, run `node tests/browser/student-offline.cjs` with `OFFLINE_TEST_ORIGIN` set to the local web origin. It uses Chromium offline mode and simulated API responses, so no server data changes.
+Start the web app first. Then from `apps/web`, run `node tests/browser/student-offline.cjs` with `OFFLINE_TEST_ORIGIN` set to the local web origin. It uses Chromium offline mode and simulated API responses, so no server data changes.
 
 ## Coverage and the SonarQube gate
 

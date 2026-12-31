@@ -190,7 +190,7 @@ Independent tasks can proceed at the same time. A phase passes only when its exi
 typecheck, lint and build pass; API 1,102 of 1,102; web unit 507 of 507; Playwright 129 of 129; offline script passes.
 
 **Notes**
-- 1.4: `storage:reconcile --delete-orphans` is refused when `NODE_ENV=production`; `--dry-run` still works.
+- 1.4: `storage:reconcile --delete-orphans` is refused when `NODE_ENV=production`; `--dry-run` still works. Other environments are not guarded: do not delete there if they hold retained work.
 - 1.12 open: the disk-pressure alert is built in 9.12 (IT dashboard and email).
 - 1.14: PR #50 fails because Hono 5 changed `routePath(c)` after `next()`. `routePath(c, -1)` in `observability/request-context.ts` works on both versions; apply it with the upgrade.
 - 1.15 open: the CI steps are written but have not run on a PR. Making them required is a repository setting.

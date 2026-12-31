@@ -11,6 +11,7 @@ export calls="$tmp/calls"
 docker() {
   echo "$*" >> "$calls"
   case "$*" in
+    "compose up -d") echo "restart password=${POSTGRES_PASSWORD-unset}" >> "$calls" ;;
     login*) cat >/dev/null ;;
     "compose pull"*) return 1 ;;
   esac
@@ -26,5 +27,6 @@ fail() { echo "FAIL $1" >&2; cat "$tmp/out" >&2; exit 1; }
 [ "$status" = 1 ] || fail "exit status was $status"
 grep -q '^API_IMAGE=old-api$' "$tmp/staging/.env" || fail ".env was not restored"
 grep -q '^compose up -d$' "$calls" || fail "previous release was not restarted"
+grep -q '^restart password=unset$' "$calls" || fail "restart used the new settings instead of the restored .env"
 grep -q 'Previous release is healthy' "$tmp/out" || fail "rollback was not health checked"
 echo "ok a failed pull restores the previous release"

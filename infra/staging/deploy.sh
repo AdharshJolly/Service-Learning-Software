@@ -101,7 +101,8 @@ docker compose logs --no-log-prefix --tail=60 api 2>&1 \
   | grep -viE 'token|invite|reset|password|secret|cookie|authorization|session|https?://[^ ]*(accept|reset)' >&2 || true
 if [ "$HAVE_PREV_ENV" = "1" ]; then
   mv .env.prev .env
-  # Shell variables override .env in compose, so drop the new mail settings before restarting.
+  # Shell variables override .env in compose, so drop every new setting before restarting.
+  unset HOST_SUFFIX POSTGRES_PASSWORD SESSION_SECRET S3_ENDPOINT S3_BUCKET S3_ACCESS_KEY S3_SECRET_KEY
   unset MAIL_PROVIDER MAIL_FROM SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS MAIL_WEBHOOK_URL MAIL_WEBHOOK_SECRET
   docker compose up -d
 elif [ -n "$PREV_API" ]; then

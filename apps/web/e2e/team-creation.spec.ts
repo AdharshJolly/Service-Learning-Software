@@ -20,6 +20,7 @@ test.afterEach(removeTeam);
 
 test('an admin creates a team with the displayed default cycle', async ({ page }) => {
   await uiLogin(page, USERS.admin.email);
+  await expect(page).toHaveURL(/\/admin\/dashboard$/);
   await page.goto(`${APP}/admin/teams/new`);
   const cycle = page.getByLabel('Service learning cycle');
   await expect(cycle.locator('option:checked')).toContainText('Current cycle (');

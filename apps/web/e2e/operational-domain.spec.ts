@@ -85,6 +85,11 @@ test.describe('student', () => {
     await expect(week.getByText('My unsent summary')).toBeVisible();
     await page.reload();
     await expect(page.getByTestId('week-report-1').getByText('My unsent summary')).toBeVisible();
+    // Discarding it is final.
+    await page.getByRole('button', { name: 'Discard it' }).click();
+    await page.reload();
+    await expect(page.getByText('Update locked')).toBeVisible();
+    await expect(page.getByText('My unsent summary')).toHaveCount(0);
     expect((await update())?.summary).toBe('Teammate summary');
   });
   test('41. sees only their own cycle/period, drafts and submits an update, and cannot read another team', async ({ page }) => {

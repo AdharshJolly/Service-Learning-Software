@@ -18,9 +18,11 @@ export async function assertCycleOpen(tx: Tx, cycleId: string): Promise<void> {
  * account deactivated later does not block other edits to the team.
  */
 export async function setTeamFaculty(tx: Tx, actorUserId: string, teamId: string, facultyId: string | null, metadata: Record<string, unknown> = {}): Promise<void> {
-  const [current] = await tx.select().from(schema.facultyAssignments).where(eq(schema.facultyAssignments.teamId, teamId));
-  const fromFacultyId = current?.facultyId ?? null;
-  if (fromFacultyId === facultyId) return;
+  const assigned = (await tx.select().from(schema.facultyAssignments).where(eq(schema.facultyAssignments.teamId, teamId)))
+    .map((row) => row.facultyId);
+  // A team can have co-supervisors: keeping any one of them leaves all of them in place.
+  if (facultyId ? assigned.includes(facultyId) : assigned.length === 0) return;
+  const fromFacultyId = assigned[0] ?? null;
 
   let targetUserId: string | null = null;
   if (facultyId) {
@@ -34,5 +36,5 @@ export async function setTeamFaculty(tx: Tx, actorUserId: string, teamId: string
   }
   await tx.delete(schema.facultyAssignments).where(eq(schema.facultyAssignments.teamId, teamId));
   if (facultyId) await tx.insert(schema.facultyAssignments).values({ teamId, facultyId });
-  await recordAudit(tx, { actorUserId, action: 'TEAM_FACULTY_CHANGED', teamId, targetUserId, metadata: { fromFacultyId, toFacultyId: facultyId, ...metadata } });
+  await recordAudit(tx, { actorUserId, action: 'TEAM_FACULTY_CHANGED', teamId, targetUserId, metadata: { fromFacultyId, toFacultyId: facultyId, ...(assigned.length > 1 && { removedFacultyIds: assigned }), ...metadata } });
 }

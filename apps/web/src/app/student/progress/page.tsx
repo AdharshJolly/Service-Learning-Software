@@ -366,6 +366,13 @@ function WeekReport({ week, current, update, reviews, initiallyOpen, linked, sto
 
   function dropConflict() {
     try { localStorage.removeItem(conflictKey); } catch { /* Storage can be unavailable. */ }
+    // Also remove the outdated draft it came from, or a reload brings the text back. A newer draft (another tab) stays.
+    for (const store of ['localStorage', 'sessionStorage'] as const) {
+      try {
+        const cached = JSON.parse(window[store].getItem(storageKey) ?? 'null');
+        if (cached && cached.version !== savedVersion) window[store].removeItem(storageKey);
+      } catch { /* Storage can be unavailable. */ }
+    }
     setConflict(null);
   }
 

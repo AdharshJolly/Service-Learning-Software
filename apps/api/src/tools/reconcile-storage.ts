@@ -7,6 +7,7 @@
  * It never deletes a blob a live row references. Exit code 0 = consistent, 1 = findings, 2 = could not run.
  */
 import { schema } from '@service-learning/db';
+import { getConfig } from '../config';
 import { closeDb, db } from '../db';
 import { getEvidenceStorage, getReportStorage, type ManagedArtifactStorage } from '../storage';
 import { reconcileNamespace, sweepNamespace, type KnownBlob } from '../storage/reconcile';
@@ -22,7 +23,7 @@ if (!Number.isFinite(minAgeHours) || minAgeHours < 1) {
 }
 
 // Retained work must survive until evidence is withdrawn instead of erased (pilot plan section 7.1).
-if (deleteOrphans && !dryRun && process.env.NODE_ENV === 'production') {
+if (deleteOrphans && !dryRun && getConfig().isProduction) {
   console.error('Deleting is blocked in this environment. Run with --dry-run to see what would be removed.');
   process.exit(2);
 }

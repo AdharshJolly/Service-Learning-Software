@@ -118,7 +118,7 @@ The app runs on two HTTPS origins, `app.sl.localhost` (web) and `api.sl.localhos
 | Create the MinIO bucket | `bun run --cwd apps/api storage:init-bucket` |
 | Audit storage vs. database (report-only) | `bun run --cwd apps/api storage:reconcile [-- --verify]` |
 | Preview orphan cleanup | `bun run --cwd apps/api storage:reconcile -- --delete-orphans --dry-run` |
-| Delete orphans older than 24 h | `bun run --cwd apps/api storage:reconcile -- --delete-orphans [--min-age-hours=24]` |
+| Delete orphans older than 24 h (refused when `NODE_ENV=production`; use the preview there) | `bun run --cwd apps/api storage:reconcile -- --delete-orphans [--min-age-hours=24]` |
 | Purge finished report jobs | `bun run --cwd apps/api jobs:purge [-- --days=30]` |
 | Infra tests (Redis, MinIO, migrations) | `bun run --cwd apps/api test:infra` |
 

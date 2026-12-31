@@ -139,6 +139,20 @@ describe('audit', () => {
     ]);
   });
 
+  it('keeps co-supervisors on an unrelated edit, and records every supervisor a change removes', async () => {
+    const f1 = await facultyId(FX.users.faculty1.id);
+    const f2 = await facultyId(FX.users.faculty2.id);
+    await rows(sql`INSERT INTO faculty_assignments (team_id, faculty_id) VALUES (${FX.teamA}, ${f2}) ON CONFLICT DO NOTHING`);
+    const assigned = async () => (await rows(sql`SELECT 1 FROM faculty_assignments WHERE team_id = ${FX.teamA}`)).length;
+    for (const kept of [f1, f2]) await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { name: 'A', facultyId: kept });
+    expect(await assigned()).toBe(2);
+
+    await mutate(`/api/teams/${FX.teamA}`, admin, 'PATCH', { name: 'A', facultyId: null });
+    expect(await assigned()).toBe(0);
+    const removed = (await audits('TEAM_FACULTY_CHANGED'))[0]!.metadata.removedFacultyIds as string[];
+    expect([...removed].sort()).toEqual([f1, f2].sort());
+  });
+
   it('records teams created by the import', async () => {
     const spare = await createStudent('rules-spare');
     const f1 = await facultyId(FX.users.faculty1.id);
