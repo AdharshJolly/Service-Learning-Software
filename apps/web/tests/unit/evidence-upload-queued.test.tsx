@@ -2,11 +2,12 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { attach, sync } = vi.hoisted(() => ({ attach: vi.fn(), sync: { listener: null as null | ((r: { kind: string; id: string }) => void) } }));
+type Result = { kind: string; id?: string; fileIds?: string[] };
+const { attach, sync } = vi.hoisted(() => ({ attach: vi.fn(), sync: { listener: null as null | ((r: Result) => void) } }));
 
 vi.mock('@/lib/offline-student', () => ({
   attachEvidence: attach,
-  onStudentSync: (listener: (r: { kind: string; id: string }) => void) => {
+  onStudentSync: (listener: (r: Result) => void) => {
     sync.listener = listener;
     return () => { sync.listener = null; };
   },
@@ -57,14 +58,18 @@ describe('EvidenceUploadForm when the upload is queued offline', () => {
 
   it('clears the notice once the queued file syncs for this visit', async () => {
     await queueOne();
-    act(() => sync.listener?.({ kind: 'file', id: 'v1' }));
+    const queuedId = attach.mock.calls[0][3] as string;
+    act(() => sync.listener?.({ kind: 'file', id: 'v1', fileIds: [queuedId] }));
     expect(screen.queryByText(/not uploaded yet/)).not.toBeInTheDocument();
   });
 
-  it('keeps the notice for syncs of other visits or kinds', async () => {
+  it('keeps the notice when a different queued file of the same visit syncs, or another kind', async () => {
     await queueOne();
-    act(() => sync.listener?.({ kind: 'file', id: 'other' }));
-    act(() => sync.listener?.({ kind: 'report', id: 'v1' }));
+    act(() => sync.listener?.({ kind: 'file', id: 'v1', fileIds: ['some-other-file'] }));
+    act(() => sync.listener?.({ kind: 'report' }));
     expect(screen.getByText(/not uploaded yet/)).toBeInTheDocument();
+    const queuedId = attach.mock.calls[0][3] as string;
+    act(() => sync.listener?.({ kind: 'file', id: 'v1', fileIds: [queuedId] }));
+    expect(screen.queryByText(/not uploaded yet/)).not.toBeInTheDocument();
   });
 });

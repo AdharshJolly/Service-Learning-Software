@@ -238,18 +238,20 @@ describe('TeamRequestsPage', () => {
     expect(link?.getAttribute('href')).toContain('tab=pending');
   });
 
-  it('flags an approval that would put the team over its limit', async () => {
+  it('blocks an approval into a team that is already full', async () => {
     const full = { ...fill, size: 6, full: true };
     mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [makeRequest({ toTeam: { id: 't2', name: 'Beta', fill: full } })], pendingCount: 1 });
     render(<TeamRequestsPage />);
-    expect(await screen.findByText('After approval: Beta 7 of 6 (over limit)')).toBeTruthy();
+    expect(await screen.findByTestId('full-r1')).toHaveTextContent('Approval is blocked until Beta has space (6 of 6 filled).');
+    expect(screen.queryByText(/After approval/)).toBeNull();
   });
 
-  it('shows the real projected size when the roster already exceeds the limit', async () => {
+  it('blocks an approval when the roster already exceeds the limit', async () => {
     const crowded = { ...fill, size: 8, full: true, overLimit: true };
     mockApi.getTeamChangeRequests.mockResolvedValue({ requests: [makeRequest({ toTeam: { id: 't2', name: 'Beta', fill: crowded } })], pendingCount: 1 });
     render(<TeamRequestsPage />);
-    expect(await screen.findByText('After approval: Beta 9 of 6 (over limit)')).toBeTruthy();
+    expect(await screen.findByTestId('full-r1')).toHaveTextContent('Approval is blocked until Beta has space (8 of 6 filled).');
+    expect(screen.queryByText(/After approval/)).toBeNull();
   });
 
   it('does not project a size for decided requests', async () => {

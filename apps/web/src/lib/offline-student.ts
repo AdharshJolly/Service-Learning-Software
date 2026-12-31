@@ -27,7 +27,7 @@ type FileRow = {
   id: string; owner: string; visitId?: string; projectId: string; title: string;
   purpose: string; outcome: string; visitedAt: string; photos: Photo[];
 };
-type SyncResult = { kind: 'visit' | 'edit' | 'file'; id: string } | { kind: 'report'; update: WeeklyUpdate };
+type SyncResult = { kind: 'visit' | 'edit'; id: string } | { kind: 'file'; id: string; fileIds: string[] } | { kind: 'report'; update: WeeklyUpdate };
 
 export function onStudentSync(listener: (result: SyncResult) => void) {
   const handle = (event: Event) => listener((event as CustomEvent<SyncResult>).detail);
@@ -136,9 +136,9 @@ export async function saveReport(user: string, body: WeeklyUpdateInput) {
   return result;
 }
 
-export async function attachEvidence(visitId: string, file: File, meta: EvidenceUploadMeta) {
+/** `id` names the file if it has to be queued, so the caller can recognise it when it syncs. */
+export async function attachEvidence(visitId: string, file: File, meta: EvidenceUploadMeta, id = crypto.randomUUID()) {
   const user = owner;
-  const id = crypto.randomUUID();
   const payload = { ...meta, clientId: id };
   async function save() {
     if (!user || owner !== user || !('indexedDB' in window)) throw new Error('Cannot store this file locally. Reconnect and retry.');
@@ -203,7 +203,7 @@ async function syncFiles(row: FileRow, replay: Replay): Promise<SyncResult> {
     if (evidence.id !== photo.id) throw new Error('File was not confirmed.');
   }
   await files('readwrite', store => store.delete(id));
-  return { kind: 'file', id: row.visitId ?? id };
+  return { kind: 'file' as const, id: row.visitId ?? id, fileIds: row.photos.map(photo => photo.id) };
 }
 
 type QueueItem = ReturnType<typeof jobs>[number] | FileRow;

@@ -362,7 +362,12 @@ describe('FacultyTeamMonitoringPage', () => {
     mockApi.getFacultyOverview.mockReturnValue(new Promise(() => {}));
     await submitReview();
     await waitFor(() => expect(mockApi.getTeamMonitoring).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Review' })).not.toBeDisabled());
+    expect(mockApi.getFacultyOverview).toHaveBeenCalled();
+    // The lookup never settles, so the next review form must already be usable.
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Review' }));
+    expect(screen.getByPlaceholderText(/constructive feedback/)).toBeEnabled();
+    expect(document.querySelector('select[name="status"]')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Submit review' })).toBeEnabled();
     expect(screen.queryByTestId('next-review')).not.toBeInTheDocument();
   });
 

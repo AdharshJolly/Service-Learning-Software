@@ -47,11 +47,13 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
   if (busy) submitLabel = 'Uploading…';
   else if (canRetry) submitLabel = 'Retry upload';
   const [uploadedFile, setUploadedFile] = useState<string | null>(null);
-  const [queuedFile, setQueuedFile] = useState<string | null>(null);
-  // Once a queued file is confirmed uploaded the "not uploaded yet" notice is no longer true.
+  const [queuedFile, setQueuedFile] = useState<{ id: string; name: string } | null>(null);
+  // Clear the notice only when the file it names has uploaded; other queued files for this visit do not count.
   useEffect(() => onStudentSync((result) => {
-    if (result.kind === 'file' && result.id === visitId) setQueuedFile(null);
-  }), [visitId]);
+    if (result.kind !== 'file') return;
+    const done = result.fileIds;
+    setQueuedFile(current => (current && done.includes(current.id) ? null : current));
+  }), []);
   const [missingCoordinate, setMissingCoordinate] = useState<'latitude' | 'longitude' | null>(null);
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
@@ -132,17 +134,18 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
     setQueuedFile(null);
     let evidence: EvidenceItem;
     try {
+      const queuedId = crypto.randomUUID();
       const result = await attachEvidence(visitId, file, {
         caption: String(fd.get('caption') ?? '').trim() || undefined,
         capturedAt: capturedAt ?? undefined,
         ...(hasCoords ? { latitude: Number(lat), longitude: Number(lng), locationSource: source } : {}),
-      });
+      }, queuedId);
       if (!result) {
         formRef.current?.reset();
         setLat(''); setLng(''); setSource('MANUAL'); setCapturedAt(null);
         setBusy(false);
         setUploaded(true);
-        setQueuedFile(file.name);
+        setQueuedFile({ id: queuedId, name: file.name });
         return;
       }
       evidence = result.evidence;
@@ -211,7 +214,7 @@ export function EvidenceUploadForm({ visitId, onUploaded, onAddLater }: Readonly
         </fieldset>
 
         {error && <InlineAlert tone="danger">{error}</InlineAlert>}
-        {queuedFile && <output className="block break-words text-sm text-warning-text">Saved {queuedFile} on this device. It is not uploaded yet and will send when you are back online.</output>}
+        {queuedFile && <output className="block break-words text-sm text-warning-text">Saved {queuedFile.name} on this device. It is not uploaded yet and will send when you are back online.</output>}
         {uploadedFile && <output className="block break-words text-sm text-success-text">Uploaded {uploadedFile}.</output>}
         <div className="flex flex-wrap gap-3">
           <Button type="submit" loading={busy} disabled={busy}>{submitLabel}</Button>
