@@ -18,6 +18,8 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
   "media-src 'self' blob:",
+  // The spreadsheet import unzips large sheets in a blob: Worker; without this it never finishes.
+  "worker-src 'self' blob:",
   ["connect-src 'self'", apiOrigin, apiOrigin.replace(/^http/, 'ws')].filter(Boolean).join(' '),
   "object-src 'none'",
   "base-uri 'self'",
